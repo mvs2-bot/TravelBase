@@ -2144,7 +2144,7 @@
             const u = l && TB.safeUrl(l.url);
             if (!u) return '';
             const qt = QT.test(u), lab = l.label || '';
-            const a = `<a class="btn ql" href="${esc(u)}" target="_blank" rel="noopener">${ic(qt ? 'toolbox' : 'link')}${qt ? `Link zu den Quick Tools${lab ? ` · ${esc(lab)}` : ''}` : esc(lab || u.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])} ↗</a>`;
+            const a = `<a class="btn ql" href="${esc(u)}" target="_blank" rel="noopener">${ic(qt ? 'toolbox' : 'link')}<span class="ql-t">${qt ? `<span class="ql-pre">Link zu den </span>Quick Tools${lab ? ` · ${esc(lab)}` : ''}` : esc(lab || u.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])}</span><span class="ql-arr" aria-hidden="true">↗</span></a>`;
             return admin ? `<span class="ql-item">${a}<button type="button" class="ql-edit" data-pl="link-edit" data-i="${i}" aria-label="Link bearbeiten" title="Link bearbeiten">${ic('pencil')}</button></span>` : a;
         }).join('') || (admin ? '<p class="note">Noch keine Links – über „+“ hinzufügen, z. B. die Quick Tools des Reiselands.</p>' : '');
     }

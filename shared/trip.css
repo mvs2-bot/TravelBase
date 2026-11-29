@@ -357,10 +357,14 @@ ul.fl-list li.flc::before { content: none; }
 a.btn.ql, a.btn[href*="mvs2-bot.github.io/QuickTools"] { display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; text-decoration: none; padding: 11px 20px !important; min-height: 44px; font-size: 15px !important; background: var(--p1); color: var(--on-p1); border: 0; border-radius: 12px; font-weight: 600; transition: filter .15s; }
 a.btn.ql:hover, a.btn[href*="mvs2-bot.github.io/QuickTools"]:hover { filter: brightness(1.08); }
 /* Admins: Stift neben jedem Link (TBPlanner.renderLinks) */
-.ql-item { display: inline-flex; align-items: center; gap: 4px; }
+.ql-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .ql-edit { flex: 0 0 auto; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--well); color: var(--mute); display: inline-grid; place-items: center; padding: 0; cursor: pointer; }
 .ql-edit:hover { background: var(--hover); color: var(--ink); }
 .ql-edit .ic { width: 16px; height: 16px; }
+/* Text einzeilig: lange Bezeichnungen enden mit „…“, der Pfeil bleibt in derselben Zeile */
+a.btn.ql { min-width: 0; max-width: 100%; white-space: nowrap; }
+.ql-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ql-arr, a.btn.ql > .ic { flex: 0 0 auto; }
 
 /* ==========================================================================
    ANWESENHEITSKALENDER
@@ -499,7 +503,8 @@ body.tb-guest .tabs { grid-template-columns: 1fr 1fr; }
     .link-row { gap: 8px; margin: 12px 0 4px; }
     a.btn.ql, a.btn[href*="mvs2-bot.github.io/QuickTools"] { flex: 1 1 100%; text-align: center; }
     .ql-item { flex: 1 1 100%; }
-    .ql-item a.btn.ql { flex: 1 1 auto; min-width: 0; }
+    .ql-item a.btn.ql { flex: 1 1 auto; min-width: 0; padding: 11px 14px !important; font-size: 14px !important; gap: 6px; }
+    .ql-pre { display: none; }
 }
 @media (max-width: 420px) {
     h1 { font-size: 17px; }
