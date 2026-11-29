@@ -316,7 +316,7 @@ ul.fl-list li.flc.is-planned { border-left: 3px solid var(--warn); padding-left:
 .flc-end { display: flex; flex-direction: column; min-width: 0; }
 .flc-to { text-align: right; align-items: flex-end; }
 .flc-time { font-size: 22px; font-weight: 700; color: var(--ink); line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.flc-time sup { font-size: 11px; font-weight: 600; color: var(--warn); margin-left: 1px; vertical-align: super; }
+.flc-time sup { font-size: 11px; font-weight: 600; color: var(--p1); margin-left: 1px; vertical-align: super; }
 .flc-code { font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: .02em; }
 .flc-time + .flc-code { font-size: 13px; color: var(--text); }
 .flc-code.is-long { font-size: 15px; letter-spacing: 0; }
@@ -325,10 +325,10 @@ ul.fl-list li.flc.is-planned { border-left: 3px solid var(--warn); padding-left:
 .flc-dur { font-size: 12px; font-weight: 600; color: var(--text); text-align: center; }
 .flc-line { position: relative; display: flex; align-items: center; justify-content: space-evenly; width: 100%; height: 14px; }
 .flc-line::before { content: ""; position: absolute; left: 0; right: 16px; top: 50%; border-top: 1.5px dashed var(--p1-line); }
-.flc-line i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--card); border: 1.5px solid var(--warn); }
+.flc-line i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--card); border: 1.5px solid var(--p1); }
 .flc-line .ic { position: absolute; right: 0; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; color: var(--p1); transform: rotate(45deg); }
-.flc-stops { font-size: 11px; font-weight: 600; color: var(--warn); text-align: center; }
-.flc-stops.is-direct { color: var(--ok); }
+/* Stopps/Direkt neutral: Gelb und Grün stehen nur für den Buchungsstatus */
+.flc-stops { font-size: 11px; font-weight: 600; color: var(--mute); text-align: center; }
 .flc-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--text); }
 .flc-note .ic { width: 13px; height: 13px; flex: none; margin-top: 2px; color: var(--mute); }
 .flc-airline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sep); font-size: 13px; font-weight: 500; color: var(--ink); }
