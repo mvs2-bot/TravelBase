@@ -1794,6 +1794,15 @@
             return edit ? li.replace(/^\s*<li( class=")?/, (m, c) => `<li data-sort="tr" data-i="${i}" class="sw-row${c ? ' ' : '"'}`).replace(/<\/li>\s*$/, (card ? '' : acts(i)) + sw + '</li>') : li;
         }).join('') || `<li class="pl-empty"><p class="note">${all.length ? 'Keine Treffer.' : 'Noch keine Flüge oder Transporte eingetragen.'}</p></li>`;
     }
+    /* Zwischenstopps als Text: „Kürzel Ort Zeit“, alles optional (z. B. „IST Istanbul 14:05–16:30“, „LIM“, „Madrid“) */
+    const stopStr = s => s && typeof s === 'object' ? [s.code, s.city, s.time].filter(Boolean).join(' ') : String(s || '');
+    function stopObj(t) {
+        const w = t.split(/\s+/).filter(Boolean), o = {};
+        if (w.length && /^[A-Z]{3,4}$/.test(w[0])) o.code = w.shift();
+        if (w.length && /^\d{1,2}:\d{2}/.test(w[w.length - 1])) o.time = w.pop();
+        if (w.length) o.city = w.join(' ');
+        return Object.keys(o).length ? o : null;
+    }
     function editTransport(idx, preset) {
         if (!editable()) return;
         const isNew = idx == null || idx < 0;
@@ -1819,6 +1828,7 @@
                     ${field('Dauer', inp('dur', f.dur, 'maxlength="40" placeholder="z. B. 2 Std. 15 Min."'))}
                     ${field('Gesellschaft / Anbieter', inp('airline', f.airline, 'maxlength="80"'))}
                 </div>
+                ${field('Zwischenstopps / Umstiege – mit Komma getrennt', inp('stops', (Array.isArray(f.stops) ? f.stops : []).map(stopStr).filter(Boolean).join(', '), 'maxlength="200" placeholder="z. B. IST Istanbul 14:05–16:30, LIM"'))}
                 ${field('Nummer(n) – mit Komma getrennt', inp('nos', (Array.isArray(f.flightNos) ? f.flightNos : [f.flightNos].filter(Boolean)).join(', '), 'maxlength="120" placeholder="z. B. OS51, NH204"'))}
                 <div class="pl-row">
                     ${field('Buchungscode', inp('booking', f.booking, 'maxlength="80" autocomplete="off"'))}
@@ -1855,6 +1865,8 @@
                     const wb = [...fm.querySelectorAll('input[name="whoP"]')];
                     const nos = list(val(fm, 'nos')), who = wb.length ? (wb.every(x => x.checked) ? [] : wb.filter(x => x.checked).map(x => x.value)) : list(val(fm, 'who'));
                     if (nos.length) o.flightNos = nos; else delete o.flightNos;
+                    const stops = list(val(fm, 'stops')).map(stopObj).filter(Boolean);
+                    if (stops.length) o.stops = stops; else delete o.stops;
                     if (who.length) o.who = who; else delete o.who;
                     if (val(fm, 'planned') === '1') o.planned = true; else delete o.planned;
                     if (fm.elements.onMap.checked) delete o.noMap; else o.noMap = true;
