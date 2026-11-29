@@ -1930,6 +1930,8 @@
             case 'info-add': return editInfo(null);
             case 'info-edit': return editInfo(i);
             case 'info-del': { const x = (raw().infos || [])[i]; if (x && editable() && confirm(`„${stripTags(x.title || x.text).slice(0, 60)}“ löschen?`)) commit(['infos'], () => raw().infos.splice(i, 1)); return; }
+            case 'link-add': return editLink(null);
+            case 'link-edit': return editLink(i);
             case 'gap-add': return addAt(b.dataset.at != null ? +b.dataset.at : null, b.dataset.k, b.dataset.n);
             case 'fab-acc': closeFab(); return editStation((groups()[0] || {}).id, null);
             case 'people': return editPeople();
@@ -2121,6 +2123,54 @@
             }
         });
     }
+    /* ---------- Links & Quick Tools (links: [{ label, url }]) – Admins: „+“ in der Überschrift, Stift je Link ----------
+       Ohne gespeicherte Liste zeigt die Seite ihre Vorgabe (defs, z. B. Thailand); die erste Änderung übernimmt sie in die Daten. */
+    const QT = /\/QuickTools\//i;
+    let LINK_DEFS = [];
+    const linkList = () => Array.isArray(raw().links) ? raw().links : LINK_DEFS;
+    function renderLinks(row, defs) {
+        if (!row) return;
+        if (defs) LINK_DEFS = defs;
+        const L = linkList(), admin = H.role === 'admin' && canEdit();
+        const box = row.closest('.box');
+        if (box) {
+            box.hidden = !L.length && !admin;
+            const h = box.querySelector('h2');
+            if (h && admin && !h.querySelector('.add-plus')) h.insertAdjacentHTML('beforeend', `<button type="button" class="add-plus" data-pl="link-add" aria-label="Link hinzufügen" title="Link hinzufügen">${ic('plus')}</button>`);
+            const n = box.querySelector('.ql-note');
+            if (n) n.hidden = !L.some(l => l && QT.test(l.url || ''));
+        }
+        row.innerHTML = L.map((l, i) => {
+            const u = l && TB.safeUrl(l.url);
+            if (!u) return '';
+            const qt = QT.test(u), lab = l.label || '';
+            const a = `<a class="btn ql" href="${esc(u)}" target="_blank" rel="noopener">${ic(qt ? 'toolbox' : 'link')}${qt ? `Link zu den Quick Tools${lab ? ` · ${esc(lab)}` : ''}` : esc(lab || u.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])} ↗</a>`;
+            return admin ? `<span class="ql-item">${a}<button type="button" class="ql-edit" data-pl="link-edit" data-i="${i}" aria-label="Link bearbeiten" title="Link bearbeiten">${ic('pencil')}</button></span>` : a;
+        }).join('') || (admin ? '<p class="note">Noch keine Links – über „+“ hinzufügen, z. B. die Quick Tools des Reiselands.</p>' : '');
+    }
+    function editLink(i) {
+        if (!editable() || H.role !== 'admin') return;
+        const isNew = i == null, x = isNew ? {} : linkList()[i];
+        if (!x) return;
+        /* Vorgabe der Seite erst beim Speichern in die Daten übernehmen */
+        const own = () => { if (!Array.isArray(raw().links)) raw().links = clone(LINK_DEFS); return raw().links; };
+        sheet({
+            title: isNew ? 'Neuer Link' : 'Link bearbeiten',
+            body: field('Bezeichnung', inp('label', x.label, 'maxlength="80" placeholder="z. B. 🇵🇪 Peru oder Wetter"'))
+                + field('Adresse', inp('url', x.url, 'type="url" inputmode="url" maxlength="500" required placeholder="https://mvs2-bot.github.io/QuickTools/…"'))
+                + '<p class="note">Links auf die Quick Tools erscheinen als „Link zu den Quick Tools · Bezeichnung“.</p>',
+            extra: isNew ? '' : `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
+            onOpen: f => {
+                const del = f.querySelector('.pl-del');
+                if (del) del.onclick = () => { if (confirm(`„${x.label || x.url}“ löschen?`)) { dlg.close(); commit(['links'], () => own().splice(i, 1)); } };
+            },
+            done: f => {
+                const u = TB.safeUrl(val(f, 'url'));
+                if (!u) { alert('Bitte eine Adresse mit https:// eingeben.'); return false; }
+                commit(['links'], () => { const L = own(), o = isNew ? {} : L[i]; o.label = val(f, 'label'); o.url = u; if (isNew) L.push(o); });
+            }
+        });
+    }
     /* Ablauf-Karten (Handy): Wischen nach links zeigt Bearbeiten / Löschen; die Karten tragen dafür ihren Bearbeiten-Knopf */
     function swipeCards() {
         document.querySelectorAll('.card:not(.sw-row)').forEach(c => {
@@ -2146,7 +2196,7 @@
         legs, legText, labels, legDays, ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
         saveKeys: (keys, mutate) => commit(keys, mutate),
         sheet: o => sheet(o), ui: { field, inp, area, sel: (n, v, o) => sel(n, v, o), val: (f, n) => val(f, n) },
-        renderTransports, renderInfos, enhanceLists,
+        renderTransports, renderInfos, renderLinks, enhanceLists,
         stationStats: () => { const a = allStations(); return { total: a.length, booked: a.filter(s => S.status(s) === 'booked').length, open: a.filter(s => S.status(s) === 'open').length }; }
     };
 })();

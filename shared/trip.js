@@ -580,9 +580,11 @@
             $('#infoBox').hidden = false;
             $('#infoList').innerHTML = DATA.infos.map(i => `<li><strong>${esc(i.title)}:</strong> ${rich(i.text)}</li>`).join('');
         }
-        if ((DATA.links || []).length) {
+        /* Links & Quick Tools: Admins legen sie je Reise fest („+“, Stift), sonst nur Anzeige */
+        if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderLinks) TBPlanner.renderLinks($('#linkRow'));
+        else if ((DATA.links || []).length) {
             $('#linkBox').hidden = false;
-            $('#linkRow').innerHTML = DATA.links.map(l => `<a class="btn ql" href="${esc(l.url)}" target="_blank" rel="noopener">${ic('toolbox')}Link zu den Quick Tools${l.label ? ` · ${esc(l.label)}` : ''} ↗</a>`).join('');
+            $('#linkRow').innerHTML = DATA.links.filter(l => l && TB.safeUrl(l.url)).map(l => `<a class="btn ql" href="${esc(TB.safeUrl(l.url))}" target="_blank" rel="noopener">${ic('toolbox')}Link zu den Quick Tools${l.label ? ` · ${esc(l.label)}` : ''} ↗</a>`).join('');
         }
         if (window.TBPlanner && TBPlanner.ready && SECTIONS.some(x => x.id === 'flights')) {
             const h = $('#flights h2');

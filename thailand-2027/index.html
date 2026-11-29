@@ -217,10 +217,10 @@
                 <ul id="infoList" class="tips"></ul>
             </div>
         
-            <div class="box">
-                        <h2><svg class="ic"><use href="#i-lifebuoy"></use></svg>Infos &amp; Notfall</h2>
-                        <p class="note">Auf unserer QuickTools-Seite gibt es für jedes Reiseland einen Währungsrechner mit aktuellem Kurs, wichtige Phrasen mit Audio, GPS-Standort und Taxi-Karte, Sonnenzeiten sowie Notrufnummern, Botschaft, SIM-Karten, nützliche Apps und Verhaltensregeln. Funktioniert auch offline.</p>
-                        <div class="link-row">
+            <div class="box" id="linkBox">
+                        <h2><svg class="ic"><use href="#i-lifebuoy"></use></svg>Links &amp; Quick Tools</h2>
+                        <p class="note ql-note">Auf unserer QuickTools-Seite gibt es für jedes Reiseland einen Währungsrechner mit aktuellem Kurs, wichtige Phrasen mit Audio, GPS-Standort und Taxi-Karte, Sonnenzeiten sowie Notrufnummern, Botschaft, SIM-Karten, nützliche Apps und Verhaltensregeln. Funktioniert auch offline.</p>
+                        <div class="link-row" id="linkRow">
                             <a href="https://mvs2-bot.github.io/QuickTools/thailand/" target="_blank" rel="noopener" class="btn ql"><svg class="ic"><use href="#i-toolbox"></use></svg>Link zu den Quick Tools · 🇹🇭 Thailand ↗</a>
                             <a href="https://mvs2-bot.github.io/QuickTools/srilanka/" target="_blank" rel="noopener" class="btn ql"><svg class="ic"><use href="#i-toolbox"></use></svg>Link zu den Quick Tools · 🇱🇰 Sri Lanka ↗</a>
                         </div>
@@ -561,6 +561,12 @@
                         <div class="fl-details">${f.details}${f.status ? ` (<a href="${f.status}" target="_blank" rel="noopener" class="fl-link">Flugstatus prüfen ↗</a>)` : ''}</div>
                         <div class="fl-price">${f.price}</div>
                     </li>`).join('');
+        }
+
+        /* Links & Quick Tools: ohne gespeicherte Liste (links) die beiden Länder als Vorgabe; Admins ändern sie per „+“ / Stift */
+        const LINK_DEFS = [{ label: '🇹🇭 Thailand', url: 'https://mvs2-bot.github.io/QuickTools/thailand/' }, { label: '🇱🇰 Sri Lanka', url: 'https://mvs2-bot.github.io/QuickTools/srilanka/' }];
+        function renderLinks() {
+            if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderLinks) TBPlanner.renderLinks($('#linkRow'), LINK_DEFS);
         }
 
         function renderInfos() {
@@ -1525,6 +1531,7 @@
             safe(renderAccommodations);
             safe(renderFlights);
             safe(renderInfos);
+            safe(renderLinks);
             safe(renderFilters);
             safe(renderTableAndCards);
             safe(initMap);
@@ -1651,6 +1658,7 @@
             const y = window.scrollY;
             safe(renderStats);
             safe(renderInfos);
+            safe(renderLinks);
             safe(renderPresenceTH);
             safe(calculateWorkDays);
             safe(renderAccommodations);
