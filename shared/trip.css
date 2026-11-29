@@ -312,6 +312,20 @@ ul.fl-list li.flc::before { content: none; }
 /* Status als Streifen links wie bei den Unterkünften: gebucht grün, geplant gelb */
 ul.fl-list li.flc.is-booked { border-left: 3px solid var(--ok); padding-left: 12px; }
 ul.fl-list li.flc.is-planned { border-left: 3px solid var(--warn); padding-left: 12px; }
+ul.fl-list li.flc.is-info { border-left: 3px solid var(--mute); padding-left: 12px; }
+.flc-tag.mute { color: var(--mute); background: var(--well); }
+/* Schalter über der Liste (rechts): Ziehgriffe, Kompaktansicht */
+.pl-tr-tgs { margin-left: auto; }
+.pl-tr-tgs button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 500; color: var(--mute); background: var(--well); cursor: pointer; }
+.pl-tr-tgs button .ic { width: 15px; height: 15px; }
+.pl-tr-tgs button.on { color: var(--p1); background: var(--p1-soft); }
+.pl-notrdrag .pl-handle[data-drag="tr"] { display: none; }
+/* Kompaktansicht: nur Kopf, Strecke und Reisende */
+.pl-trcompact ul.fl-list li.flc { padding-top: 9px; padding-bottom: 9px; }
+.pl-trcompact .flc-head { margin-bottom: 6px; }
+.pl-trcompact .flc-note, .pl-trcompact .flc-airline, .pl-trcompact .flc-booking,
+.pl-trcompact .flc-cost, .pl-trcompact .flc-status, .pl-trcompact .flc-city { display: none; }
+.pl-trcompact .flc-foot { margin-top: 6px; }
 .flc-route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
 .flc-end { display: flex; flex-direction: column; min-width: 0; }
 .flc-to { text-align: right; align-items: flex-end; }
@@ -1016,6 +1030,7 @@ button.pl-stop-main:hover b { color: var(--p1); }
 .pl-tr-st .ic { width: 11px; height: 11px; }
 .pl-tr-st.ok { color: var(--ok); background: var(--ok-soft); }
 .pl-tr-st.warn { color: var(--warn); background: var(--warn-soft); }
+.pl-tr-st.mute { color: var(--mute); background: var(--well); }
 .pl-d-acts .pl-d-editbtn { order: 9; margin-left: auto; padding: 11px 18px; border: 0; border-radius: 12px; background: var(--yellow); color: var(--on-yellow); font-size: 15px; font-weight: 700; }
 .pl-d-acts .pl-d-editbtn .ic { color: var(--on-yellow); width: 18px; height: 18px; }
 .pl-d-acts .pl-d-editbtn:hover { filter: brightness(.96); }

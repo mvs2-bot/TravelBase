@@ -456,6 +456,18 @@
         document.querySelectorAll('.pl-drag-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-nodrag', !on);
     }
+    /* Flüge & Transporte: Ziehgriffe (Vorgabe wie Etappen: am Touch-Gerät aus) und Kompaktansicht, je Gerät gemerkt */
+    const TR_DRAG_KEY = 'tb_tr_drag', TR_VIEW_KEY = 'tb_tr_compact';
+    const trDragOn = () => {
+        try { const v = localStorage.getItem(TR_DRAG_KEY); if (v != null) return v === '1'; } catch (e) {}
+        return !(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    };
+    const trCompact = () => { try { return localStorage.getItem(TR_VIEW_KEY) === '1'; } catch (e) { return false; } };
+    function trToggle(key, on, sel, cls) {
+        try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) {}
+        document.querySelectorAll(sel).forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+        document.body.classList.toggle(cls, cls === 'pl-notrdrag' ? !on : on);
+    }
     function renderStops(el, P) {
         document.body.classList.toggle('pl-noins', !insOn());
         document.body.classList.toggle('pl-nodrag', !dragOn());
@@ -553,8 +565,9 @@
                 </div><button type="button" class="pl-fab" data-pl="fab" aria-label="Hinzufügen" aria-expanded="false">${ic('plus')}</button></div>` : ''}`;
         if (detailK && dlg && dlg.open) renderDetail();
     }
-    /* Status eines eingetragenen Transports: gebucht (grün) / offen (orange, f.planned) */
-    const trSt = f => f ? `<span class="pl-tr-st ${f.planned ? 'warn' : 'ok'}">${ic(f.planned ? 'clock' : 'check')}${f.planned ? 'offen' : 'gebucht'}</span>` : '';
+    /* Status eines eingetragenen Transports: gebucht (grün) / offen (orange, f.planned) / nur Info (grau, f.info) */
+    const trSt = f => !f ? '' : f.info ? `<span class="pl-tr-st mute">${ic('info')}Info</span>`
+        : `<span class="pl-tr-st ${f.planned ? 'warn' : 'ok'}">${ic(f.planned ? 'clock' : 'check')}${f.planned ? 'offen' : 'gebucht'}</span>`;
     /* Verkehrsmittel zwischen zwei Stopps: eingetragener Transport mit passenden Orten, sonst Schätzung */
     const MODE_IC = { flight: 'plane', train: 'train', ferry: 'ship', bus: 'bus', car: 'car', walk: 'walk' };
     const MODE_TXT = { flight: 'Flug', train: 'Zug', ferry: 'Fähre', bus: 'Bus', car: 'Auto', walk: 'Zu Fuß' };
@@ -1765,6 +1778,10 @@
         const shown = all.map((f, i) => ({ f, i })).filter(({ f }) => (trFilter.mode === 'all' || modeOf(f) === trFilter.mode)
             && (!q || JSON.stringify(f).toLowerCase().includes(q)));
         const modes = [...new Set(all.map(modeOf))];
+        const sortable = trFilter.mode === 'all' && !q && all.length > 1;
+        document.body.classList.toggle('pl-notrdrag', !trDragOn());
+        document.body.classList.toggle('pl-trcompact', trCompact());
+        const tgs = `<span class="pl-head-acts pl-tr-tgs">${edit && sortable ? `<button type="button" class="pl-trdrag-tg${trDragOn() ? ' on' : ''}" data-pl="trdrag-toggle" aria-pressed="${trDragOn()}" title="Griffe zum Verschieben der Transporte ein- oder ausblenden">${ic('grip')}</button>` : ''}<button type="button" class="pl-trview-tg${trCompact() ? ' on' : ''}" data-pl="trview-toggle" aria-pressed="${trCompact()}" title="Zwischen Kompakt- und Detailansicht wechseln">${ic('list')}Kompakt</button></span>`;
         let bar = listEl.previousElementSibling && listEl.previousElementSibling.classList.contains('pl-trbar') ? listEl.previousElementSibling : null;
         if (!bar) { bar = document.createElement('div'); bar.className = 'pl-trbar'; listEl.before(bar); }
         bar.innerHTML = (all.length > 3 || modes.length > 1 ? `<div class="controls pl-filter">
@@ -1773,10 +1790,10 @@
             </div>` : '')
             /* Transporte entstehen in den Etappen (Zeitstrahl); hier die Übersicht */
             + (document.getElementById('stops') ? `<p class="note pl-srcnote">${ic('sparkles')}Aus den Etappen: Flüge, Züge, Busse usw. im Zeitstrahl der Etappen über „+“ eintragen.${edit ? ` <button type="button" class="link-inline" data-pl="go-stops">Zu den Etappen</button>` : ''}</p>` : '')
-            + (edit ? `<div class="pl-toolbar">${document.getElementById('stops') ? '' : `<button type="button" class="btn-action" data-pl="tr-add">${ic('plus')}Transport hinzufügen</button>`}${all.length > 1 ? `<button type="button" class="btn-action" data-pl="tr-sort">${ic('calendar')}Nach Datum sortieren</button>` : ''}</div>` : '');
+            + (all.length ? `<div class="pl-toolbar">${edit && !document.getElementById('stops') ? `<button type="button" class="btn-action" data-pl="tr-add">${ic('plus')}Transport hinzufügen</button>` : ''}${edit && all.length > 1 ? `<button type="button" class="btn-action" data-pl="tr-sort">${ic('calendar')}Nach Datum sortieren</button>` : ''}${tgs}</div>`
+                : edit && !document.getElementById('stops') ? `<div class="pl-toolbar"><button type="button" class="btn-action" data-pl="tr-add">${ic('plus')}Transport hinzufügen</button></div>` : '');
         const qi = bar.querySelector('[data-pl-tq]');
         if (qi) qi.oninput = () => { trFilter.q = qi.value; const pos = qi.selectionStart; renderTransports(listEl); const n = listEl.previousElementSibling.querySelector('[data-pl-tq]'); n.focus(); n.setSelectionRange(pos, pos); };
-        const sortable = trFilter.mode === 'all' && !q && all.length > 1;
         const acts = i => edit ? `<div class="pl-acts pl-tr-acts">
                 <button type="button" data-pl="tr-edit" data-i="${i}" aria-label="Bearbeiten">${ic('pencil')}</button>
                 ${sortable ? `<button type="button" class="pl-handle" data-drag="tr" data-i="${i}" aria-label="Verschieben (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}</div>` : '';
@@ -1832,7 +1849,7 @@
                 ${field('Nummer(n) – mit Komma getrennt', inp('nos', (Array.isArray(f.flightNos) ? f.flightNos : [f.flightNos].filter(Boolean)).join(', '), 'maxlength="120" placeholder="z. B. OS51, NH204"'))}
                 <div class="pl-row">
                     ${field('Buchungscode', inp('booking', f.booking, 'maxlength="80" autocomplete="off"'))}
-                    ${field('Status', sel('planned', f.planned ? '1' : '0', [['0', 'Gebucht'], ['1', 'Geplant / noch offen']]))}
+                    ${field('Status', sel('planned', f.info ? '2' : f.planned ? '1' : '0', [['0', 'Gebucht'], ['1', 'Geplant / noch offen'], ['2', 'Nur zur Info (bucht jemand anderes)']]))}
                 </div>
                 <div class="pl-row">
                     ${field('Preis', inp('price', f.price_value ?? '', 'inputmode="decimal"'))}
@@ -1868,7 +1885,9 @@
                     const stops = list(val(fm, 'stops')).map(stopObj).filter(Boolean);
                     if (stops.length) o.stops = stops; else delete o.stops;
                     if (who.length) o.who = who; else delete o.who;
-                    if (val(fm, 'planned') === '1') o.planned = true; else delete o.planned;
+                    const stv = val(fm, 'planned');
+                    if (stv === '1') o.planned = true; else delete o.planned;
+                    if (stv === '2') o.info = true; else delete o.info;
                     if (fm.elements.onMap.checked) delete o.noMap; else o.noMap = true;
                     const F = raw().flights = raw().flights || [];
                     if (isNew) F.push(o); else if (legacy) F[idx] = o;
@@ -1950,6 +1969,8 @@
             case 'ins-toggle': return toggleIns();
             case 'legs-toggle': return toggleLegs();
             case 'drag-toggle': return toggleDrag();
+            case 'trdrag-toggle': return trToggle(TR_DRAG_KEY, !trDragOn(), '.pl-trdrag-tg', 'pl-notrdrag');
+            case 'trview-toggle': return trToggle(TR_VIEW_KEY, !trCompact(), '.pl-trview-tg', 'pl-trcompact');
             case 'trip-dates': return editTripDates();
             case 'stop-edit': return editStop(b.dataset.k);
             case 'stop-focus': { if (dlg && dlg.open) dlg.close(); const p = places()[b.dataset.k], fk = p && p.same && places()[p.same] ? p.same : b.dataset.k; if (sideFocus(fk)) return; return H.focusPlace && H.focusPlace(fk); }
@@ -1989,6 +2010,7 @@
         const g = e.target.closest && e.target.closest('.pl-handle');
         if (!g || !H || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
         if (g.dataset.drag === 'stops' && !dragOn()) return;
+        if (g.dataset.drag === 'tr' && !trDragOn()) return;
         e.preventDefault();
         const item = g.closest('[data-sort]'), items = sortItems(item), from = items.indexOf(item);
         const to = Math.max(0, Math.min(items.length - 1, from + (e.key === 'ArrowUp' ? -1 : 1)));
@@ -1998,6 +2020,7 @@
         const g = e.target.closest('.pl-handle');
         if (!g || !H || e.button > 0 || !editable()) return;
         if (g.dataset.drag === 'stops' && !dragOn()) return;
+        if (g.dataset.drag === 'tr' && !trDragOn()) return;
         const item = g.closest('[data-sort]');
         if (!item) return;
         e.preventDefault();

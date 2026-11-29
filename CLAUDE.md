@@ -156,7 +156,8 @@ Module greifen defensiv aufeinander zu (`window.tbIcon ? tbIcon(n) : ''`), weil 
   `stayRange()`, sonst folgen die Daten der Etappe). Mehrere/überlappende Unterkünfte erlaubt, „x/y Nächte gebucht“ zählt die Vereinigung (`bookedNights()`).
   Feld „Ort“ nur bei „– ohne Etappe (eigener Ort) –“ (Wert `-`) bzw. ohne nummerierte Etappen; ältere Einträge
   mit Ortsnamen werden über den Namen (bei mehreren Besuchen nach Datum, sonst Präfix wie „Bangkok Stadtzentrum“ → „Bangkok“) zugeordnet.
-  Umbenennen eines Stopps zieht Unterkünfte, Thailand-Tage (`locName`) und Aktivitäten (`location_name`) mit. Status als Streifen links: gebuchte Unterkünfte und Transporte grün, offene/geplante gelb (Pille „Gebucht“/„Geplant“ bzw. „Noch offen“), fehlende Unterkünfte rot.
+  Umbenennen eines Stopps zieht Unterkünfte, Thailand-Tage (`locName`) und Aktivitäten (`location_name`) mit. Status als Streifen links: gebuchte Unterkünfte und Transporte grün, offene/geplante gelb (Pille „Gebucht“/„Geplant“ bzw. „Noch offen“), Transporte „Nur zur Info“ (`f.info`) grau, fehlende Unterkünfte rot.
+  „Flüge & Transporte“: Schalter rechts über der Liste für Ziehgriffe (`localStorage['tb_tr_drag']`, `body.pl-notrdrag`) und Kompaktansicht (`tb_tr_compact`, `body.pl-trcompact`: ohne Notiz, Airline, Buchung, Preis, Status-Link).
 - Unterkünfte `stations`: Array (Vorlage) oder Objekt aus Arrays (Thailand: `th`/`sl`). Felder u. a. `name|title`, `checkin|from`, `checkout|to`,
   `hotel`, `status` (`booked`/`open`), `code`, `price`+`currency`, `address`, `maps`, `cancel_until`, `cancel_checked`, `transfer`, `note`.
   Alte Import-Angaben `stations[].bookings` (`name`, `room`, `by`, `cancel`, `maps`) sind nicht editierbar: Beim Bearbeiten stehen sie in der Notiz
