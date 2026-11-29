@@ -11,6 +11,7 @@
        "cost":    "300 € p.P.",
        "status":  "https://…",                                                 Link zur Flugstatus-Seite der Airline
        "planned": true,                                                        noch nicht gebucht → „Geplant“ (gelb), sonst „Gebucht“ (grün)
+       "info":    true,                                                        nur zur Info (bucht jemand anderes) → „Info“ (grau)
        "note":    "Nachtflug, …"                                               freie Zusatzinfo
      }
    Live-Planung (shared/planner.js) ergänzt optional:
@@ -56,7 +57,7 @@
         const mode = MODE[f.mode] ? f.mode : 'flight', [modeLabel, modeIcon] = MODE[mode];
         const stops = list(f.stops);
         /* bei geplanten Flügen ohne bekannte Stopps nicht „Direkt“ behaupten */
-        const stopText = stops.length ? `${stops.length} Stopp${stops.length > 1 ? 's' : ''} · ${stops.map(s => esc(s.code || s.city)).join(', ')}` : (f.planned ? '' : 'Direkt');
+        const stopText = stops.length ? `${stops.length} Stopp${stops.length > 1 ? 's' : ''} · ${stops.map(s => esc(s.code || s.city)).join(', ')}` : (f.planned || f.info ? '' : 'Direkt');
         const stopDetail = stops.filter(s => s.time).map(s => `Stopp ${esc(s.city || s.code)}: ${esc(s.time)}`).join(' · ');
         const nos = list(f.flightNos);
         const who = list(f.who);
@@ -65,10 +66,10 @@
         const status = st ? `<a class="flc-status" href="${esc(st)}" target="_blank" rel="noopener">${ic('external')}${mode === 'flight' ? 'Flugstatus' : 'Ticket / Status'}</a>` : '';
         const cost = [money(f.price_value, f.currency), f.cost].filter(Boolean).map(esc).join(' · ');
         return `
-            <li class="flc flc-${mode} ${f.planned ? 'is-planned' : 'is-booked'}">
+            <li class="flc flc-${mode} ${f.info ? 'is-info' : f.planned ? 'is-planned' : 'is-booked'}">
                 <div class="flc-head">
                     <span class="flc-day">${f.mode ? `<span class="flc-mode">${ic(modeIcon)}${modeLabel}</span>` : ic('calendar')}${head}</span>
-                    ${f.planned ? '<span class="flc-tag">Geplant</span>' : '<span class="flc-tag ok">Gebucht</span>'}
+                    ${f.info ? '<span class="flc-tag mute">Info</span>' : f.planned ? '<span class="flc-tag">Geplant</span>' : '<span class="flc-tag ok">Gebucht</span>'}
                 </div>
                 <div class="flc-route">
                     ${end(f.from, 'from')}
