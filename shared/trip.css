@@ -308,6 +308,10 @@ ul.fl-list li.flc::before { content: none; }
 .flc-day { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--p1); min-width: 0; }
 .flc-day .ic { width: 14px; height: 14px; flex: none; }
 .flc-tag { flex: none; font-size: 11px; font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: 2px 8px; border-radius: 999px; }
+.flc-tag.ok { color: var(--ok); background: var(--ok-soft); }
+/* Status als Streifen links wie bei den Unterkünften: gebucht grün, geplant gelb */
+ul.fl-list li.flc.is-booked { border-left: 3px solid var(--ok); padding-left: 12px; }
+ul.fl-list li.flc.is-planned { border-left: 3px solid var(--warn); padding-left: 12px; }
 .flc-route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
 .flc-end { display: flex; flex-direction: column; min-width: 0; }
 .flc-to { text-align: right; align-items: flex-end; }
@@ -1322,10 +1326,9 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 .ab-ideas .ic { flex: 0 0 auto; width: 13px; height: 13px; margin-top: 1px; color: var(--p1); }
 .ab-ideas b { font-weight: 600; color: var(--text); }
 
-/* Offene Unterkünfte: dezent rot markiert */
-.bk-card.st-open { border-left: 3px solid var(--danger); padding-left: 8px; }
-.bk-card.st-open .bk-ic { background: var(--danger-soft); color: var(--danger); }
-.bk-tags .pl-st.warn { color: var(--danger); background: var(--danger-soft); }
+/* Status als Streifen links (wie Flüge): gebucht grün, noch offen gelb; fehlende Unterkünfte bleiben rot */
+.bk-card.st-booked { border-left: 3px solid var(--ok); padding-left: 8px; }
+.bk-card.st-open { border-left: 3px solid var(--warn); padding-left: 8px; }
 .bk-missing { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .bk-missing > .ic { color: var(--danger); }
 

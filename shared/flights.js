@@ -10,7 +10,7 @@
        "who":     ["Person A", "Person B"],
        "cost":    "300 € p.P.",
        "status":  "https://…",                                                 Link zur Flugstatus-Seite der Airline
-       "planned": true,                                                        noch nicht gebucht → Hinweis „Geplant“
+       "planned": true,                                                        noch nicht gebucht → „Geplant“ (gelb), sonst „Gebucht“ (grün)
        "note":    "Nachtflug, …"                                               freie Zusatzinfo
      }
    Live-Planung (shared/planner.js) ergänzt optional:
@@ -65,10 +65,10 @@
         const status = st ? `<a class="flc-status" href="${esc(st)}" target="_blank" rel="noopener">${ic('external')}${mode === 'flight' ? 'Flugstatus' : 'Ticket / Status'}</a>` : '';
         const cost = [money(f.price_value, f.currency), f.cost].filter(Boolean).map(esc).join(' · ');
         return `
-            <li class="flc flc-${mode}${f.planned ? ' is-planned' : ''}">
+            <li class="flc flc-${mode} ${f.planned ? 'is-planned' : 'is-booked'}">
                 <div class="flc-head">
                     <span class="flc-day">${f.mode ? `<span class="flc-mode">${ic(modeIcon)}${modeLabel}</span>` : ic('calendar')}${head}</span>
-                    ${f.planned ? '<span class="flc-tag">Geplant</span>' : ''}
+                    ${f.planned ? '<span class="flc-tag">Geplant</span>' : '<span class="flc-tag ok">Gebucht</span>'}
                 </div>
                 <div class="flc-route">
                     ${end(f.from, 'from')}
