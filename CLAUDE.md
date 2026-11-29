@@ -124,7 +124,7 @@ Module greifen defensiv aufeinander zu (`window.tbIcon ? tbIcon(n) : ''`), weil 
 - **Infos & Hinweise** = `infos` in der Datenbank (Admins): `TBPlanner.renderInfos(ul)`, „+“ in der Überschrift, Wischen bzw. Stift/Papierkorb (`editInfo`).
   Reisezeiträume und Arbeitstage entstehen automatisch (Etappen bzw. `workdays`; Thailand: Region ↔ Person optional über `workdays.people`).
 - **Links & Quick Tools** = `links` (`[{ label, url }]`, Admins): `TBPlanner.renderLinks(row, defs)` als Knöpfe, „+“ in der Überschrift, Stift je Link (`editLink`, Löschen im Sheet).
-  Quick-Tools-Adressen (`/QuickTools/`) heißen „Link zu den Quick Tools · Bezeichnung“ und zeigen den Hinweistext `.ql-note`; Thailand übergibt seine zwei Länder als Vorgabe `defs` (erst die erste Änderung schreibt `links`).
+  Quick-Tools-Adressen (`/QuickTools/`) heißen „Link zu den Quick Tools · Bezeichnung“ (Knöpfe einzeilig, am Handy ohne „Link zu den“, lange Namen mit „…“) und zeigen den Hinweistext `.ql-note`; Thailand übergibt seine zwei Länder als Vorgabe `defs` (erst die erste Änderung schreibt `links`).
 - **Punktfarben = Reisende** (wie Südamerika): ohne `mapColors` färben `persons` (`{key,name,color}`, gepflegt über „Reisende“ in den Etappen)
   die Punkte auf Karte, Etappen und Route; `places[k].who` schränkt ein (fehlt = alle, `[]` = bewusst niemand → Gelb `#eab308`). Ohne Reisende Blau. Stopps haben keine eigene Farbauswahl mehr.
   Alte Reisen mit `mapColors: "persons"` + `who` in Tagesplan-Zeilen bleiben unverändert.
