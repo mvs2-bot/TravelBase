@@ -171,10 +171,10 @@
                 (shareCat[p] = shareCat[p] || {})[c] = (shareCat[p][c] || 0) + v;
             });
         });
+        /* ausgelegt = für andere vorgestreckt (ausgelegte Ausgabe ohne den eigenen Anteil); „jeder selbst“ zählt nicht */
         const outlay = {};
         rows.forEach(r => {
-            if (mode(r) === 'one' && !r.is_planned && r.paid_by) outlay[r.paid_by] = (outlay[r.paid_by] || 0) + eur(r);
-            else if (mode(r) === 'each') { const sh = shares(r); parts(r).filter(x => x.paid).forEach(x => { outlay[x.person] = (outlay[x.person] || 0) + (sh[x.person] || 0); }); }
+            if (mode(r) === 'one' && !r.is_planned && r.paid_by) { const v = eur(r) - (shares(r)[r.paid_by] || 0); if (v > 0.004) outlay[r.paid_by] = (outlay[r.paid_by] || 0) + v; }
         });
         const keys = [...new Set([...ps.map(p => p.key), ...Object.keys(shareAll), ...Object.keys(outlay)])];
         const mains = keys.filter(isMain), others = keys.filter(k => !isMain(k));
@@ -195,8 +195,8 @@
                 <p class="note">Kosten dieser Personen werden hier nicht vollständig erfasst. ${H.role === 'admin' && H.setMain ? 'Auswahl über das Personen-Symbol oben.' : ''}</p></details>` : '';
         const openSettle = st.length;
         const settleHtml = keys.length > 1 ? `<details class="bd-fold bd-settle-box"><summary>${ic('chevronRight')}<span>Ausgelegt &amp; Ausgleich</span><small class="bd-fold-st${openSettle ? ' warn' : ''}">${openSettle ? `${openSettle} offen` : 'ausgeglichen'}</small></summary>
-                <ul class="bd-mini">${keys.map(k => { const b = r2(net[k] || 0); return `<li>${dot(k)}<span>${esc(pName(k))}</span><small>ausgelegt ${esc(money(outlay[k] || 0))}</small><em class="${b > 0.004 ? 'pos' : b < -0.004 ? 'neg' : ''}">${b > 0.004 ? '+' : ''}${esc(money(b))}</em></li>`; }).join('')}</ul>
-                <h3>Wer schuldet wem?</h3>${settleList(st)}<p class="note">Aus Ausgaben, die eine Person für die Beteiligten ausgelegt hat; offene und „jeder selbst“ zählen nicht. Saldo: + bekommt Geld, − schuldet.</p></details>` : '';
+                <ul class="bd-mini">${keys.map(k => { const b = r2(net[k] || 0); return `<li>${dot(k)}<span>${esc(pName(k))}</span><small>für andere ausgelegt ${esc(money(outlay[k] || 0))}</small><em class="${b > 0.004 ? 'pos' : b < -0.004 ? 'neg' : ''}">${b > 0.004 ? '+' : ''}${esc(money(b))}</em></li>`; }).join('')}</ul>
+                <h3>Wer schuldet wem?</h3>${settleList(st)}<p class="note">„Ausgelegt“ = was jemand für andere vorgestreckt hat (ohne den eigenen Anteil). Offene Ausgaben und „jeder selbst“ zählen nicht. Saldo: + bekommt Geld, − schuldet.</p></details>` : '';
         const mainBtn = H.role === 'admin' && H.setMain && ps.length > 1 ? `<button type="button" class="ql-edit" data-bd="main" aria-label="Hauptpersonen wählen" title="Wer steht im Budget im Vordergrund?">${ic('users')}</button>` : '';
         const personHtml = keys.length ? `${mains.length ? `<div class="bd-people">${mains.map(personCard).join('')}</div>` : ''}${othersHtml}${settleHtml}`
             : `<p class="note">Lege in den Etappen unter „Reisende“ Personen an, um Kosten aufzuteilen.</p>`;
