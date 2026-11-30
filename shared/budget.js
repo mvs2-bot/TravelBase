@@ -184,15 +184,15 @@
             const all = shareAll[k] || 0, pd = Math.min(all, sharePaid[k] || 0);
             const cats = CATS.map(([c]) => [c, (shareCat[k] || {})[c] || 0]).filter(([, v]) => v > 0.004).sort((x, y) => y[1] - x[1]);
             const maxC = Math.max(0.01, ...cats.map(([, v]) => v));
-            return `<div class="bd-person">
-                <div class="bd-p-top"><span class="bd-p-name">${dot(k)}<b>${esc(pName(k))}</b></span><em>${esc(money(all))}</em></div>
+            return `<div class="bd-person" role="button" tabindex="0" data-bd="person" data-k="${esc(k)}" aria-label="${esc(`Details für ${pName(k)}`)}">
+                <div class="bd-p-top"><span class="bd-p-name">${dot(k)}<b>${esc(pName(k))}</b>${ic('chevronRight')}</span><em>${esc(money(all))}</em></div>
                 ${all > 0.004 ? `<span class="bd-bar" role="img" aria-label="${esc(`${money(pd)} bezahlt, ${money(all - pd)} geplant`)}"><i class="bd-bar-paid" style="width:${pct(pd, all)}%"></i><i class="bd-bar-plan" style="width:${pct(all - pd, all)}%"></i></span>
                 <small class="bd-p-sub">${esc(money(pd))} bezahlt${all - pd > 0.004 ? ` · ${esc(money(all - pd))} geplant` : ''}</small>` : '<small class="bd-p-sub">Noch keine Ausgaben.</small>'}
                 ${cats.length ? `<ul class="bd-pc">${cats.map(([c, v]) => `<li><span class="bd-pc-ic">${ic(CAT[c].i)}</span><span class="bd-pc-l">${esc(CAT[c].l)}${(cntCat[k] || {})[c] ? ` <small>${(cntCat[k] || {})[c]}</small>` : ''}</span><span class="bd-pc-bar"><i style="width:${pct(v, maxC)}%"></i></span><em>${esc(money(v))}</em></li>`).join('')}</ul>` : ''}
             </div>`;
         };
         const othersHtml = others.length ? `<details class="bd-fold bd-others"${filt.person && others.includes(filt.person) ? ' open' : ''}><summary>${ic('chevronRight')}<span>Weitere Personen <small>(${others.length})</small></span><em>${esc(money(others.reduce((n, k) => n + (shareAll[k] || 0), 0)))}</em></summary>
-                <ul class="bd-mini">${others.map(k => `<li>${dot(k)}<span>${esc(pName(k))}</span><em>${esc(money(shareAll[k] || 0))}</em></li>`).join('')}</ul>
+                <ul class="bd-mini">${others.map(k => `<li class="bd-mini-btn" role="button" tabindex="0" data-bd="person" data-k="${esc(k)}">${dot(k)}<span>${esc(pName(k))}</span><em>${esc(money(shareAll[k] || 0))}</em></li>`).join('')}</ul>
                 <p class="note">Kosten dieser Personen werden hier nicht vollständig erfasst. ${H.role === 'admin' && H.setMain ? 'Auswahl über das Personen-Symbol oben.' : ''}</p></details>` : '';
         const openSettle = st.length;
         const settleHtml = keys.length > 1 ? `<details class="bd-fold bd-settle-box"><summary>${ic('chevronRight')}<span>Ausgelegt &amp; Ausgleich</span><small class="bd-fold-st${openSettle ? ' warn' : ''}">${openSettle ? `${openSettle} offen` : 'ausgeglichen'}</small></summary>
@@ -359,6 +359,49 @@
             }
         });
     }
+    /* ---------- Detailansicht einer Person (Personenkarte antippen) ----------
+       nur die Ausgaben, an denen die Person beteiligt ist oder die sie ausgelegt hat, je Kategorie; Betrag = ihr Anteil;
+       Status aus ihrer Sicht; Zeile antippen = Ausgabe bearbeiten */
+    function personSheet(k) {
+        const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
+        if (!PL) { filt.person = k; render(); return; }
+        const mine = rows.filter(r => r.paid_by === k || (shares(r)[k] || 0) > 0.004);
+        const shareOf = r => shares(r)[k] || 0;
+        const myState = r => {
+            const m = mode(r), x = parts(r).find(y => y.person === k);
+            if (m === 'open' || (m === 'one' && r.is_planned)) return ['plan', 'Offen'];
+            if (m === 'each') return x && x.paid ? ['paid', 'Bezahlt'] : ['plan', 'Offen'];
+            if (r.paid_by === k) return ['paid', x ? 'Ausgelegt' : 'Für andere ausgelegt'];
+            return x && x.paid ? ['paid', 'Zurückgezahlt'] : ['owe', `Schuldet ${pName(r.paid_by)}`];
+        };
+        const tot = mine.reduce((n, r) => n + shareOf(r), 0);
+        const done = mine.filter(r => myState(r)[0] === 'paid').reduce((n, r) => n + shareOf(r), 0);
+        const st = settle(balances()).filter(x => x.from === k || x.to === k);
+        const kpi = (l, v, cls = '') => `<div class="bd-kpi ${cls}"><small>${l}</small><b>${esc(money(v))}</b></div>`;
+        const groups = CATS.map(([c]) => [c, mine.filter(r => (CAT[r.category] ? r.category : 'visa_other') === c)]).filter(([, l]) => l.length);
+        const row = r => { const [c, l] = myState(r), sh = shareOf(r); return `<li><button type="button" class="bd-ps-row" data-id="${esc(r.id)}">
+                <span class="bd-ps-txt"><b>${esc(strip(r.title))}</b><small>${esc([fmtD(r.expense_date), Math.abs(sh - eur(r)) > 0.004 ? `Anteil von ${money(eur(r))}` : ''].filter(Boolean).join(' · '))}</small></span>
+                <span class="bd-ps-amt"><b>${esc(money(sh))}</b><span class="bd-st ${c}">${esc(l)}</span></span></button></li>`; };
+        PL.sheet({
+            title: pName(k),
+            submit: 'Fertig',
+            body: `<div class="bd-ps">
+                <div class="bd-kpis">${kpi('Anteil gesamt', tot, 'main')}${kpi('Erledigt', done, 'ok')}${kpi('Noch offen', tot - done, 'warn')}</div>
+                ${st.length ? `<div class="bd-ps-settle"><h3>Ausgleich (verrechnet)</h3>${settleList(st)}</div>` : ''}
+                ${groups.length ? groups.map(([c, l]) => `<section class="bd-ps-grp"><h3>${ic(CAT[c].i)}${esc(CAT[c].l)} <small>${l.length}</small><em>${esc(money(l.reduce((n, r) => n + shareOf(r), 0)))}</em></h3>
+                    <ul>${sorted(l).map(row).join('')}</ul></section>`).join('') : '<p class="note">Noch keine Ausgaben für diese Person.</p>'}
+                </div>`,
+            onOpen: f => {
+                const c = f.querySelector('.pl-cancel'); if (c) c.hidden = true;
+                f.querySelectorAll('.bd-ps-row').forEach(btn => btn.addEventListener('click', () => {
+                    const r = rows.find(x => String(x.id) === btn.dataset.id);
+                    f.closest('dialog').close();
+                    if (r && state === 'ok') setTimeout(() => editExpense(r), 0); else editable();
+                }));
+            }
+        });
+    }
+
     function removeExpense(r) {
         if (!r || !editable() || !confirm(`„${strip(r.title)}“ löschen?`)) return;
         write(async () => { await q(TB.sb.from('travelbase_expenses').delete().eq('id', r.id)); rows = rows.filter(x => x !== r); });
@@ -433,6 +476,7 @@
         else if (a === 'add') editExpense(null);
         else if (a === 'sync') syncDialog();
         else if (a === 'main') editMain();
+        else if (a === 'person') personSheet(b.dataset.k);
         else if (a === 'status') { filt.status = b.dataset.k; render(); }
         else if (a === 'cat') { filt.cat = filt.cat === b.dataset.k ? '' : b.dataset.k; render(); }
         else if (a === 'reset') { filt.cat = filt.person = filt.status = ''; render(); }
@@ -452,7 +496,10 @@
         H = host;
         let el = document.getElementById('budget');
         if (!el) return;
-        if (!el.dataset.bdBound) { el.dataset.bdBound = '1'; el.addEventListener('click', onClick); el.addEventListener('change', onChange); }
+        if (!el.dataset.bdBound) {
+            el.dataset.bdBound = '1'; el.addEventListener('click', onClick); el.addEventListener('change', onChange);
+            el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-bd]')) { e.preventDefault(); onClick(e); } });
+        }
         window.TBBudget.ready = true;
         render();
         load();
