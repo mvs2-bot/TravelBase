@@ -61,7 +61,7 @@
                 <button class="tab tab-main" data-t="stops"><span><svg class="ic"><use href="#i-route"></use></svg></span>Etappen</button>
                 <button class="tab on" data-t="mapview"><span><svg class="ic"><use href="#i-map"></use></svg></span>Karte</button>
                 <button class="tab" data-t="ablauf" title="Möglicher Ablauf Thailand &amp; Sri Lanka"><span><svg class="ic"><use href="#i-calendar"></use></svg></span>Ablauf</button>
-                <button class="tab" data-t="acc"><span><svg class="ic"><use href="#i-building"></use></svg></span>Unterkünfte</button>
+                <button class="tab" data-t="acc"><span><svg class="ic"><use href="#i-bed"></use></svg></span>Unterkünfte</button>
                 <button class="tab tab-menu" id="menuBurger" type="button" aria-label="Menü öffnen"><span><svg class="ic"><use href="#i-list"></use></svg></span>Menü</button>
             </div>
         </div>
@@ -80,14 +80,14 @@
                     <button data-t="stops" class="pop-btn pop-main"><span><svg class="ic"><use href="#i-route"></use></svg></span>Etappen</button>
                     <button data-t="mapview" class="pop-btn on"><span><svg class="ic"><use href="#i-map"></use></svg></span>Karte</button>
                     <button data-t="ablauf" class="pop-btn"><span><svg class="ic"><use href="#i-calendar"></use></svg></span>Möglicher Ablauf</button>
-                    <button data-t="acc" class="pop-btn"><span><svg class="ic"><use href="#i-building"></use></svg></span>Unterkünfte</button>
+                    <button data-t="acc" class="pop-btn"><span><svg class="ic"><use href="#i-bed"></use></svg></span>Unterkünfte</button>
                     <button data-t="cal" class="pop-btn"><span><svg class="ic"><use href="#i-users"></use></svg></span>Anwesenheit</button>
                     <button data-t="activities" class="pop-btn"><span><svg class="ic"><use href="#i-sparkles"></use></svg></span>Mögliche Aktivitäten</button>
                     <button data-t="todos" class="pop-btn"><span><svg class="ic"><use href="#i-checkCircle"></use></svg></span>To-Dos</button>
+                    <button data-t="pack" class="pop-btn"><span><svg class="ic"><use href="#i-backpack"></use></svg></span>Packliste &amp; Gewicht</button>
                     <button data-t="budget" class="pop-btn"><span><svg class="ic"><use href="#i-wallet"></use></svg></span>Budget &amp; Kosten</button>
                     <button data-t="misc" class="pop-btn"><span><svg class="ic"><use href="#i-info"></use></svg></span>Infos &amp; mehr</button>
                     <button data-t="flights" class="pop-btn"><span><svg class="ic"><use href="#i-plane"></use></svg></span>Flüge &amp; Transporte</button>
-                    <button data-t="pack" class="pop-btn"><span><svg class="ic"><use href="#i-backpack"></use></svg></span>Packliste &amp; Gewicht</button>
                     <button data-t="climate" class="pop-btn"><span><svg class="ic"><use href="#i-cloudSun"></use></svg></span>Klima &amp; Wetter</button>
                 </div>
                 <div class="tb-account">
@@ -328,7 +328,8 @@
         function applyTexts() {
             const m = DATA.meta || {}, set = (sel, v) => document.querySelectorAll(sel).forEach(el => el.textContent = v || '');
             document.title = (m.title || 'Reise') + ' · TravelBase';
-            set('#tripTitle', (m.title || ''));
+            /* Symbol der Reise (meta.icon, im Sheet „Reisezeitraum & Symbol“ wie in der Vorlage) */
+            set('#tripTitle', (m.icon ? m.icon + ' ' : '') + (m.title || ''));
             set('#tripPeriod', m.period);
             /* Überschriften der Unterkünfte aus den Daten (Land + Zeitraum), keine festen Texte mehr (DATA.texts wird nicht mehr gelesen) */
             set('#accHeadTh', accHead('th')); set('#accHeadSl', accHead('sl'));
@@ -1149,7 +1150,6 @@
                                       { id: 'sl', label: accHead('sl'), list: DATA.stations.sl = DATA.stations.sl || [] }],
                 refresh: rerenderAll,
                 reloadTodos: () => loadTodos(),
-                noIcon: true,
                 wdDefault: WD_DEFAULT,
                 placeColor: k => thPlaceColor(k),
                 placeWho: k => thPlaceWho(k),
@@ -1183,6 +1183,7 @@
         }
         function rerenderAll() {
             const y = window.scrollY;
+            safe(applyTexts);
             safe(renderStats);
             safe(renderInfos);
             safe(renderLinks);

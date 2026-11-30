@@ -15,7 +15,7 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ic = n => window.tbIcon ? tbIcon(n) : '';
     const KEY = 'travelbase-trip-view:' + location.pathname + ((r => r ? '?r=' + r : '')(new URLSearchParams(location.search).get('r')));
-    let data = {}, home = null, routeView = null, bar = null, sideBuild = null;
+    let data = {}, home = null, routeView = null, routeList = null, routeMap = null, bar = null, sideBuild = null;
     const ALL_TABS = [['home', 'Start', 'home'], ['stops', 'Etappen', 'route'], ['mapview', 'Karte', 'map'], ['route', 'Route', 'pin'], ['misc', 'Infos', 'info']];
     const MAIN_HINT = 'Hier planst du die Reise';
     /* Etappen nur, wenn die Seite den Bereich hat */
@@ -25,6 +25,7 @@
     /* Gruppen und Farben der Zeilen; unbekannte Bereiche (z. B. Tagespläne) landen bei „Reise“ */
     const GROUP = { mapview: 'trip', stops: 'trip', bookings: 'trip', acc: 'trip', activities: 'trip', route: 'trip', flights: 'org', cal: 'org', todos: 'org', budget: 'org', pack: 'org', climate: 'info', misc: 'info' };
     const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', activities: '#ff9500', flights: '#e11d48', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
+    const GROUPS = [['trip', 'Reise'], ['org', 'Organisation'], ['info', 'Infos']];
     const PLAN_COLORS = ['#1f6fb2', '#7c3aed', '#0d9488', '#be185d'];
 
     /* Offene Ansicht pro Reise merken: Neuladen bleibt dort, ein neuer Aufruf startet auf der Übersicht */
@@ -152,7 +153,7 @@
         const datesOf = w => String(w || '').split(' · ').filter(x => !NRX.test(x.trim())).join(' · ');
         /* Nummern öffnen die möglichen Aktivitäten des Orts (shared/activities.js), sobald geladen */
         const act = window.TBActivities && TBActivities.ready;
-        if (routeView) routeView.innerHTML = stops.length ? `<div class="box m-route">
+        if (routeList) routeList.innerHTML = stops.length ? `<div class="box m-route">
                 <h2>${ic('pin')}Route · ${stops.length} Stationen</h2>
                 ${hasStops() ? `<p class="note m-src">${ic('sparkles')}Aus den Etappen – Änderungen dort eintragen.</p>` : ''}
                 <div class="m-tl">${stops.map(s => `<div class="m-stop${s.now ? ' now' : ''}" style="--c:${esc(s.color || 'var(--p1)')}">${act
@@ -183,11 +184,13 @@
             if (now !== sig) {
                 sig = now;
                 const title = (document.getElementById('tripTitle') || {}).textContent || '';
+                /* gleiche Gruppen und Reihenfolge wie die Übersicht am Handy (rowsFor): Etappen oben, dann Reise · Organisation · Infos */
+                const btnOf = id => bs.find(b => b.dataset.t === id), items = rowsFor();
+                const one = i => i.id === 'route' ? routeBtn() : `<button type="button" data-t="${esc(i.id)}">${(btnOf(i.id).querySelector('span') || {}).innerHTML || ''}<span>${esc(i.label)}</span></button>`;
+                const main = btnOf('stops');
                 side.innerHTML = `<a class="d-side-home" href="../">${ic('chevronLeft')}Alle Reisen</a>${title ? `<div class="d-side-t">${esc(title)}</div>` : ''}`
-                    + bs.map(b => b.dataset.t === 'stops'
-                        ? `<button type="button" class="d-main" data-t="stops">${(b.querySelector('span') || {}).innerHTML || ''}<span><b>${esc(txt(b))}</b><small>${esc(MAIN_HINT)}</small></span></button>`
-                        : `<button type="button" data-t="${esc(b.dataset.t)}">${(b.querySelector('span') || {}).innerHTML || ''}<span>${esc(txt(b))}</span></button>${b.dataset.t === 'mapview' && hasRoute() ? routeBtn() : ''}`).join('');
-                if (hasRoute() && !side.querySelector('[data-route]')) side.insertAdjacentHTML('beforeend', routeBtn());
+                    + (main ? `<button type="button" class="d-main" data-t="stops">${(main.querySelector('span') || {}).innerHTML || ''}<span><b>${esc(txt(main))}</b><small>${esc(MAIN_HINT)}</small></span></button>` : '')
+                    + GROUPS.map(([g, name]) => { const L = items.filter(i => i.group === g && i.id !== 'stops' && (i.id === 'route' || btnOf(i.id))); return L.length ? `<div class="d-grp">${name}</div>` + L.map(one).join('') : ''; }).join('');
             }
             const inRoute = document.body.classList.contains('m-route');
             if (inRoute && !hasRoute()) document.body.classList.remove('m-route');
@@ -195,15 +198,40 @@
             const r = side.querySelector('[data-route]');
             if (r) r.classList.toggle('on', inRoute);
             document.body.classList.toggle('d-sidebar', dq.matches && bs.length > 1);
+            decoratePop();
         };
+        /* Menü (Tablet/kleiner Desktop ohne Seitenleiste): gleiche Gruppen per CSS-order, dazu „Route“ nach der Karte */
+        const decoratePop = () => {
+            const links = document.querySelector('.nav-popover .popover-links');
+            if (!links) return;
+            const items = rowsFor(), set = (el, v) => { if (el.style.order !== String(v)) el.style.order = String(v); };
+            GROUPS.forEach(([g, name], gi) => {
+                let h = links.querySelector(`.pop-grp[data-g="${g}"]`);
+                const any = items.some(i => i.group === g && i.id !== 'stops');
+                if (!h && any) { h = document.createElement('div'); h.className = 'pop-grp'; h.dataset.g = g; h.textContent = name; links.appendChild(h); }
+                if (h) { set(h, gi * 100 + 1); if (h.hidden !== !any) h.hidden = !any; }
+            });
+            let r = links.querySelector('.pop-route');
+            if (!r && hasRoute()) { links.insertAdjacentHTML('beforeend', `<button type="button" class="pop-route" data-route="1"><span>${ic('pin')}</span>Route</button>`); r = links.querySelector('.pop-route'); }
+            if (r && r.hidden !== !hasRoute()) r.hidden = !hasRoute();
+            items.forEach((i, k) => {
+                const el = i.id === 'route' ? r : links.querySelector(`.pop-btn[data-t="${CSS.escape(i.id)}"]`);
+                if (el) set(el, i.id === 'stops' ? 0 : GROUPS.findIndex(([g]) => g === i.group) * 100 + 2 + k);
+            });
+        };
+        const goRoute = () => {
+            document.body.classList.remove('m-home');
+            document.body.classList.add('m-route');
+            document.querySelectorAll('.tabs .tab, .pop-btn').forEach(x => x.classList.remove('on'));
+            store('route'); mark('route'); window.scrollTo(0, 0);
+        };
+        document.addEventListener('click', e => {
+            if (e.target.closest('.nav-popover [data-route]')) { goRoute(); const pop = document.getElementById('navPopover'); if (pop) pop.classList.remove('open'); later(); return; }
+            /* anderer Bereich über Reiter oder Menü: Route verlassen */
+            if (e.target.closest('.tabs .tab[data-t], .pop-btn[data-t]')) { document.body.classList.remove('m-route'); later(); }
+        });
         side.addEventListener('click', e => {
-            if (e.target.closest('[data-route]')) {
-                document.body.classList.remove('m-home');
-                document.body.classList.add('m-route');
-                store('route'); mark('route'); window.scrollTo(0, 0);
-                build();
-                return;
-            }
+            if (e.target.closest('[data-route]')) { goRoute(); build(); return; }
             const x = e.target.closest('button[data-t]');
             if (!x) return;
             document.body.classList.remove('m-route');
@@ -220,6 +248,27 @@
         dq.addEventListener('change', build);
         sideBuild = later;
         build();
+    }
+
+    /* PC (ab 1100 px): in der Route steht die vorhandene Karte (#mapBox) rechts daneben. Die Karte wird nur umgehängt,
+       beim Verlassen der Route kommt sie an ihren Platz zurück; Leaflet passt sich über das resize-Ereignis an. */
+    function routeWithMap() {
+        const wq = matchMedia('(min-width: 1100px)');
+        let slot = null;
+        const sync = () => {
+            const box = document.getElementById('mapBox');
+            if (!box || !routeMap) return;
+            const want = wq.matches && document.body.classList.contains('m-route');
+            const inside = box.parentElement === routeMap;
+            if (want === inside) return;
+            if (want) { slot = document.createComment('mapBox'); box.before(slot); routeMap.appendChild(box); }
+            else if (slot && slot.parentNode) { slot.replaceWith(box); slot = null; }
+            routeView.classList.toggle('with-map', want);
+            requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+        };
+        new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        wq.addEventListener('change', sync);
+        sync();
     }
 
     function init() {
@@ -239,7 +288,12 @@
         home.id = 'tripHome'; home.className = 'm-home-view';
         routeView = document.createElement('section');
         routeView.id = 'tripRoute'; routeView.className = 'm-route-view';
+        /* Liste (wird neu gezeichnet) und Platz für die Karte daneben (PC, siehe routeWithMap) */
+        routeList = document.createElement('div'); routeList.className = 'm-route-list';
+        routeMap = document.createElement('div'); routeMap.className = 'm-route-map';
+        routeView.append(routeList, routeMap);
         sticky.after(home, routeView);
+        routeWithMap();
         /* Schwebende Leiste unten (nur Handy, siehe trip.css) */
         bar = document.createElement('nav');
         bar.className = 'm-tabbar'; bar.setAttribute('aria-label', 'Reise');
