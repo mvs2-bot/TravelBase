@@ -102,7 +102,7 @@
 
     /* ---------- Bottom-Sheet / Modal (ein <dialog> für alle Masken) ---------- */
     let dlg = null, onSubmit = null;
-    function sheet({ title, body, submit = 'Speichern', extra = '', onOpen, done }) {
+    function sheet({ title, body, submit = 'Speichern', extra = '', onOpen, done, wide }) {
         if (!dlg) {
             dlg = document.createElement('dialog');
             dlg.className = 'pl-sheet';
@@ -118,6 +118,8 @@
             });
         }
         onSubmit = done;
+        /* große Formulare (Transport, Unterkunft, Stopp, Tag, Ausgabe) nutzen am Desktop die Breite (trip.css .pl-wide) */
+        dlg.classList.toggle('pl-wide', !!wide);
         const f = dlg.querySelector('form');
         f.innerHTML = `<div class="pl-grip" aria-hidden="true"></div>
             <div class="pl-head"><h2>${esc(title)}</h2><button type="button" class="pl-x" aria-label="Schließen">${ic('x')}</button></div>
@@ -946,7 +948,7 @@
         if (p && p.same) return editAgain(k);
         const again = !p ? stopList().filter(x => !x.p.same && valid(x.p)) : [];
         sheet({
-            title: p ? 'Stopp bearbeiten' : 'Neuer Stopp',
+            title: p ? 'Stopp bearbeiten' : 'Neuer Stopp', wide: true,
             body: `${again.length ? `<details class="pl-again"><summary>${ic('refresh')}Einen Ort der Route erneut besuchen</summary><div>${again.map(x => `<button type="button" class="pl-again-btn" data-again="${esc(x.k)}"><i style="background:${esc(H.placeColor ? H.placeColor(x.k) : 'var(--p1)')}">${esc(labels().get(x.k) ?? '')}</i>${esc(x.p.name || x.k)}</button>`).join('')}</div></details>` : ''}
                 <div class="pl-search">
                     ${field('Ort', inp('name', cur.name, 'required maxlength="120" autocomplete="off" placeholder="z. B. Kyoto"'), 'grow')}
@@ -1179,7 +1181,7 @@
         const curK = [...foc].pop() || (ISO.test(R.from(r) || '') ? atDate(R.from(r)) : '') || '';
         const stopOpts = pl.filter(x => x.p.num != null || foc.has(x.k));
         sheet({
-            title: isNew ? 'Neuer Tag' : `${r.day || 'Tag'} bearbeiten`,
+            title: isNew ? 'Neuer Tag' : `${r.day || 'Tag'} bearbeiten`, wide: true,
             body: `${stopOpts.length ? field('Etappe / Ort auf der Karte', `<select name="stop"><option value="">– kein Ort –</option>${stopOpts.map(({ k, p: x }) => { const g = LL.list.find(y => y.k === k); return `<option value="${esc(k)}"${k === curK ? ' selected' : ''}>${esc(LB.get(k) ?? x.num ?? '')}${x.num != null ? ' · ' : ''}${esc(x.name || k)}${g && g.from ? ` · ${esc(legShort(g))}` : ''}</option>`; }).join('')}</select>`) : ''}
                 <div class="pl-row">
                     ${field('Datum', `<input type="date" name="from" value="${esc(R.from(r))}">`)}
@@ -1672,7 +1674,7 @@
         const legNote = g2 => g2 ? `${ic('route')}Etappe ${esc(g2.p.name || g2.k)}: ${esc(fmt(g2.from))} – ${esc(fmt(g2.to))} (${g2.n} ${nightsWord(g2.n)}). Vorgabe ist die ganze Etappe; für einen Teil der Nächte die Daten innerhalb ändern – mehrere Unterkünfte gleichzeitig sind möglich.` : '';
         const lim = g2 => g2 ? ` min="${esc(g2.from)}" max="${esc(g2.to)}"` : '';
         sheet({
-            title: isNew ? 'Neue Unterkunft' : 'Unterkunft bearbeiten',
+            title: isNew ? 'Neue Unterkunft' : 'Unterkunft bearbeiten', wide: true,
             /* Etappe = Zuordnung (Daten, Name); ein eigener Ortsname nur ohne Etappe (alte Reisen, Unterkünfte außerhalb der Etappen) */
             body: `${hasStops ? field('Etappe', `<select name="stop" required>${pick ? '<option value="" selected disabled>Etappe wählen …</option>' : ''}${numbered.map(({ k, p }) => { const g = legs().list.find(x => x.k === k); return `<option value="${esc(k)}"${k === curStop ? ' selected' : ''}>${esc(labels().get(k) ?? p.num)} · ${esc(p.name || k)}${g && g.from ? ` · ${esc(legShort(g))}` : ''}</option>`; }).join('')}<option value="-"${!pick && !curStop ? ' selected' : ''}>– ohne Etappe (eigener Ort) –</option></select>`) : ''}
                 <fieldset class="pl-acc-rest"${pick ? ' disabled' : ''}>
@@ -1851,17 +1853,19 @@
                 ${field('Uhrzeit', `<input type="time" name="${side}_time" value="${esc(/^\d{2}:\d{2}$/.test(o.time || '') ? o.time : '')}">`)}
             </div></fieldset>`;
         sheet({
-            title: isNew ? 'Neuer Transport' : 'Transport bearbeiten',
+            title: isNew ? 'Neuer Transport' : 'Transport bearbeiten', wide: true,
             body: `<div class="pl-modes" role="radiogroup" aria-label="Transportmittel">${MODES.map(([k, l, icon]) => `<label class="pl-chip"><input type="radio" name="mode" value="${k}"${(f.mode || 'flight') === k ? ' checked' : ''}><span>${ic(icon)}${l}</span></label>`).join('')}</div>
                 ${legacy ? '<p class="note">Älterer Eintrag als Text – beim Speichern wird er in eine Karte umgewandelt.</p>' : ''}
                 ${field('Bezeichnung', inp('label', f.label, 'maxlength="80" placeholder="z. B. Hinflug, Shinkansen nach Kyoto"'))}
-                ${end('from', f.from || {})}${end('to', f.to || {})}
+                <div class="pl-pair">${end('from', f.from || {})}${end('to', f.to || {})}</div>
                 <div class="pl-row">
                     ${field('Dauer', inp('dur', f.dur, 'maxlength="40" placeholder="z. B. 2 Std. 15 Min."'))}
                     ${field('Gesellschaft / Anbieter', inp('airline', f.airline, 'maxlength="80"'))}
                 </div>
-                ${field('Zwischenstopps / Umstiege – mit Komma getrennt', inp('stops', (Array.isArray(f.stops) ? f.stops : []).map(stopStr).filter(Boolean).join(', '), 'maxlength="200" placeholder="z. B. IST Istanbul 14:05–16:30, LIM"'))}
-                ${field('Nummer(n) – mit Komma getrennt', inp('nos', (Array.isArray(f.flightNos) ? f.flightNos : [f.flightNos].filter(Boolean)).join(', '), 'maxlength="120" placeholder="z. B. OS51, NH204"'))}
+                <div class="pl-row">
+                    ${field('Zwischenstopps / Umstiege – mit Komma getrennt', inp('stops', (Array.isArray(f.stops) ? f.stops : []).map(stopStr).filter(Boolean).join(', '), 'maxlength="200" placeholder="z. B. IST Istanbul 14:05–16:30, LIM"'), 'half')}
+                    ${field('Nummer(n) – mit Komma getrennt', inp('nos', (Array.isArray(f.flightNos) ? f.flightNos : [f.flightNos].filter(Boolean)).join(', '), 'maxlength="120" placeholder="z. B. OS51, NH204"'), 'half')}
+                </div>
                 <div class="pl-row">
                     ${field('Buchungscode', inp('booking', f.booking, 'maxlength="80" autocomplete="off"'))}
                     ${field('Status', sel('planned', f.info ? '2' : f.planned ? '1' : '0', [['0', 'Gebucht'], ['1', 'Geplant / noch offen'], ['2', 'Nur zur Info (bucht jemand anderes)']]))}
