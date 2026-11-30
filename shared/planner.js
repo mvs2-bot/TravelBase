@@ -108,7 +108,9 @@
             dlg.className = 'pl-sheet';
             dlg.innerHTML = '<form method="dialog" class="pl-form" novalidate></form>';
             document.body.appendChild(dlg);
-            dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+            /* Klick daneben schließt nur Sheets ohne Eingabefelder (z. B. Stopp-Details); Formulare nur über Abbrechen/X/Esc,
+               damit ein versehentlicher Klick keine Eingaben verwirft */
+            dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.querySelector('.pl-body input:not([type=hidden]), .pl-body textarea, .pl-body select')) dlg.close(); });
             dlg.querySelector('form').addEventListener('submit', async e => {
                 e.preventDefault();
                 const f = e.target, b = f.querySelector('.pl-save');
