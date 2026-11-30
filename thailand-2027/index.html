@@ -641,7 +641,11 @@
         function fitStartView() {
             if (!map || mapFitted || !$('#map').offsetWidth) return;
             map.invalidateSize();
-            map.fitBounds([[4.0, 78.0], [21.0, 106.0]], { padding: [20, 20] });
+            /* wie die Vorlage: alle Orte plus Heimat-Flughäfen (TBPlanner.homePoints), sonst der feste Ausschnitt */
+            const P = DATA.places || {}, pts = Object.values(P).filter(p => p && !p.same && isFinite(+p.lat) && isFinite(+p.lng)).map(p => [+p.lat, +p.lng]);
+            const home = window.TBPlanner && TBPlanner.ready && TBPlanner.homePoints ? TBPlanner.homePoints(P) : [];
+            if (pts.length) map.fitBounds([...pts, ...home], { padding: [30, 30] });
+            else map.fitBounds([[4.0, 78.0], [21.0, 106.0]], { padding: [20, 20] });
             mapFitted = true;
         }
 
@@ -722,7 +726,7 @@
         /* Bisheriger Stand dieses Geräts (alte Seite) bzw. Vorlage – nur für die einmalige Übernahme */
         function localTodoSeed() {
             const t = DATA.todos || { defaults: [], extras: [], renames: {} };
-            const list = (store.get(TODO_KEY) || t.defaults).map(x => ({ ...x }));
+            const list = (store.get(TODO_KEY) || t.defaults || []).map(x => ({ ...x }));
             list.forEach(x => { if (t.renames && t.renames[x.text]) x.text = t.renames[x.text]; });
             const added = store.get(TODO_ADDED_KEY, []);
             (t.extras || []).forEach(td => { if (!added.includes(td.text) && !list.some(x => x.text === td.text)) list.push({ ...td }); });
