@@ -784,23 +784,37 @@
     const pkey = x => x.key || x.name;
     /* Reisezeitraum (nur Admins): Beginn (und optional ein festes Ende). Die Vorlage kann das Setzen übernehmen
        (Vielleicht-Reise mit gewähltem Startdatum → H.setStart), sonst steht es in meta.start / meta.end. */
+    /* gespeicherte UTC-Zeit → Wert für <input type="datetime-local"> (Ortszeit des Geräts) */
+    const depLocal = v => { const d = v ? new Date(v) : null; if (!d || isNaN(d)) return ''; const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
     function editTripDates() {
         if (!editable() || H.role !== 'admin') return;
         const m = H.meta() || {}, L = legs();
         sheet({
-            title: 'Reisezeitraum',
+            title: H.noIcon ? 'Reisezeitraum' : 'Reisezeitraum & Symbol',
             body: `<div class="pl-row">
                     ${field('Reise beginnt', `<input type="date" name="start" value="${esc(ISO.test(m.start || '') ? m.start : '')}" required>`)}
                     ${field('Reiseende (optional)', `<input type="date" name="end" value="${esc(ISO.test((raw().meta || {}).end || '') ? raw().meta.end : '')}">`)}
                 </div>
-                <p class="note">${L.on ? `Die Etappen ergeben ${L.total} ${nightsWord(L.total)}. ` : ''}Ohne festes Ende ergibt die Summe der Nächte das Reiseende. Alle Daten der Etappen, Unterkünfte und des Ablaufs richten sich nach dem Beginn.</p>`,
+                <p class="note">${L.on ? `Die Etappen ergeben ${L.total} ${nightsWord(L.total)}. ` : ''}Ohne festes Ende ergibt die Summe der Nächte das Reiseende. Alle Daten der Etappen, Unterkünfte und des Ablaufs richten sich nach dem Beginn.</p>
+                <div class="pl-row">
+                    ${H.noIcon ? '' : field('Symbol (Emoji)', inp('icon', (raw().meta || {}).icon || '', 'maxlength="8" class="pl-short" placeholder="🌍"'))}
+                    ${field('Abflug (Uhrzeit für den Countdown, optional)', `<input type="datetime-local" name="dep" value="${esc(depLocal((raw().meta || {}).departureUTC))}">`, 'grow')}
+                </div>`,
             done: async f => {
-                const start = val(f, 'start'), end = val(f, 'end');
+                const start = val(f, 'start'), end = val(f, 'end'), dep = val(f, 'dep'), icon = H.noIcon ? null : val(f, 'icon');
                 if (!ISO.test(start)) { alert('Bitte ein Startdatum wählen.'); return false; }
                 if (end && end < start) { alert('Das Reiseende liegt vor dem Beginn.'); return false; }
-                if (H.setStart && await H.setStart(start, end)) return true;
+                const depUtc = dep ? new Date(dep) : null;
+                if (depUtc && isNaN(depUtc)) { alert('Bitte eine gültige Abflugzeit eingeben.'); return false; }
+                /* Symbol und Abflugzeit (meta.icon, meta.departureUTC) */
+                const extra = o => {
+                    if (icon != null) { if (icon) o.icon = icon; else delete o.icon; }
+                    if (depUtc) o.departureUTC = depUtc.toISOString(); else delete o.departureUTC;
+                };
+                if (H.setStart && await H.setStart(start, end)) return commit(['meta'], () => extra(raw().meta = raw().meta || {}));
                 commit(['meta'], () => {
                     const o = raw().meta = raw().meta || {}, old = o.start;
+                    extra(o);
                     o.start = start;
                     if (end) o.end = end; else delete o.end;
                     /* Zeitraum-Text im Kopf mitziehen, falls vorhanden */
@@ -1094,6 +1108,7 @@
         const gen = p && !p.rows.length && m.start && m.end && !(L.on && L.start);
         return `<div class="pl-toolbar">
             <button type="button" class="btn-action" data-pl="row-add" data-plan="${esc(planId)}">${ic('plus')}Tag hinzufügen</button>
+            ${p && !TH() ? `<button type="button" class="btn-action" data-pl="plan-name" data-plan="${esc(planId)}">${ic('pencil')}Umbenennen</button>` : ''}
             ${byLegs && p && !p.legs ? `<button type="button" class="btn-action ok" data-pl="days-legs" data-plan="${esc(planId)}">${ic('wand')}Tage aus den Etappen anlegen (${L.total + 1} Tage)</button>` : ''}
             ${byLegs && p && p.legs ? `<span class="note pl-legs-on">${ic('route')}Folgt den Etappen – Nächte bei den Stopps ändern</span>` : ''}
             ${gen ? `<button type="button" class="btn-action ok" data-pl="days-gen" data-plan="${esc(planId)}">${ic('wand')}${dn(m.end) - dn(m.start) + 1} leere Tage anlegen (${fmt(m.start)}–${fmt(m.end)})</button>` : ''}
@@ -1963,6 +1978,11 @@
             case 'info-del': { const x = (raw().infos || [])[i]; if (x && editable() && confirm(`„${stripTags(x.title || x.text).slice(0, 60)}“ löschen?`)) commit(['infos'], () => raw().infos.splice(i, 1)); return; }
             case 'link-add': return editLink(null);
             case 'link-edit': return editLink(i);
+            case 'todo-tags': return editTodoTags();
+            case 'clim-add': return editClimate(null);
+            case 'clim-edit': return editClimate(i);
+            case 'clim-head': return editClimateHead();
+            case 'plan-name': return editPlanName(b.dataset.plan);
             case 'gap-add': return addAt(b.dataset.at != null ? +b.dataset.at : null, b.dataset.k, b.dataset.n);
             case 'fab-acc': closeFab(); return editStation((groups()[0] || {}).id, null);
             case 'people': return editPeople();
@@ -2206,6 +2226,133 @@
             }
         });
     }
+    /* ---------- To-Do-Kategorien (todos.tags: [{ label, color }]) – Admins: Knopf in der Überschrift ----------
+       Ohne gespeicherte Liste gilt die Vorgabe der Seite (defs); Umbenennen zieht die To-Dos mit dieser Kategorie mit. */
+    let TAG_DEFS = [{ label: 'Allgemein' }];
+    const todoTags = () => { const t = (raw().todos || {}).tags; return Array.isArray(t) && t.length ? t : TAG_DEFS; };
+    function mountTodoTags(box, defs) {
+        if (defs) TAG_DEFS = defs;
+        const h = box && box.querySelector('h2');
+        if (!h || H.role !== 'admin' || !canEdit() || h.querySelector('[data-pl="todo-tags"]')) return;
+        h.insertAdjacentHTML('beforeend', `<button type="button" class="ql-edit pl-tags-btn" data-pl="todo-tags" aria-label="Kategorien bearbeiten" title="Kategorien bearbeiten">${ic('tag')}</button>`);
+    }
+    function editTodoTags() {
+        if (!editable() || H.role !== 'admin') return;
+        const rowHtml = (x, i) => `<div class="pl-person" data-old="${esc(x.label || '')}">
+                <input type="color" name="tc" value="${esc(/^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : PALETTE[i % PALETTE.length])}" aria-label="Farbe">
+                <input name="tn" value="${esc(x.label || '')}" maxlength="40" placeholder="Kategorie" aria-label="Kategorie">
+                <button type="button" class="pl-person-x" aria-label="Entfernen">${ic('trash')}</button></div>`;
+        sheet({
+            title: 'To-Do-Kategorien',
+            body: `<p class="note">Kategorien für die To-Dos dieser Reise. Umbenennen ändert auch die To-Dos mit dieser Kategorie; entfernte Kategorien bleiben an bestehenden To-Dos stehen.</p>
+                <div class="pl-people-list">${todoTags().map(rowHtml).join('')}</div>
+                <button type="button" class="btn-action pl-person-add">${ic('plus')}Kategorie</button>`,
+            onOpen: f => {
+                const L = f.querySelector('.pl-people-list');
+                L.addEventListener('click', e => { const x = e.target.closest('.pl-person-x'); if (x) x.parentElement.remove(); });
+                f.querySelector('.pl-person-add').onclick = () => { L.insertAdjacentHTML('beforeend', rowHtml({}, L.children.length)); L.lastElementChild.querySelector('[name=tn]').focus(); };
+            },
+            done: f => {
+                const rows = [...f.querySelectorAll('.pl-person')].map(r => ({ old: r.dataset.old, label: r.querySelector('[name=tn]').value.trim(), color: r.querySelector('[name=tc]').value }));
+                const tags = rows.filter(r => r.label).filter((r, i, a) => a.findIndex(x => x.label === r.label) === i);
+                if (!tags.length) { alert('Bitte mindestens eine Kategorie angeben.'); return false; }
+                const ren = tags.filter(r => r.old && r.old !== r.label && !tags.some(x => x.label === r.old));
+                commit(['todos'], () => { raw().todos = Object.assign({}, raw().todos || {}, { tags: tags.map(({ label, color }) => ({ label, color })) }); }).then(async ok => {
+                    if (ok === false || !ren.length) return;
+                    try { for (const r of ren) { const { error } = await TB.withTimeout(TB.sb.from('travelbase_todos').update({ tag: r.label }).eq('trip_id', H.tripId).eq('tag', r.old), 12000); if (error) throw error; } }
+                    catch (e) { alert('To-Dos konnten nicht umbenannt werden: ' + TB.errorText(e)); }
+                    if (H.reloadTodos) H.reloadTodos();
+                });
+            }
+        });
+    }
+
+    /* ---------- Klima & Wetter (climate: { title, note, rows: [[Ort, Zeitraum, Tag/Nacht, Sonne, Niederschlag, Wasser, Wetter]] }) ----------
+       Thailand speichert nur das Array der Zeilen; beim ersten Ändern wird daraus ein Objekt. Bearbeiten nur Admins. */
+    const CLIM = [['Region / Ort', 'z. B. Cusco'], ['Zeitraum', 'z. B. April'], ['Tag / Nacht', 'z. B. 20°C / 4°C'], ['Sonnenstunden', 'z. B. 7 Std. / Tag'],
+        ['Niederschlag', 'z. B. 5 Tage (ca. 40 mm)'], ['Wassertemperatur', 'z. B. – (Binnenland)'], ['Wetter / Bedingungen', '']];
+    const climObj = () => { const c = raw().climate; return Array.isArray(c) ? { rows: c } : c && typeof c === 'object' ? c : { rows: [] }; };
+    const climAdmin = () => H.role === 'admin' && canEdit();
+    let CLIM_EL = null;
+    function renderClimate(el) {
+        if (el) CLIM_EL = el;
+        const E = CLIM_EL;
+        if (!E) return;
+        const c = climObj(), rows = Array.isArray(c.rows) ? c.rows : [], admin = climAdmin();
+        const s = v => esc(v ?? '');
+        if (E.title) {
+            if (E.title.dataset.def == null) E.title.dataset.def = E.title.textContent.trim();
+            E.title.innerHTML = ic('cloudSun') + s(c.title || E.title.dataset.def)
+                + (admin ? `<button type="button" class="ql-edit" data-pl="clim-head" aria-label="Überschrift bearbeiten" title="Überschrift bearbeiten">${ic('pencil')}</button><button type="button" class="add-plus" data-pl="clim-add" aria-label="Ort hinzufügen" title="Ort hinzufügen">${ic('plus')}</button>` : '');
+        }
+        if (E.note) { if (E.note.dataset.def == null) E.note.dataset.def = E.note.textContent.trim(); E.note.textContent = c.note || E.note.dataset.def; }
+        const edit = i => admin ? `<button type="button" class="ql-edit" data-pl="clim-edit" data-i="${i}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button>` : '';
+        if (E.body) E.body.innerHTML = rows.map((r, i) => `<tr><td><strong>${s(r[0])}</strong>${edit(i)}</td>${r.slice(1, 7).map(v => `<td>${s(v)}</td>`).join('')}</tr>`).join('')
+            || (admin ? `<tr><td colspan="7" class="note">Noch keine Orte – über „+“ hinzufügen.</td></tr>` : '');
+        if (E.cards) E.cards.innerHTML = rows.map((r, i) => `
+                <div class="climate-card">
+                    <div class="climate-card-title">${s(r[0])} <span style="font-weight:normal;color:var(--mute);font-size:.75rem">· ${s(r[1])}</span>${edit(i)}</div>
+                    <div class="climate-card-grid">
+                        <div class="climate-card-item"><b>Temperatur</b>${s(r[2])}</div>
+                        <div class="climate-card-item"><b>Sonnenstunden</b>${s(r[3])}</div>
+                        <div class="climate-card-item"><b>Niederschlag</b>${s(r[4])}</div>
+                        <div class="climate-card-item"><b>Wassertemperatur</b>${s(r[5])}</div>
+                    </div>
+                    <div class="climate-card-desc">${s(r[6])}</div>
+                </div>`).join('') || (admin ? '<p class="note">Noch keine Orte – über „+“ hinzufügen.</p>' : '');
+    }
+    /* schreibt climate immer als Objekt (Titel/Hinweis bleiben, falls gesetzt) */
+    const saveClim = mutate => commit(['climate'], () => { const c = clone(climObj()); c.rows = Array.isArray(c.rows) ? c.rows : []; mutate(c); raw().climate = c; });
+    function editClimate(i) {
+        if (!editable() || !climAdmin()) return;
+        const isNew = i == null, r = isNew ? [] : (climObj().rows || [])[i];
+        if (!r) return;
+        sheet({
+            title: isNew ? 'Ort hinzufügen' : 'Klima bearbeiten',
+            body: `${field(CLIM[0][0], inp('c0', r[0], `maxlength="80" required placeholder="${CLIM[0][1]}"`))}
+                <div class="pl-row">${[1, 2].map(k => field(CLIM[k][0], inp('c' + k, r[k], `maxlength="60" placeholder="${CLIM[k][1]}"`))).join('')}</div>
+                <div class="pl-row">${[3, 4, 5].map(k => field(CLIM[k][0], inp('c' + k, r[k], `maxlength="60" placeholder="${CLIM[k][1]}"`))).join('')}</div>
+                ${field(CLIM[6][0], area('c6', r[6], 'rows="3" maxlength="600"'))}`,
+            extra: isNew ? '' : `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
+            onOpen: f => {
+                const del = f.querySelector('.pl-del');
+                if (del) del.onclick = () => { if (confirm(`„${r[0] || 'Ort'}“ löschen?`)) { dlg.close(); saveClim(c => c.rows.splice(i, 1)); } };
+            },
+            done: f => {
+                const row = CLIM.map((x, k) => val(f, 'c' + k));
+                if (!row[0]) { alert('Bitte einen Ort angeben.'); return false; }
+                saveClim(c => { if (isNew) c.rows.push(row); else c.rows[i] = row; });
+            }
+        });
+    }
+    function editClimateHead() {
+        if (!editable() || !climAdmin()) return;
+        const c = climObj(), E = CLIM_EL || {};
+        sheet({
+            title: 'Klima & Wetter',
+            body: field('Überschrift', inp('title', c.title || '', `maxlength="120" placeholder="${esc((E.title && E.title.dataset.def) || 'Klima & Wetter')}"`))
+                + field('Hinweis', area('note', c.note || '', `rows="3" maxlength="600" placeholder="${esc((E.note && E.note.dataset.def) || '')}"`))
+                + '<p class="note">Leer lassen = Standardtext.</p>',
+            done: f => saveClim(o => { const t = val(f, 'title'), n = val(f, 'note'); if (t) o.title = t; else delete o.title; if (n) o.note = n; else delete o.note; })
+        });
+    }
+
+    /* ---------- Name eines Tagesplans (plans[].title / tabLabel) ---------- */
+    function editPlanName(planId) {
+        if (!editable()) return;
+        const p = planById(planId);
+        if (!p) return;
+        sheet({
+            title: 'Tagesplan umbenennen',
+            body: field('Name', inp('title', p.title, 'maxlength="80" required placeholder="z. B. Tagesplan Peru"'))
+                + field('Kurzname im Menü (optional)', inp('tab', p.tabLabel && p.tabLabel !== p.title ? p.tabLabel : '', 'maxlength="40" placeholder="wie der Name"')),
+            done: f => {
+                const t = val(f, 'title');
+                if (!t) { alert('Bitte einen Namen eingeben.'); return false; }
+                commit([H.planKey], () => { const q = planById(planId); q.title = t; q.tabLabel = val(f, 'tab') || t; });
+            }
+        });
+    }
     /* Ablauf-Karten (Handy): Wischen nach links zeigt Bearbeiten / Löschen; die Karten tragen dafür ihren Bearbeiten-Knopf */
     function swipeCards() {
         document.querySelectorAll('.card:not(.sw-row)').forEach(c => {
@@ -2231,7 +2378,7 @@
         legs, legText, labels, legDays, ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
         saveKeys: (keys, mutate) => commit(keys, mutate),
         sheet: o => sheet(o), ui: { field, inp, area, sel: (n, v, o) => sel(n, v, o), val: (f, n) => val(f, n) },
-        renderTransports, renderInfos, renderLinks, enhanceLists,
+        renderTransports, renderInfos, renderLinks, enhanceLists, renderClimate, mountTodoTags, todoTags: () => todoTags(),
         stationStats: () => { const a = allStations(); return { total: a.length, booked: a.filter(s => S.status(s) === 'booked').length, open: a.filter(s => S.status(s) === 'open').length }; }
     };
 })();

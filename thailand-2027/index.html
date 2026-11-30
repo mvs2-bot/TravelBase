@@ -244,11 +244,7 @@
                 </div>
                 <div class="pack-add-form">
                     <input type="text" id="newTodoText" placeholder="Neuer To-Do Punkt..." onkeydown="if (event.key === 'Enter') addTodoItem()">
-                    <select id="newTodoTag">
-                        <option value="Allgemein">Allgemein</option>
-                        <option value="Thailand">Thailand</option>
-                        <option value="Sri Lanka">Sri Lanka</option>
-                    </select>
+                    <select id="newTodoTag"></select>
                     <button class="f on" onclick="addTodoItem()"><svg class="ic"><use href="#i-plus"></use></svg>Hinzufügen</button>
                 </div>
                 <ul class="todo-list" id="todoList"></ul>
@@ -862,7 +858,9 @@
 
         /* 6. Countdown & Arbeitstage-Berechnung */
         function updateCountdown() {
-            const diff = new Date(DATA.meta.departureUTC).getTime() - Date.now(), el = $('#countdown');
+            /* Abflugzeit (meta.departureUTC, im Sheet „Reisezeitraum“ änderbar), sonst Reisebeginn */
+            const m = DATA.meta || {}, s0 = m.start || firstDate(), dep = m.departureUTC ? new Date(m.departureUTC).getTime() : s0 ? Date.parse(s0 + 'T00:00:00') : NaN;
+            const diff = dep - Date.now(), el = $('#countdown');
             if (!el) return;
             if (diff <= 0) {
                 el.innerHTML = ic('sparkles') + 'Gute Reise!';
@@ -1004,6 +1002,17 @@
             renderTodos();
         }
 
+        /* To-Do-Kategorien: gespeicherte todos.tags (Admins bearbeiten über den Knopf in der Überschrift), sonst die Vorgabe */
+        const TODO_TAG_DEFS = [{ label: 'Allgemein' }, { label: 'Thailand' }, { label: 'Sri Lanka' }];
+        const todoTags = () => { const t = (DATA.todos || {}).tags; return Array.isArray(t) && t.length ? t : TODO_TAG_DEFS; };
+        function fillTodoTags() {
+            const el = $('#newTodoTag');
+            if (!el) return;
+            const prev = el.value;
+            el.innerHTML = todoTags().map(t => `<option value="${esc(t.label)}">${esc(t.label)}</option>`).join('');
+            if (todoTags().some(t => t.label === prev)) el.value = prev;
+            if (window.TBPlanner && TBPlanner.ready && TBPlanner.mountTodoTags) TBPlanner.mountTodoTags($('#newTodoTag').closest('.box'), TODO_TAG_DEFS);
+        }
         function renderTodos() {
             const ul = $('#todoList');
             if (!ul) return;
@@ -1019,12 +1028,13 @@
                 let tagClass = '';
                 if (item.tag === 'Thailand') tagClass = 'tag-th';
                 if (item.tag === 'Sri Lanka') tagClass = 'tag-sl';
+                const tc = (todoTags().find(t => t.label === item.tag) || {}).color;
                 li.innerHTML = `
                     <label>
                         <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleTodo(${idx})">
                         <span></span>
                     </label>
-                    <span class="todo-tag ${tagClass}"></span>
+                    <span class="todo-tag ${tagClass}${tc ? ' rc' : ''}"${tc ? ` style="--c:${esc(tc)}"` : ''}></span>
                     <span class="sw-acts"><button type="button" class="sw-edit" onclick="editTodo(${idx})" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" onclick="deleteTodo(${idx})" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>`;
                 li.querySelector('label span').textContent = item.text;
                 li.querySelector('.todo-tag').textContent = item.tag;
@@ -1514,7 +1524,9 @@
 
         /* 11. Klima & Wetter */
         function renderClimate() {
-            const climateData = DATA.climate;
+            /* Live-Planung: escaped und für Admins bearbeitbar (Orte, Überschrift, Hinweis) */
+            if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderClimate) return TBPlanner.renderClimate({ title: $('#climate h2'), note: $('#climate .box > .note'), body: $('#climateBody'), cards: $('#climateCards') });
+            const climateData = Array.isArray(DATA.climate) ? DATA.climate : (DATA.climate || {}).rows || [];
             $('#climateBody').innerHTML = climateData.map(r =>
                 `<tr><td><strong>${r[0]}</strong></td>` + r.slice(1).map(v => `<td>${v}</td>`).join('') + `</tr>`
             ).join('');
@@ -1600,6 +1612,7 @@
             safe(renderTableAndCards);
             safe(initMap);
             safe(calculateWorkDays);
+            safe(fillTodoTags);
             safe(loadTodos);
             safe(loadPacklist);
             safe(initBudget);
@@ -1695,6 +1708,8 @@
                 stationGroups: () => [{ id: 'th', label: (DATA.texts || {}).accHeadTh || 'Thailand', list: DATA.stations.th = DATA.stations.th || [] },
                                       { id: 'sl', label: (DATA.texts || {}).accHeadSl || 'Sri Lanka', list: DATA.stations.sl = DATA.stations.sl || [] }],
                 refresh: rerenderAll,
+                reloadTodos: () => loadTodos(),
+                noIcon: true,
                 placeColor: k => thPlaceColor(k),
                 placeWho: k => thPlaceWho(k),
                 /* neue Ablauf-Tage: ab dem ersten Sri-Lanka-Datum in den Sri-Lanka-Teil */
@@ -1735,6 +1750,9 @@
             safe(renderAccommodations);
             safe(renderFlights);
             safe(renderTableAndCards);
+            safe(renderClimate);
+            safe(fillTodoTags);
+            safe(renderTodos);
             safe(() => {
                 let view = null;
                 try { view = map ? { c: map.getCenter(), z: map.getZoom() } : null; } catch (e) { view = null; }

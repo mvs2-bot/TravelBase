@@ -198,7 +198,7 @@
         if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Budget & Kosten' });
         if ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
         if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
-        if (DATA.climate) s.push({ id: 'climate', icon: ic('cloudSun'), label: 'Klima & Wetter' });
+        if (DATA.climate || (ROLE === 'admin' && PLR())) s.push({ id: 'climate', icon: ic('cloudSun'), label: 'Klima & Wetter' });
         return s;
     }
     let SECTIONS = [];
@@ -611,7 +611,8 @@
                     ${f.price ? `<div class="fl-price">${esc(f.price)}</div>` : ''}
                 </li>`).join('');
         }
-        if (DATA.climate) {
+        if (PLR() && (DATA.climate || ROLE === 'admin')) PLR().renderClimate({ title: $('#climateTitle'), note: $('#climateNote'), body: $('#climateBody'), cards: $('#climateCards') });
+        else if (DATA.climate) {
             const c = DATA.climate;
             if (c.title) $('#climateTitle').textContent = c.title;
             if (c.note) $('#climateNote').textContent = c.note;
@@ -630,11 +631,24 @@
         }
     }
 
+    /* Live-Planung bereit (Bearbeiten von Klima, Kategorien …) */
+    const PLR = () => canEdit() && window.TBPlanner && TBPlanner.ready && TBPlanner.renderClimate ? TBPlanner : null;
+
     /* ---------- Gemeinsame To-Dos (Supabase) ---------- */
     let todoList = [], LISTS_ONLINE = false;
     const LIST_CACHE = `lists_${TRIP_SLUG}_todos`;
     const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
-    const tagColor = t => ((DATA.todos.tags || []).find(x => x.label === t) || {}).color;
+    const todoTags = () => (DATA.todos && Array.isArray(DATA.todos.tags) && DATA.todos.tags.length ? DATA.todos.tags : [{ label: 'Allgemein' }]);
+    const tagColor = t => (todoTags().find(x => x.label === t) || {}).color;
+    /* Auswahl der Kategorien neu füllen (auch nach dem Bearbeiten der Kategorien), Admins bekommen den Knopf in der Überschrift */
+    function fillTodoTags() {
+        const el = $('#newTodoTag');
+        if (!el || !DATA.todos) return;
+        const prev = el.value;
+        el.innerHTML = todoTags().map(t => `<option>${esc(t.label)}</option>`).join('');
+        if (todoTags().some(t => t.label === prev)) el.value = prev;
+        if (PLR() && PLR().mountTodoTags) PLR().mountTodoTags($('#todoBox'), [{ label: 'Allgemein' }]);
+    }
     function editable() {
         if (LISTS_ONLINE && navigator.onLine) return true;
         alert('📴 Offline – Änderungen an den To-Dos sind gerade nicht möglich. Bitte später erneut versuchen.');
@@ -727,7 +741,7 @@
         };
         const PL = window.TBPlanner && TBPlanner.ready && TBPlanner.sheet ? TBPlanner : null;
         if (!PL) { const t = prompt('To-Do:', item.text); if (t !== null) save(t, item.tag); return; }
-        const tags = (DATA.todos.tags || [{ label: 'Allgemein' }]).map(t => [t.label, t.label]);
+        const tags = todoTags().map(t => [t.label, t.label]);
         if (item.tag && !tags.some(t => t[0] === item.tag)) tags.push([item.tag, item.tag]);
         const u = PL.ui;
         PL.sheet({
@@ -747,8 +761,7 @@
     function initTodos() {
         if (!DATA.todos) return;
         $('#todoBox').hidden = false;
-        const tags = DATA.todos.tags || [{ label: 'Allgemein' }];
-        $('#newTodoTag').innerHTML = tags.map(t => `<option>${esc(t.label)}</option>`).join('');
+        fillTodoTags();
         $('#addTodoBtn').onclick = addTodo;
         $('#newTodoText').onkeydown = e => { if (e.key === 'Enter') addTodo(); };
         $('#todoSearch').oninput = renderTodos;
@@ -858,6 +871,7 @@
                 return [me, ...ms.filter(x => x.trip_id === TRIP_ID && x.role !== 'guest').map(x => x.name)].filter(Boolean);
             },
             refresh: rerender,
+            reloadTodos: () => loadTodos(),
             drawStored: target => window.L ? drawStored(target) : false,
             focusPlace: k => focusPlaces([k])
         });
@@ -911,6 +925,8 @@
         safe(renderCal);
         safe(renderMisc);
         safe(renderAcc);
+        safe(fillTodoTags);
+        safe(() => { if (DATA.todos) renderTodos(); });
         safe(mobileData);
         safe(() => { if (window.TBBudget && TBBudget.ready) TBBudget.refresh(); });
         safe(() => { if (window.TBPack && TBPack.ready) TBPack.refresh(); });
