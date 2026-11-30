@@ -1341,7 +1341,9 @@
             return { key, name: x.name || key, color: color(x.color, 'var(--p1)'), start: isos[0], end: isos[isos.length - 1], days };
         }).filter(Boolean);
     }
-    /* Anwesenheitskalender (Vorlage und Thailand): Monatsansicht + Tabelle; Zahl = Tag der eigenen Reise */
+    /* Anwesenheitskalender (Vorlage und Thailand): Monatsansicht + Tabelle; Zahl = Tag der eigenen Reise.
+       Text unter der Überschrift für beide Seiten gleich (o.note) */
+    const PRESENCE_NOTE = `Aus den Etappen und den Reisenden je Etappe. Zahl = Tag der eigenen Reise. Gestrichelt ${ic('plane')} = Reisetag (An- oder Abreise, eingetragener Transport).`;
     function renderPresence(o) {
         const ps = presence(), body = o && o.body;
         if (!body) return false;
@@ -1349,6 +1351,7 @@
         const first = ps.reduce((m, p) => p.start < m ? p.start : m, ps[0].start), last = ps.reduce((m, p) => p.end > m ? p.end : m, ps[0].end);
         const d0 = dn(first), n = dn(last) - d0 + 1, today = H.today;
         if (o.title) o.title.innerHTML = ic('users') + `Anwesenheit · ${n} Tage`;
+        if (o.note) o.note.innerHTML = PRESENCE_NOTE;
         body.style.setProperty('--pc', ps.length);
         const cell = (p, iso) => {
             const v = p.days.get(iso);
@@ -2489,7 +2492,70 @@
         setTimeout(swipeCards, 0);
     }
 
+    /* ---------- Möglicher Ablauf: gemeinsames Markup für Vorlage (trip.js) und Thailand ----------
+       Die Seiten liefern je Tag ein normalisiertes Objekt, Zeile (Tabelle ab 768 px) und Karte (Handy) entstehen hier,
+       damit beide Ansichten nicht mehr auseinanderlaufen.
+       o = { attrs, today, dn, dnCls, dnStyle, date, who (HTML), regions (HTML), title, details, ideas (HTML), transport: [], hotel, edit (HTML) }
+       Etappen-Tag ohne Eintrag: { virt: true, attrs, today, dn, dnCls, dnStyle, date, title, ideas, add: Plan-ID | '' , iso } */
+    function ablaufTitle(t) {
+        /* Symbol immer calendar (wie die Reiter), ein Emoji am Anfang des gespeicherten Titels entfällt */
+        const s = String(t || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Möglicher Ablauf';
+        return ic('calendar') + esc(s);
+    }
+    function ablaufIdeas(names, shown) {
+        const A = window.TBActivities && TBActivities.ideas ? TBActivities : null;
+        if (!A) return '';
+        return (names || []).filter(n => n && !shown.has(n) && shown.add(n)).map(n => {
+            const xs = A.ideas(n);
+            return xs.length ? `<div class="ab-ideas">${ic('sparkles')}<span><b>Ideen:</b> ${xs.slice(0, 6).map(a => esc(a.title)).join(' · ')}${xs.length > 6 ? ` · +${xs.length - 6}` : ''}</span></div>` : '';
+        }).join('');
+    }
+    function ablaufHtml(o) {
+        const dnB = `<span class="dn${o.dnCls || ''}"${o.dnStyle || ''}>${esc(o.dn)}</span>`, attrs = o.attrs || '';
+        if (o.virt) {
+            const add = o.add ? `data-pl="row-add" data-plan="${esc(o.add)}" data-iso="${esc(o.iso)}"` : '';
+            return {
+                row: `<tr class="row ab-virt${o.today ? ' today-row' : ''}" ${attrs}>
+                <td>${dnB}<div class="dt">${esc(o.date)}</div></td><td></td>
+                <td><div class="tt">${esc(o.title || 'Reisetag')}</div></td>
+                <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td></tr>`,
+                card: `<div class="card ab-virt" ${attrs}>
+                <div class="ab-vline">${dnB}<span class="card-date">${esc(o.date)}</span><b>${esc(o.title || 'Reisetag')}</b>${add ? `<button type="button" class="ab-plan ic-only" ${add} aria-label="Tag planen" title="Tag planen">${ic('plus')}</button>` : ''}</div>${o.ideas || ''}</div>`
+            };
+        }
+        const tt = esc(o.title) + (o.today ? `<span class="today-tag">${ic('star')}Heute</span>` : '');
+        const pills = (o.transport || []).filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join(' ');
+        const hotel = o.hotel ? `<span class="pill hotel-pill${/noch offen|offen$/i.test(o.hotel) ? ' hotel-open' : ''}">${rich(o.hotel)}</span>` : '';
+        const det = rich(o.details) + (o.ideas || '');
+        return {
+            row: `<tr class="row${o.today ? ' today-row' : ''}" ${attrs}>
+                <td>${dnB}${o.edit || ''}<div class="dt">${esc(o.date)}</div>${o.who || ''}</td>
+                <td>${o.regions || ''}</td>
+                <td><div class="tt">${tt}</div></td>
+                <td>${det}</td>
+                <td>${pills}</td>
+                <td>${hotel}</td>
+            </tr>`,
+            card: `<div class="card${o.today ? ' today-card' : ''}" ${attrs}>
+                <div class="card-header">
+                    <div class="card-meta">${dnB} <span class="card-date">${esc(o.date)}</span> ${o.who || ''}</div>
+                    <span>${o.regions || ''}${o.edit || ''}</span>
+                </div>
+                <div class="card-title">${tt}</div>
+                <div class="card-details">${det}</div>
+                ${pills || hotel ? `<div class="card-footer">${pills} ${hotel}</div>` : ''}
+            </div>`
+        };
+    }
+    /* Untertitel: Zeitraum des Ablaufs · Länder · Hinweis auf die Personenfarben */
+    function ablaufNote(isos, label) {
+        const ds = (isos || []).filter(x => ISO.test(x || '')).sort();
+        const hasPs = H && persons().length;
+        return [ds.length ? `${fmt(ds[0])} – ${fmt(ds[ds.length - 1])}${ds[ds.length - 1].slice(0, 4)}` : '', label || '', hasPs ? 'Farben = wer dabei ist' : ''].filter(Boolean).join(' · ');
+    }
+
     window.TBPlanner = {
+        ablaufTitle, ablaufIdeas, ablaufHtml, ablaufNote,
         init, ready: false, canEdit, editable,
         stopList, routeStops, totalKm, kmText, renderStops, mountStops,
         planToolbar, rowEditBtn, editRow, dayOptions, dayLabel, addToDay,

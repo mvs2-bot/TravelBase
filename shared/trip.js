@@ -405,14 +405,16 @@
         return '';
     }
     const isToday = r => r.from && TODAY >= r.from && TODAY <= (r.to || r.from);
+    /* Untertitel: gespeicherte Notiz, sonst Zeitraum (+ Farbhinweis) wie in Thailand */
+    const planNote = p => p.note || (window.TBPlanner && TBPlanner.ready && TBPlanner.ablaufNote ? TBPlanner.ablaufNote([...(p.rows || []).map(r => r.from), ...(p === (DATA.plans || [])[0] ? TBPlanner.legDays().map(v => v.iso) : [])]) : '');
     function renderPlanPanes() {
         const PL = window.TBPlanner;
         $('#planPanes').innerHTML = (DATA.plans || []).map(p => `
             <div id="${esc(p.id)}" class="pane">
                 <div class="box">
                     <div class="mh plan-head">
-                        <h2>${esc(p.title)}</h2>
-                        ${p.note ? `<p class="note" style="margin-bottom:0">${esc(p.note)}</p>` : ''}
+                        <h2>${PL && PL.ablaufTitle ? PL.ablaufTitle(p.title) : esc(p.title)}</h2>
+                        ${planNote(p) ? `<p class="note" style="margin-bottom:0">${esc(planNote(p))}</p>` : ''}
                     </div>
                     ${PL && PL.ready ? PL.planToolbar(p.id) : ''}
                     <div class="controls">
@@ -448,8 +450,6 @@
         const rows = p.rows.filter(r => (sel === 'all' || (r.regions || []).includes(sel)) &&
             (!q || [r.day, r.date, r.title, r.details, r.transport, r.hotel, ...(r.extra || []), ...(r.regions || []).map(k => (REG()[k] || {}).label)].join(' ').toLowerCase().includes(q)));
         const dnCls = p.color ? ' alt' : '', dnStyle = p.color ? ` style="--c:${col(p.color)}"` : '';
-        const pills = r => [r.transport, ...(Array.isArray(r.extra) ? r.extra : [])].filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join(' ');
-        const hotel = r => r.hotel ? `<span class="pill hotel-pill${/noch offen|offen$/i.test(r.hotel) ? ' hotel-open' : ''}">${rich(r.hotel)}</span>` : '';
         const PL = window.TBPlanner, edit = i => PL && PL.ready ? PL.rowEditBtn(p.id, i) : '';
         const tbody = $(`tbody[data-plan="${p.id}"]`), cards = $(`.cards[data-plan="${p.id}"]`);
         /* Tage aus den Etappen, die noch keinen Eintrag haben (nur im ersten Ablauf), dazu die Ideen aus „Mögliche Aktivitäten“ */
@@ -460,42 +460,24 @@
             const P = DATA.places || {};
             PL.legDays().forEach(v => { if (seen.has(v.iso)) return; const name = v.keys.map(k => (P[k] || {}).name || k).filter((x, i, a) => a.indexOf(x) === i).join(' → '); if (!q || name.toLowerCase().includes(q)) virt.push({ v, name }); });
         }
-        const A = window.TBActivities && TBActivities.ideas ? TBActivities : null, shown = new Set();
-        const ideas = keys => (keys || []).map(k => (DATA.places[k] || {}).name).filter(n => n && !shown.has(n) && shown.add(n)).map(n => { const xs = A ? A.ideas(n) : []; return xs.length ? `<div class="ab-ideas">${ic('sparkles')}<span><b>Ideen:</b> ${xs.slice(0, 6).map(a => esc(a.title)).join(' · ')}${xs.length > 6 ? ` · +${xs.length - 6}` : ''}</span></div>` : ''; }).join('');
         /* gespeicherte und Etappen-Tage nach Datum mischen */
         const items = [];
         let vi = 0;
         rows.forEach(r => { while (vi < virt.length && r.from && virt[vi].v.iso < r.from) items.push(virt[vi++]); items.push({ r }); });
         while (vi < virt.length) items.push(virt[vi++]);
         const canAdd = PL && PL.ready && PL.canEdit();
-        const vRow = x => `<tr class="row ab-virt${x.v.iso === TODAY ? ' today-row' : ''}" data-v="${esc(x.v.keys.join(','))}">
-                <td><span class="dn${dnCls}"${dnStyle}>Tag ${x.v.day}</span><div class="dt">${esc(fmtDM(x.v.iso))}</div></td><td></td>
-                <td><div class="tt">${esc(x.name || 'Reisetag')}</div></td>
-                <td>${ideas(x.v.keys)}${canAdd ? `<button type="button" class="ab-plan" data-pl="row-add" data-plan="${esc(p.id)}" data-iso="${esc(x.v.iso)}">${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td></tr>`;
-        const vCard = x => `<div class="card ab-virt" data-v="${esc(x.v.keys.join(','))}">
-                <div class="ab-vline"><span class="dn${dnCls}"${dnStyle}>Tag ${x.v.day}</span><span class="card-date">${esc(fmtDM(x.v.iso))}</span><b>${esc(x.name || 'Reisetag')}</b>${canAdd ? `<button type="button" class="ab-plan ic-only" data-pl="row-add" data-plan="${esc(p.id)}" data-iso="${esc(x.v.iso)}" aria-label="Tag planen" title="Tag planen">${ic('plus')}</button>` : ''}</div>${ideas(x.v.keys)}</div>`;
-        tbody.innerHTML = items.map(x => x.v ? vRow(x) : rowHtml(x.r)).join('') || `<tr><td colspan="6">${p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
-        shown.clear();
-        cards.innerHTML = items.map(x => x.v ? vCard(x) : cardHtml(x.r)).join('');
-        function rowHtml(r) { return `
-            <tr class="row${isToday(r) ? ' today-row' : ''}" data-i="${p.rows.indexOf(r)}">
-                <td><span class="dn${dnCls}"${dnStyle}>${esc(r.day)}</span>${edit(p.rows.indexOf(r))}<div class="dt">${esc(r.date)}</div>${whoBadge(r)}</td>
-                <td>${(r.regions || []).map(regionBadge).join(' ')}</td>
-                <td><div class="tt">${esc(r.title)}${isToday(r) ? `<span class="today-tag">${ic('star')}Heute</span>` : ''}</div></td>
-                <td>${rich(r.details)}${ideas(r.focus)}</td>
-                <td>${pills(r)}</td>
-                <td>${hotel(r)}</td>
-            </tr>`; }
-        function cardHtml(r) { return `
-            <div class="card${isToday(r) ? ' today-card' : ''}" data-i="${p.rows.indexOf(r)}">
-                <div class="card-header">
-                    <div class="card-meta"><span class="dn${dnCls}"${dnStyle}>${esc(r.day)}</span> <span class="card-date">${esc(r.date)}</span> ${whoBadge(r)}</div>
-                    <span>${(r.regions || []).map(regionBadge).join(' ')}${edit(p.rows.indexOf(r))}</span>
-                </div>
-                <div class="card-title">${esc(r.title)}${isToday(r) ? `<span class="today-tag">${ic('star')}Heute</span>` : ''}</div>
-                <div class="card-details">${rich(r.details)}${ideas(r.focus)}</div>
-                <div class="card-footer">${pills(r)} ${hotel(r)}</div>
-            </div>`; }
+        /* Markup gemeinsam mit Thailand (TBPlanner.ablaufHtml) */
+        const shown = new Set(), names = keys => (keys || []).map(k => (DATA.places[k] || {}).name);
+        const html = items.map(x => PL.ablaufHtml(x.v ? {
+            virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
+            date: fmtDM(x.v.iso), title: x.name, ideas: PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso
+        } : {
+            attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: x.r.date, who: whoBadge(x.r),
+            regions: (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: PL.ablaufIdeas(names(x.r.focus), shown),
+            transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
+        }));
+        tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
+        cards.innerHTML = html.map(h => h.card).join('');
         const pick = e => { if (e.target.closest('.row-edit, a, [data-pl]')) return; const v = e.target.closest('[data-v]'); if (v) return focusPlaces(v.dataset.v.split(',').filter(Boolean)); const el = e.target.closest('[data-i]'); if (el && p.rows[+el.dataset.i]) focusPlaces(p.rows[+el.dataset.i].focus); };
         tbody.onclick = pick; cards.onclick = pick;
     }
@@ -504,7 +486,7 @@
     function renderCal() {
         /* aus den Etappen (inkl. Anreise/Abreise), sobald diese Nächte haben; sonst wie bisher aus persons.start/end/home */
         const PLc = window.TBPlanner && TBPlanner.ready && TBPlanner.renderPresence ? TBPlanner : null;
-        if (PLc && PLc.legs(RAW.places || {}).on && PLc.renderPresence({ title: $('#calTitle'), body: $('#calBody'), month: $('#calMonth') })) return;
+        if (PLc && PLc.legs(RAW.places || {}).on && PLc.renderPresence({ title: $('#calTitle'), note: $('#cal .note'), body: $('#calBody'), month: $('#calMonth') })) return;
         const ps = DATA.persons || [], m = DATA.meta || {};
         if (!DATA.calendar || !ps.length || !m.start) return;
         /* "home" = Ankunft zu Hause; Rückflüge nach Europa gehen über Nacht und belegen zwei Flugtage */
@@ -815,7 +797,17 @@
         const tiles = {};
         if (DATA.places) tiles.mapview = { text: `${Object.values(P).filter(p => !(p && p.same && P[p.same])).length} Orte` };
         /* Zeilen können mehrere Tage umfassen („Tag 33–38“) */
-        plans.forEach(p => { tiles[p.id] = { text: `${p.rows.reduce((n, r) => n + (r.from && r.to ? dayNum(r.to) - dayNum(r.from) + 1 : 1), 0)} Tage` }; });
+        /* erster Ablauf: dazu die Etappen-Tage ohne Eintrag (wie in der Liste und in Thailand) */
+        const PLd = window.TBPlanner && TBPlanner.ready && TBPlanner.legDays ? TBPlanner : null;
+        plans.forEach((p, i) => {
+            let n = p.rows.reduce((n, r) => n + (r.from && r.to ? dayNum(r.to) - dayNum(r.from) + 1 : 1), 0);
+            if (i === 0 && PLd) {
+                const seen = new Set();
+                p.rows.forEach(r => { if (!r.from) return; for (let d = dayNum(r.from); d <= dayNum(r.to || r.from) && d - dayNum(r.from) < 400; d++) seen.add(new Date(d * 864e5).toISOString().slice(0, 10)); });
+                n += PLd.legDays().filter(v => !seen.has(v.iso)).length;
+            }
+            tiles[p.id] = { text: `${n} Tage` };
+        });
         if ((DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} Personen` };
         if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
         if (window.TBPlanner && TBPlanner.ready && SECTIONS.some(x => x.id === 'acc')) {
