@@ -47,7 +47,7 @@
                     <h1 id="tripTitle">TravelBase</h1>
                     <div class="header-sub-row">
                         <p id="tripPeriod"></p>
-                        <div id="countdown"><svg class="ic"><use href="#i-clock"></use></svg>Countdown wird berechnet...</div>
+                        <div id="countdown"></div>
                     </div>
                 </div>
                 <div class="header-actions">
@@ -103,7 +103,7 @@
         <!-- TravelBase: Lade- & Hinweisbereich -->
         <div id="tbGate" class="box tb-gate"><h2><svg class="ic"><use href="#i-clock"></use></svg>Lade Reisedaten …</h2></div>
         <div id="tbOffline" class="tb-banner" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den zuletzt geladenen Stand.</span></div>
-        <div id="tbGuest" class="tb-banner" hidden><svg class="ic"><use href="#i-eye"></use></svg><span>Gast-Ansicht: Du siehst die Route und den Zeitraum. Weitere Details sind nur für Mitreisende sichtbar.</span></div>
+        <div id="tbGuest" class="tb-banner" hidden><svg class="ic"><use href="#i-eye"></use></svg><span>Du siehst die Route und den Zeitraum. Weitere Details sind nur für Mitreisende sichtbar.</span></div>
 
         <!-- Sektion 1: Interaktive Karte -->
         <div id="mapview" class="pane on">
@@ -124,9 +124,14 @@
         <div id="ablauf" class="pane">
             <div class="box">
                 <div class="mh plan-head">
-                    <h2>Möglicher Ablauf</h2>
+                    <h2 id="ablaufTitle">Möglicher Ablauf</h2>
+                    <p class="note" id="ablaufNote" style="margin-bottom:0" hidden></p>
                 </div>
-                <div class="controls" id="filterControlsAblauf"></div>
+                <div id="ablaufTools"></div>
+                <div class="controls">
+                    <input type="search" id="qAblauf" class="q-input" placeholder="Nach Ort, Aktivität oder Transport suchen …">
+                    <span id="ablaufFilters" style="display:contents"></span>
+                </div>
                 <div class="tw tw-route">
                     <table>
                         <thead>
@@ -135,7 +140,7 @@
                                 <th>Region</th>
                                 <th>Ort &amp; Aktivität</th>
                                 <th>Details &amp; Programm</th>
-                                <th>Transportmittel</th>
+                                <th>Transport</th>
                                 <th>Unterkunft</th>
                             </tr>
                         </thead>
@@ -190,7 +195,7 @@
         <div id="cal" class="pane">
             <div class="box">
                 <h2 id="calTitle"><svg class="ic"><use href="#i-users"></use></svg>Anwesenheit</h2>
-                <p class="note">Aus den Etappen und den Reisenden je Etappe. Zahl = Tag der eigenen Reise. Gestrichelt <svg class="ic"><use href="#i-plane"></use></svg> = An- oder Abreisetag (Etappen der Art „Anreise“/„Abreise“, z. B. lange Flüge).</p>
+                <p class="note">Aus den Etappen und den Reisenden je Etappe. Zahl = Tag der eigenen Reise. Gestrichelt <svg class="ic"><use href="#i-plane"></use></svg> = Reisetag (An- oder Abreise, eingetragener Transport).</p>
                 <div class="mcal" id="calMonth"></div>
                 <div class="cal" id="calBody"></div>
             </div>
@@ -236,7 +241,7 @@
                     <h2><svg class="ic"><use href="#i-checkCircle"></use></svg>Reise To-Do &amp; Vorbereitungen</h2>
                     <span id="todoProgress" style="font-size:13px;font-weight:600;color:var(--p1)">0/0 erledigt</span>
                 </div>
-                <p class="note">Wichtige Erledigungen für Einreise, Gesundheit &amp; Dokumente – gemeinsame Liste für alle Mitreisenden (Änderungen der anderen nach dem Neuladen sichtbar).</p>
+                <p class="note">Gemeinsame Liste für alle Mitreisenden (Änderungen der anderen nach dem Neuladen sichtbar).</p>
                 <div class="lists-offline tb-banner" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>
                 <div class="controls todo-search">
                     <input type="search" id="todoSearch" class="q-input" placeholder="To-Dos durchsuchen..." oninput="renderTodos()">
@@ -255,7 +260,7 @@
         <div id="flights" class="pane">
             <div class="box">
                 <h2><svg class="ic"><use href="#i-plane"></use></svg>Flüge &amp; Transporte</h2>
-                <ul class="fl-list" id="flightList"></ul>
+                <ul class="fl-list" id="flightList" style="margin-top:10px"></ul>
             </div>
         </div>
 
@@ -268,8 +273,8 @@
 <!-- Popover-Ansichten: Klima & Wetter -->
         <div id="climate" class="pane">
             <div class="box">
-                <h2><svg class="ic"><use href="#i-cloudSun"></use></svg>Klima &amp; Wetter (Januar &amp; Februar)</h2>
-                <p class="note">Detaillierte klimatische Bedingungen, Temperaturen, Sonnenstunden und Niederschläge an den Reiseorten.</p>
+                <h2 id="climateTitle"><svg class="ic"><use href="#i-cloudSun"></use></svg>Klima &amp; Wetter</h2>
+                <p class="note" id="climateNote">Richtwerte (langjährige Mittel) für die Reisezeit, ohne Gewähr.</p>
                 
                 <!-- Desktop Tabellenansicht -->
                 <div class="tw">
@@ -277,7 +282,7 @@
                         <thead>
                             <tr>
                                 <th>Region / Ort</th>
-                                <th>Monat</th>
+                                <th>Zeitraum</th>
                                 <th>Tag / Nacht</th>
                                 <th>Sonnenstunden</th>
                                 <th>Niederschlag</th>
@@ -469,17 +474,14 @@
            die noch keinen Eintrag haben, und die Ideen aus „Mögliche Aktivitäten“ am ersten Tag eines Orts.
            Gespeichert wird weiter in days.th / days.sl (der Planer wählt den Teil nach Datum). */
         const PLAN_ID = { th: 'thailand', sl: 'srilanka' };
-        const PLAN_KEY = { thailand: 'th', srilanka: 'sl' };
-        let currentRegion = 'all';
+        /* Filter wie in der Vorlage: Länder als Chips (Vorlage: regions), Suche über alles */
+        const PART_LABEL = { thailand: '🇹🇭 Thailand', srilanka: '🇱🇰 Sri Lanka' };
+        let currentPart = 'all';
         function renderFilters() {
-            const seen = new Set(), f = [...((DATA.filters || {}).th || []), ...((DATA.filters || {}).sl || [])].filter(([v]) => !seen.has(v) && seen.add(v));
-            const el = $('#filterControlsAblauf');
-            el.innerHTML = `<input type="search" id="qAblauf" class="q-input" placeholder="Suchen …" aria-label="Ablauf durchsuchen">
-                ${f.length ? `<label class="f-sel">${ic('filter')}<select aria-label="Filter"><option value="all">Alle</option>${f.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>` : ''}
-                <span class="f-count note"></span><span class="pl-slot"></span>`;
-            el.querySelector('input').oninput = filterPlan;
-            const sel = el.querySelector('select');
-            if (sel) sel.onchange = () => { currentRegion = sel.value; filterPlan(); };
+            $('#qAblauf').oninput = renderPlanTable;
+            const el = $('#ablaufFilters');
+            el.innerHTML = ['all', ...Object.keys(PART_LABEL)].map(k => `<button class="f ${currentPart === k ? 'on' : ''}" data-r="${k}">${k === 'all' ? 'Alle' : esc(PART_LABEL[k])}</button>`).join('');
+            el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { currentPart = b.dataset.r; renderFilters(); renderPlanTable(); });
         }
 
         function renderTableAndCards() { renderPlanTable(); }
@@ -490,116 +492,43 @@
             ['th', 'sl'].forEach(k => (DATA.days[k] || []).forEach((r, i) => items.push({ r, plan: PLAN_ID[k], i, iso: r.rawDate || '' })));
             return items.sort((a, b) => (a.iso || '9') < (b.iso || '9') ? -1 : (a.iso || '9') > (b.iso || '9') ? 1 : 0);
         }
+        /* „Ines & Stefan“ → Punkte in den Farben der Reisenden wie in der Vorlage (who) */
+        function groupWho(g) {
+            if (!g) return '';
+            const ps = (DATA.persons || []).filter(p => p.name && g.includes(p.name));
+            return `<span class="who">${ps.map(p => `<i style="background:${col(p.color)}"></i>`).join('')}${esc(g)}</span>`;
+        }
+        /* Möglicher Ablauf: Markup gemeinsam mit der Vorlage (TBPlanner.ablaufHtml) */
         function renderPlanTable() {
-            const todayStr = getTodayISO(), tbody = $('#planTableBody');
-            tbody.innerHTML = '';
-            const PL = window.TBPlanner && TBPlanner.ready ? TBPlanner : null;
-            const slot = $('#filterControlsAblauf .pl-slot');
-            /* „+ Tag“: neue Tage landen nach Datum im passenden Teil */
-            if (slot) slot.innerHTML = PL ? PL.planToolbar('thailand') : '';
-            const A = window.TBActivities && TBActivities.ideas ? TBActivities : null, shownIdeas = new Set(), edit = PL && PL.canEdit();
-            const ideasFor = name => {
-                if (!A || !name || shownIdeas.has(name)) return '';
-                shownIdeas.add(name);
-                const xs = A.ideas(name);
-                return xs.length ? `<div class="ab-ideas">${ic('sparkles')}<span><b>Ideen:</b> ${xs.slice(0, 6).map(a => esc(a.title)).join(' · ')}${xs.length > 6 ? ` · +${xs.length - 6}` : ''}</span></div>` : '';
-            };
-            ablaufItems().forEach(x => {
-                const tr = document.createElement('tr');
+            const todayStr = getTodayISO(), PL = window.TBPlanner && TBPlanner.ablaufHtml ? TBPlanner : null, on = PL && PL.ready;
+            if (!PL) return;
+            const all = ablaufItems();
+            $('#ablaufTitle').innerHTML = PL.ablaufTitle('Möglicher Ablauf');
+            const note = on ? PL.ablaufNote(all.map(x => x.iso), 'Thailand & Sri Lanka') : '';
+            $('#ablaufNote').textContent = note;
+            $('#ablaufNote').hidden = !note;
+            $('#ablaufTools').innerHTML = on ? PL.planToolbar('thailand') : '';
+            const q = ($('#qAblauf').value || '').toLowerCase(), edit = on && PL.canEdit(), shown = new Set();
+            const P = DATA.places || {}, names = keys => keys.map(k => (P[k] || {}).name).filter(Boolean);
+            const html = all.filter(x => currentPart === 'all' || x.plan === currentPart).map(x => {
                 if (x.virtual) {
-                    const names = x.v.keys.map(k => (DATA.places[k] || {}).name).filter(Boolean), loc = names[names.length - 1] || '';
-                    tr.className = 'row ab-virt' + (x.iso === todayStr ? ' today-row' : '');
-                    tr.setAttribute('data-location', names.join(' '));
-                    tr.setAttribute('data-rawdate', x.iso);
-                    tr.setAttribute('data-focus', x.v.keys[x.v.keys.length - 1] || loc);
-                    tr.onclick = e => { if (!e.target.closest('[data-pl], a')) focusMap(tr.dataset.focus, x.iso); };
-                    tr.innerHTML = `
-                        <td><span class="dn">Tag ${x.v.day}</span><div class="dt">${esc(fmtISO(x.iso))}</div></td>
-                        <td></td>
-                        <td><div class="tt">${esc(x.name || 'Reisetag')}</div></td>
-                        <td>${names.map(ideasFor).join('')}${edit ? `<button type="button" class="ab-plan" data-pl="row-add" data-plan="${esc(x.plan)}" data-iso="${esc(x.iso)}">${ic('plus')}Tag planen</button>` : `<span class="note">Noch nichts geplant.</span>`}</td>
-                        <td></td><td></td>`;
-                    tbody.appendChild(tr);
-                    return;
+                    const ns = names(x.v.keys), focus = x.v.keys[x.v.keys.length - 1] || '';
+                    if (q && !(x.name || '').toLowerCase().includes(q)) return null;
+                    return PL.ablaufHtml({ virt: true, attrs: `data-focus="${esc(focus)}" data-iso="${esc(x.iso)}"`, today: x.iso === todayStr, dn: `Tag ${x.v.day}`,
+                        date: fmtISO(x.iso), title: x.name, ideas: PL.ablaufIdeas(ns, shown), add: edit ? x.plan : '', iso: x.iso });
                 }
-                const item = x.r, idx = x.i;
-                const isToday = item.rawDate === todayStr;
-                tr.className = 'row' + (isToday ? ' today-row' : '');
-                tr.setAttribute('data-region', item.region || '');
-                tr.setAttribute('data-group', item.groupTag || '');
-                tr.setAttribute('data-location', item.locName || '');
-                tr.setAttribute('data-rawdate', item.rawDate || '');
-                tr.setAttribute('data-focus', item.locName || '');
-                tr.onclick = e => { if (!e.target.closest('.row-edit, a')) focusMap(item.locName, item.rawDate); };
-                /* Gruppen-Badge: Farbe nach Reihenfolge des ersten Auftretens (keine Namen im Code) */
-                const groupClass = 'group-' + groupIdx(item.groupTag);
-                const groupBadge = item.groupTag ? `<span class="group-badge ${groupClass}">${esc(item.groupTag)}</span>` : '';
-                const regTag = /^[\w-]+$/.test(item.regTag || '') ? item.regTag : '';
-                tr.innerHTML = `
-                    <td>
-                        <span class="dn">${esc(item.day)}</span>${PL ? PL.rowEditBtn(x.plan, idx) : ''}
-                        <div class="dt">${esc(item.date)}</div>${groupBadge}
-                    </td>
-                    <td>${item.region ? `<span class="rg ${regTag}">${esc(item.region)}</span>` : ''}</td>
-                    <td><div class="tt">${esc(item.title)} ${isToday ? `<span class="today-tag">${ic('star')}Heute</span>` : ''}</div></td>
-                    <td>${rich(item.details)}${ideasFor(item.locName)}</td>
-                    <td>${item.transport ? `<span class="pill">${rich(item.transport)}</span>` : ''}</td>
-                    <td>${item.hotel ? `<span class="pill hotel-pill${/noch offen/i.test(item.hotel) ? ' hotel-open' : ''}">${rich(item.hotel)}</span>` : ''}</td>`;
-                tbody.appendChild(tr);
-            });
-            filterPlan();
+                const r = x.r;
+                if (q && ![r.day, r.date, r.title, r.details, r.transport, r.hotel, r.region, r.groupTag, r.locName].join(' ').toLowerCase().includes(q)) return null;
+                const regTag = /^[\w-]+$/.test(r.regTag || '') ? r.regTag : '';
+                return PL.ablaufHtml({ attrs: `data-focus="${esc(r.locName || '')}" data-iso="${esc(r.rawDate || '')}"`, today: r.rawDate === todayStr, dn: r.day, date: r.date,
+                    who: groupWho(r.groupTag), regions: r.region ? `<span class="rg ${regTag}">${esc(r.region)}</span>` : '', title: r.title, details: r.details,
+                    ideas: PL.ablaufIdeas([r.locName], shown), transport: [r.transport], hotel: r.hotel, edit: on ? PL.rowEditBtn(x.plan, x.i) : '' });
+            }).filter(Boolean);
+            $('#planTableBody').innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${all.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
+            $('#mobileCards').innerHTML = html.map(h => h.card).join('');
+            const pick = e => { if (e.target.closest('.row-edit, a, [data-pl]')) return; const el = e.target.closest('[data-focus]'); if (el) focusMap(el.dataset.focus, el.dataset.iso); };
+            $('#planTableBody').onclick = pick; $('#mobileCards').onclick = pick;
         }
-
-        function filterPlan() {
-            const reg = currentRegion;
-            const q = $('#qAblauf') ? $('#qAblauf').value.toLowerCase() : '';
-            const rows = [...document.querySelectorAll('#planTableBody tr')];
-            rows.forEach(row => {
-                const okSearch = row.textContent.toLowerCase().includes(q);
-                const okFilter = reg === 'all' || ['data-location', 'data-region', 'data-group'].some(a => (row.getAttribute(a) || '').includes(reg));
-                row.style.display = (okSearch && okFilter) ? '' : 'none';
-            });
-            const shown = rows.filter(r => r.style.display !== 'none').length;
-            const cnt = $('#filterControlsAblauf .f-count');
-            if (cnt) cnt.textContent = shown === rows.length ? `${rows.length} Tage` : `${shown} von ${rows.length}`;
-            renderMobileCards();
-        }
-
-        function renderMobileCards() {
-            const container = $('#mobileCards'), todayStr = getTodayISO();
-            container.innerHTML = '';
-            document.querySelectorAll('#planTableBody tr').forEach(row => {
-                if (row.style.display === 'none') return;
-                const c = row.querySelectorAll('td'),
-                    loc = row.getAttribute('data-location'),
-                    rawDate = row.getAttribute('data-rawdate');
-                const isToday = rawDate === todayStr;
-                const card = document.createElement('div');
-                card.className = 'card' + (isToday ? ' today-card' : '') + (row.classList.contains('ab-virt') ? ' ab-virt' : '');
-                card.onclick = e => { if (!e.target.closest('.row-edit, a, [data-pl]')) focusMap(row.getAttribute('data-focus') || '', rawDate); };
-                /* Etappen-Tag ohne Eintrag: eine kompakte Zeile */
-                if (row.classList.contains('ab-virt')) {
-                    const add = c[3].querySelector('.ab-plan'), ideas = [...c[3].querySelectorAll('.ab-ideas')].map(x => x.outerHTML).join('');
-                    card.innerHTML = `<div class="ab-vline">${c[0].querySelector('.dn').outerHTML}<span class="card-date">${esc(c[0].querySelector('.dt').textContent)}</span><b>${esc(c[2].textContent)}</b>${add ? `<button type="button" class="ab-plan ic-only" data-pl="row-add" data-plan="${esc(add.dataset.plan)}" data-iso="${esc(add.dataset.iso)}" aria-label="Tag planen" title="Tag planen">${ic('plus')}</button>` : ''}</div>${ideas}`;
-                    container.appendChild(card);
-                    return;
-                }
-                const dayBadge = (c[0].querySelector('.dn') ? c[0].querySelector('.dn').outerHTML : '') + (c[0].querySelector('.row-edit') ? c[0].querySelector('.row-edit').outerHTML : '');
-                const dateText = c[0].querySelector('.dt') ? c[0].querySelector('.dt').textContent : '';
-                const groupBadge = c[0].querySelector('.group-badge') ? c[0].querySelector('.group-badge').outerHTML : '';
-                const regionBadge = c[1].querySelector('.rg') ? c[1].querySelector('.rg').outerHTML : '';
-                card.innerHTML = `
-                    <div class="card-header">
-                        <div class="card-meta">${dayBadge} <span class="card-date">${dateText}</span> ${groupBadge}</div>
-                        ${regionBadge}
-                    </div>
-                    <div class="card-title">${esc(c[2].textContent)}</div>
-                    <div class="card-details">${c[3].innerHTML}</div>
-                    ${c[4].innerHTML.trim() || c[5].innerHTML.trim() ? `<div class="card-footer">${c[4].innerHTML} ${c[5].innerHTML}</div>` : ''}`;
-                container.appendChild(card);
-            });
-        }
-
 
         /* 5. Interaktive Karte (Leaflet) – alle Routen fest eingebaut, kein Abruf mehr nötig */
         const ROUTE_STYLES = {
@@ -711,8 +640,6 @@
             mapFitted = true;
         }
 
-        const GROUP_SEEN = [];
-        const groupIdx = g => { if (!g) return 0; let i = GROUP_SEEN.indexOf(g); if (i < 0) i = GROUP_SEEN.push(g) - 1; return i % 3; };
         function focusMap(name, iso) {
             /* Schlüssel oder exakter Name zuerst, dann ohne Groß/Klein, dann Präfix („Bangkok Stadtzentrum“ → „Bangkok“),
                dann die Etappe am Datum der Zeile */
@@ -1111,11 +1038,20 @@
             }));
             const tiles = {
                 ablauf: { text: `${ablaufItems().length} Tage` },
-                acc: { text: `${st.length} Stationen` }, mapview: { text: `${Object.keys(DATA.places || {}).length} Orte` }
+                acc: { text: `${st.length} Stationen` }, mapview: { text: `${Object.values(DATA.places || {}).filter(p => !(p && p.same && (DATA.places || {})[p.same])).length} Orte` }
             };
             if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
             if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} Hinweise` };
-            if (window.TBPlanner && TBPlanner.ready) { const w = TBPlanner.warnings().length, ss = TBPlanner.stationStats(); tiles.acc = { text: w ? `${w}× Storno-Frist!` : `${ss.booked}/${ss.total} gebucht` }; }
+            /* Kacheln wie in der Vorlage (trip.js) */
+            if (persons.length) tiles.cal = { text: `${persons.length} Personen` };
+            const clim = Array.isArray(DATA.climate) ? DATA.climate : (DATA.climate || {}).rows;
+            if (DATA.climate) tiles.climate = { text: `${(clim || []).length} Orte` };
+            if (window.TBPlanner && TBPlanner.ready) {
+                const w = TBPlanner.warnings().length, ss = TBPlanner.stationStats();
+                tiles.acc = { text: w ? `${w}× Storno-Frist!` : ss.total ? `${ss.booked}/${ss.total} gebucht` : 'Noch leer' };
+                const P = DATA.places || {}, g = TBPlanner.legs(P), n = Object.values(P).filter(p => p && p.num != null).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
+                tiles.stops = { text: g.on ? `${n} Stopps · ${g.total} ${g.total === 1 ? 'Nacht' : 'Nächte'}` : n ? `${n} Stopps` : 'Noch leer' };
+            }
             TBTripMobile.setData({ flags: TRIP_FLAGS, past, today, route, tiles, people: persons.map(p => p.name).join(', ') });
             /* Aktivitäten: je Ort einmal, Farbe wie der Kartenpunkt (alle Besuche) */
             const P = DATA.places || {};
@@ -1180,7 +1116,7 @@
         let actTimer = 0;
         document.addEventListener('tb:activities', () => { clearTimeout(actTimer); actTimer = setTimeout(() => { if (DATA) safe(renderTableAndCards); }, 50); });
         function renderPresenceTH() {
-            if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderPresence) TBPlanner.renderPresence({ title: $('#calTitle'), body: $('#calBody'), month: $('#calMonth') });
+            if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderPresence) TBPlanner.renderPresence({ title: $('#calTitle'), note: $('#cal .note'), body: $('#calBody'), month: $('#calMonth') });
         }
         function rerenderAll() {
             const y = window.scrollY;
