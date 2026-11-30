@@ -125,7 +125,6 @@
             <div class="box">
                 <div class="mh plan-head">
                     <h2>Möglicher Ablauf</h2>
-                    <p class="note" style="margin-bottom:0" id="planNote"></p>
                 </div>
                 <div class="controls" id="filterControlsAblauf"></div>
                 <div class="tw tw-route">
@@ -208,9 +207,9 @@
                 <div class="stats" id="stats"></div>
             </div>
             
-            <div class="box">
+            <div class="box" id="workBox">
                 <h2><svg class="ic"><use href="#i-briefcase"></use></svg>Verbleibende Arbeitstage bis zur Reise</h2>
-                <p class="note">Werktage (Mo–Fr) ab heute bis zum Tag vor dem eigenen Reisebeginn laut Etappen. Der heutige Tag zählt mit. Gesetzliche Feiertage (automatisch berechnet) und die eingetragenen Urlaubstage sind abgezogen.</p>
+                <p class="note" id="workNote">Werktage (Mo–Fr) ab heute bis zum Tag vor dem eigenen Reisebeginn laut Etappen. Der heutige Tag zählt mit. Gesetzliche Feiertage (automatisch berechnet) und die eingetragenen Urlaubstage sind abgezogen.</p>
                 <div class="stats" id="workStats"></div>
                 <small id="workHolidays"></small>
             </div>
@@ -263,123 +262,8 @@
         <!-- Budget & Kostensplit (Inhalt aus shared/budget.js) -->
         <div id="budget" class="pane"></div>
 
-        <!-- Popover-Ansichten: Packliste & Gewicht -->
-        <div id="pack" class="pane">
-            <div class="box pk-box">
-                <div class="sub-tabs">
-                    <button id="btnPackStefan" class="tab on" onclick="switchPerson(&quot;stefan&quot;)"><span><svg class="ic"><use href="#i-backpack"></use></svg></span><span class="pn-stefan"></span></button>
-                    <button id="btnPackInes" class="tab" onclick="switchPerson(&quot;ines&quot;)"><span><svg class="ic"><use href="#i-backpack"></use></svg></span><span class="pn-ines"></span></button>
-                </div>
-                <div class="mh">
-                    <h2 id="packlistTitle"><svg class="ic"><use href="#i-backpack"></use></svg>Interaktive Packliste</h2>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                        <button class="btn-action ok" onclick="setAllPacked(!0)"><svg class="ic"><use href="#i-checkCircle"></use></svg>Alle einpacken</button>
-                        <button class="btn-action danger" onclick="setAllPacked(!1)"><svg class="ic"><use href="#i-xCircle"></use></svg>Alle auspacken</button>
-                        <button class="btn-action" onclick="importPacklist()"><svg class="ic"><use href="#i-download"></use></svg>Aus anderer Reise importieren</button>
-                        <button class="btn-action" id="packLimitBtn" onclick="editPackLimits()"><svg class="ic"><use href="#i-scale"></use></svg>Gepäcklimit</button>
-                        <button class="btn-action" onclick="exportPacklistCSV()"><svg class="ic"><use href="#i-table"></use></svg>CSV Export</button>
-                        <button class="btn-action" style="color:var(--danger)" onclick="resetPacklist()"><svg class="ic"><use href="#i-refresh"></use></svg>Reset</button>
-                    </div>
-                </div>
-                <div class="lists-offline tb-banner" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>
-                <div class="pack-summary">
-                    <div>
-                        <span class="pack-stat-val" id="packWeightKg">0.00 kg</span>
-                        <div class="pack-stat-lbl">Gepäck (Rucksack/Taschen)</div>
-                    </div>
-                    <div>
-                        <span class="pack-stat-val" id="wornWeightKg">0.00 kg</span>
-                        <div class="pack-stat-lbl">Am Körper getragen</div>
-                    </div>
-                    <div>
-                        <span class="pack-stat-val" id="grandTotalKg">0.00 kg</span>
-                        <div class="pack-stat-lbl">Gesamtgewicht</div>
-                    </div>
-                    <div>
-                        <span class="pack-stat-val" id="totalPackedItems">0 / 0</span>
-                        <div class="pack-stat-lbl">Gegenstände ausgewählt</div>
-                    </div>
-                </div>
-                <!-- Airline-Gepäcklimit je Packort (travelbase_pack_limits) -->
-                <div class="pk-limits" id="packLimits" hidden></div>
-                <div class="pack-add-form">
-                    <input type="text" id="newItemName" placeholder="Neuer Gegenstand">
-                    <select id="newItemCat">
-                        <option value="Dokumente &amp; Wertsachen">Dokumente &amp; Wertsachen</option>
-                        <option value="Rucksäcke &amp; Gepäck">Rucksäcke &amp; Gepäck</option>
-                        <option value="Elektronik &amp; Ladekabel">Elektronik &amp; Ladekabel</option>
-                        <option value="Kleidung">Kleidung</option>
-                        <option value="Schuhe">Schuhe</option>
-                        <option value="Hygiene &amp; Pflege">Hygiene &amp; Pflege</option>
-                        <option value="Gesundheit &amp; Apotheke">Gesundheit &amp; Apotheke</option>
-                        <option value="Komfort &amp; Schlafzubehör">Komfort &amp; Schlafzubehör</option>
-                        <option value="Accessoires &amp; Alltagshelfer">Accessoires &amp; Alltagshelfer</option>
-                        <option value="Organisation &amp; Utensilien">Organisation &amp; Utensilien</option>
-                    </select>
-                    <input type="number" id="newItemWeight" placeholder="Gramm/Stk" min="1">
-                    <select id="newItemType">
-                        <option value="Basis">Basis</option>
-                        <option value="Am Körper">Am Körper</option>
-                        <option value="Verbrauch">Verbrauch</option>
-                    </select>
-                    <select id="newItemLoc">
-                        <option value="Aufgabegepäck">Aufgabegepäck</option>
-                        <option value="Handgepäck">Handgepäck</option>
-                        <option value="Umhängetasche">Umhängetasche</option>
-                        <option value="Am Körper">Am Körper</option>
-                    </select>
-                    <label class="pk-shared-chk" title="Gemeinsame Ausrüstung: wird nur einmal eingepackt, das Gewicht zählt bei dieser Person"><input type="checkbox" id="newItemShared"><span>Gemeinsam</span></label>
-                    <button class="f on" onclick="addPackItem()"><svg class="ic"><use href="#i-plus"></use></svg>Hinzufügen</button>
-                </div>
-                <div class="tw">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th style="text-align:center">Packen</th>
-                                <th>Gegenstand</th>
-                                <th>Gewichtstyp</th>
-                                <th>Packort</th>
-                                <th style="text-align:center">Anzahl</th>
-                                <th style="text-align:right">Stk (g)</th>
-                                <th style="text-align:right">Gesamt (g)</th>
-                                <th style="text-align:center">Aktionen</th>
-                            </tr>
-                        </thead>
-                        <tbody id="packTableBody"></tbody>
-                    </table>
-                </div>
-            </div>
-            
-            <div class="box" style="margin-top:24px">
-                <h2><svg class="ic"><use href="#i-pie"></use></svg>Gewichtsanalyse je Kategorie</h2>
-                <p class="note">Vergleich des Gewichts pro Kategorie (nur eingepackte Gegenstände).</p>
-                <div class="tw" style="margin-bottom:20px">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Kategorie</th>
-                                <th style="text-align:right"><span class="pn-stefan"></span> Gewicht (g)</th>
-                                <th style="text-align:right"><span class="pn-stefan"></span> Anteil</th>
-                                <th style="text-align:right"><span class="pn-ines"></span> Gewicht (g)</th>
-                                <th style="text-align:right"><span class="pn-ines"></span> Anteil</th>
-                                <th style="text-align:right">Gesamt Paar (g)</th>
-                            </tr>
-                        </thead>
-                        <tbody id="analysisTableBody"></tbody>
-                    </table>
-                </div>
-                <div class="charts-grid">
-                    <div class="chart-card">
-                        <h3 style="margin-bottom:10px">Gewichtsverteilung <span class="pn-stefan"></span></h3>
-                        <div class="chart-container"><canvas id="chartStefan"></canvas></div>
-                    </div>
-                    <div class="chart-card">
-                        <h3 style="margin-bottom:10px">Gewichtsverteilung <span class="pn-ines"></span></h3>
-                        <div class="chart-container"><canvas id="chartInes"></canvas></div>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <!-- Packliste & Gewicht (Inhalt aus shared/packlist.js, wie in der Vorlage) -->
+        <div id="pack" class="pane"></div>
 
 <!-- Popover-Ansichten: Klima & Wetter -->
         <div id="climate" class="pane">
@@ -442,16 +326,18 @@
         }
         /* Texte, die früher fest im HTML standen, aus den Daten füllen */
         function applyTexts() {
-            const m = DATA.meta || {}, t = DATA.texts || {}, set = (sel, v) => document.querySelectorAll(sel).forEach(el => el.textContent = v || '');
+            const m = DATA.meta || {}, set = (sel, v) => document.querySelectorAll(sel).forEach(el => el.textContent = v || '');
             document.title = (m.title || 'Reise') + ' · TravelBase';
             set('#tripTitle', (m.title || ''));
             set('#tripPeriod', m.period);
-            set('#planNote', [t.planNoteTh, t.planNoteSl].filter(Boolean).join(' '));
-            set('#accHeadTh', t.accHeadTh); set('#accHeadSl', t.accHeadSl);
-            set('.depShort', t.departureShort); set('.depLong', t.departureLong);
-            const pn = DATA.packNames || {};
-            set('.pn-stefan', pn.stefan); set('.pn-ines', pn.ines);
-            document.querySelectorAll('#btnPackStefan .pn-stefan, #btnPackInes .pn-ines').forEach(el => el.textContent = 'Packliste ' + el.textContent);
+            /* Überschriften der Unterkünfte aus den Daten (Land + Zeitraum), keine festen Texte mehr (DATA.texts wird nicht mehr gelesen) */
+            set('#accHeadTh', accHead('th')); set('#accHeadSl', accHead('sl'));
+        }
+        const ACC_HEAD = { th: '🇹🇭 Thailand', sl: '🇱🇰 Sri Lanka' };
+        function accHead(g) {
+            const L = ((DATA.stations || {})[g] || []), ok = d => /^\d{4}-\d\d-\d\d$/.test(d || '');
+            const a = L.map(x => x.from).filter(ok).sort()[0], b = L.map(x => x.to).filter(ok).sort().pop();
+            return ACC_HEAD[g] + (a && b ? ` (${fmtISO(a)} – ${fmtISO(b)}${b.slice(0, 4)})` : '');
         }
         const store = {
             get(key, fallback = null) {
@@ -484,11 +370,8 @@
         })();
         function getTodayISO() { return TODAY; }
 
-        let currentPerson = 'stefan',
-            map;
+        let map;
         const markers = {};
-        let chartStefanInstance = null,
-            chartInesInstance = null;
 
         /* Reisezeitraum je Person: aus den Etappen (erster bis letzter Stopp, bei dem sie dabei ist), sonst die alten Angaben */
         function personRange(p) {
@@ -870,78 +753,11 @@
             el.innerHTML = ic('clock') + `Noch <b>${Math.floor(t / 86400)}</b> T., <b>${Math.floor(t / 3600) % 24}</b> Std., <b>${Math.floor(t / 60) % 60}</b> Min.`;
         }
 
-        /* Arbeitstage bis zum eigenen Reisebeginn (aus den Etappen), abzüglich Feiertagen und eingetragener Urlaubstage
-           (workdays.vacation = { bayern: n, wien: n }, eintragen dürfen Admins) */
-        /* Region (Feiertage) ↔ Person: workdays.people = { <region>: <Personen-Schlüssel> } aus der Datenbank, sonst die bisherige Zuordnung */
+        /* Arbeitstage bis zum eigenen Reisebeginn: gemeinsam mit der Vorlage in shared/planner.js (renderWorkdays).
+           Alte Thailand-Form { vacation: { bayern, wien } } gilt mit der Vorgabe Bayern ↔ stefan, Wien ↔ ines weiter, bis ein Admin neu einrichtet. */
         const WD_DEFAULT = [['bayern', 'stefan'], ['wien', 'ines']];
-        const wdRows = wd => wd.people && typeof wd.people === 'object' ? Object.entries(wd.people).map(([r, k]) => [r, String(k).toLowerCase()]) : WD_DEFAULT;
-        /* Gesetzliche Feiertage je Region, aus dem Jahr berechnet (Ostern nach Gauß); andere Regionen nutzen workdays.holidays */
-        const HOLIDAYS = {
-            bayern: [['01-01', 'Neujahr'], ['01-06', 'Hl. Drei Könige'], [-2, 'Karfreitag'], [1, 'Ostermontag'], ['05-01', 'Tag der Arbeit'], [39, 'Christi Himmelfahrt'], [50, 'Pfingstmontag'], [60, 'Fronleichnam'],
-                ['08-15', 'Mariä Himmelfahrt'], ['10-03', 'Tag der Dt. Einheit'], ['11-01', 'Allerheiligen'], ['12-25', '1. Weihnachtsfeiertag'], ['12-26', '2. Weihnachtsfeiertag']],
-            wien: [['01-01', 'Neujahr'], ['01-06', 'Hl. Drei Könige'], [1, 'Ostermontag'], ['05-01', 'Staatsfeiertag'], [39, 'Christi Himmelfahrt'], [50, 'Pfingstmontag'], [60, 'Fronleichnam'],
-                ['08-15', 'Mariä Himmelfahrt'], ['10-26', 'Nationalfeiertag'], ['11-01', 'Allerheiligen'], ['12-08', 'Mariä Empfängnis'], ['12-25', 'Christtag'], ['12-26', 'Stefanitag']]
-        };
-        function easter(y) {
-            const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
-            const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
-            const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
-            return new Date(Date.UTC(y, mo - 1, da));
-        }
-        /* Map ISO-Datum → Name für die Jahre von–bis */
-        function holidayMap(reg, y0, y1, wd) {
-            const out = new Map(), def = HOLIDAYS[reg];
-            if (!def) { ((wd.holidays || {})[reg] || []).forEach(d => out.set(d, 'Feiertag')); return out; }
-            for (let y = y0; y <= y1; y++) {
-                const e = easter(y);
-                def.forEach(([when, name]) => {
-                    const iso = typeof when === 'number' ? new Date(e.getTime() + when * 864e5).toISOString().slice(0, 10) : `${y}-${when}`;
-                    out.set(iso, name);
-                });
-            }
-            return out;
-        }
         function calculateWorkDays() {
-            const wd = DATA.workdays, el = $('#workStats');
-            if (!wd || !el) return;
-            const ok = d => /^\d{4}-\d\d-\d\d$/.test(d || '');
-            const ps = DATA.persons || [], vac = wd.vacation || {};
-            const admin = ROLE === 'admin' && window.TBPlanner && TBPlanner.ready && TBPlanner.saveKeys;
-            const usedHol = new Map();
-            el.innerHTML = wdRows(wd).map(([reg, key]) => {
-                const p = ps.find(x => String(personKey(x)).toLowerCase() === key || String(x.name || '').toLowerCase() === key) || { name: key.charAt(0).toUpperCase() + key.slice(1), color: '' };
-                const start = personRange(p).start || (window.TBPlanner && TBPlanner.ready ? (TBPlanner.legs().start || '') : '') || firstDate() || wd.until || '';
-                let n = 0;
-                if (ok(start)) {
-                    const cur = new Date(TODAY + 'T12:00:00'), end = new Date(start + 'T12:00:00');
-                    const hol = holidayMap(reg, +TODAY.slice(0, 4), +start.slice(0, 4), wd);
-                    while (cur < end) {
-                        const dow = cur.getDay(), iso = localISO(cur);
-                        if (dow !== 0 && dow !== 6) { if (hol.has(iso)) { const u = usedHol.get(iso) || { names: new Set(), who: [] }; u.names.add(hol.get(iso)); u.who.push(p.name || key); usedHol.set(iso, u); } else n++; }
-                        cur.setDate(cur.getDate() + 1);
-                    }
-                }
-                const v = Math.max(0, parseInt(vac[reg], 10) || 0);
-                return `<div class="stat">
-                        <span style="color:${col(p.color, '#64748b')}">●</span> Arbeitstage ${esc(p.name || key)}
-                        <b>${ok(start) ? Math.max(0, n - v) : '–'} Tage</b>${ok(start) ? `bis ${fmtISO(start)}` : 'Noch kein Reisebeginn'}
-                        ${admin ? `<label class="wd-vac">Urlaubstage bis dahin <input type="number" min="0" max="99" inputmode="numeric" data-wd-vac="${reg}" value="${v || ''}" placeholder="0"></label>`
-                            : v ? `<small>abzgl. ${v} Urlaubstag${v === 1 ? '' : 'e'}</small>` : ''}
-                    </div>`;
-            }).join('');
-            const hn = $('#workHolidays');
-            const rows = wdRows(wd).length;
-            if (hn) hn.textContent = usedHol.size ? '* Abgezogene Feiertage (Mo–Fr): ' + [...usedHol].sort((a, b) => a[0].localeCompare(b[0]))
-                .map(([d, u]) => `${[...u.names].join(' / ')} ${d.slice(8)}.${d.slice(5, 7)}.${u.who.length < rows ? ` (nur ${u.who.join(', ')})` : ''}`).join(', ') : '';
-            el.querySelectorAll('[data-wd-vac]').forEach(i => i.onchange = () => {
-                const reg = i.dataset.wdVac, v = Math.max(0, Math.min(99, parseInt(i.value, 10) || 0));
-                if (v === (parseInt(((DATA.workdays || {}).vacation || {})[reg], 10) || 0)) return;
-                TBPlanner.saveKeys(['workdays'], () => {
-                    const w = DATA.workdays, o = { ...(w.vacation || {}) };
-                    if (v) o[reg] = v; else delete o[reg];
-                    if (Object.keys(o).length) w.vacation = o; else delete w.vacation;
-                }).then(() => calculateWorkDays());
-            });
+            if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderWorkdays) TBPlanner.renderWorkdays({ box: $('#workBox'), note: $('#workNote'), stats: $('#workStats'), holidays: $('#workHolidays') });
         }
 
         /* 7. Gemeinsame Listen (To-Dos & Packlisten) über Supabase
@@ -1099,386 +915,13 @@
             dbWrite(() => q(TB.sb.from('travelbase_todos').delete().eq('id', item.id)), loadTodos);
         }
 
-        /* --- Packlisten --- */
-        const PACK_KEY = p => `thailand_packlist_${p}_v9`;
-        /* „shared“ (gemeinsame Ausrüstung) und Gepäcklimits kommen mit dem SQL-Update travelbase_budget; ohne laufen die Listen wie bisher */
-        const PACK_FIELDS_OLD = 'id, person, cat, name, qty, weight, type, loc, packed, sort_order';
-        let PACK_FIELDS = PACK_FIELDS_OLD + ', shared', PACK_V2 = true, packLimits = {}, LIMITS_ON = false;
-        const PACK_LOCS = ['Aufgabegepäck', 'Handgepäck', 'Umhängetasche'];
-        const packName = p => (DATA.packNames || {})[p] || p;
-        const personName = () => (DATA.packNames || {})[currentPerson] || currentPerson;
-        const toItems = raw => raw.map(i => ({ cat: i[0], name: i[1], qty: i[2], weight: i[3], type: i[4], loc: i[5], packed: true }));
-        const packPersons = () => Object.keys(DATA.packlists || {});
-        let packlists = { stefan: [], ines: [] };
-        const defaultPack = p => toItems((DATA.packlists || {})[p] || []);
-        const seedItem = ({ cat, name, qty, weight, type, loc, packed }) => ({ cat, name, qty, weight, type, loc, packed });
-
-        function switchPerson(person) {
-            currentPerson = person;
-            $('#btnPackStefan').classList.toggle('on', person === 'stefan');
-            $('#btnPackInes').classList.toggle('on', person === 'ines');
-            $('#packlistTitle').innerHTML = ic('backpack') + `Interaktive Packliste (${personName()})`;
-            paintPack();
-            renderPacklist();
-        }
-
-        /* Farbe der Packliste = Farbe der Person aus „Reisende“ in den Etappen (ändert sich dort mit) */
-        function packColor(p) {
-            const pn = (DATA.packNames || {})[p], x = (DATA.persons || []).find(o => o.key === p || (pn && o.name === pn));
-            return x && x.color ? col(x.color, '') : '';
-        }
-        function paintPack() {
-            const pane = $('#pack');
-            if (!pane) return;
-            const c = packColor(currentPerson);
-            pane.classList.toggle('pk-c', !!c);
-            if (c) pane.style.setProperty('--pc', c); else pane.style.removeProperty('--pc');
-            [['stefan', '#btnPackStefan'], ['ines', '#btnPackInes']].forEach(([p, sel]) => {
-                const b = $(sel), bc = packColor(p);
-                if (!b) return;
-                if (bc) b.style.setProperty('--pc', bc); else b.style.removeProperty('--pc');
-                b.classList.toggle('pk-c', !!bc);
-            });
-        }
-
-        async function fetchPack() {
-            try { return await q(TB.withTimeout(TB.sb.from('travelbase_packlist_items').select(PACK_FIELDS).eq('trip_id', TRIP_ID).order('sort_order').order('name'), 12000)); }
-            catch (e) {
-                if (!PACK_V2 || TB.isNetErr(e) || !/shared|column/i.test(String(e && e.message))) throw e;
-                PACK_V2 = false; PACK_FIELDS = PACK_FIELDS_OLD;
-                return fetchPack();
-            }
-        }
-        /* Gepäcklimits je Person und Packort (Gramm, shared/packlist.js); fehlt die Tabelle noch, bleibt der Knopf aus */
-        async function loadLimits() {
-            const l = window.TBPack ? await TBPack.loadLimits(TRIP_ID) : null;
-            LIMITS_ON = !!l; packLimits = l || {};
-            const b = $('#packLimitBtn'); if (b) b.hidden = !LIMITS_ON;
-        }
-        function importPacklist() {
-            if (!window.TBPack || !listsEditable()) return;
-            TBPack.importDialog({ tripId: TRIP_ID, person: currentPerson, label: personName(), onDone: loadPacklist });
-        }
-        function editPackLimits() {
-            if (!window.TBPack || !listsEditable()) return;
-            TBPack.limitsSheet({ tripId: TRIP_ID, person: currentPerson, label: personName(), limits: packLimits[currentPerson], onDone: l => { packLimits[currentPerson] = l; renderPacklist(); } });
-        }
-
-        async function loadPacklist() {
-            try {
-                await loadLimits();
-                let rows = await fetchPack();
-                let seeded = 0;
-                for (const p of packPersons()) {
-                    if (rows.some(r => r.person === p)) continue;
-                    const local = (store.get(PACK_KEY(p)) || defaultPack(p)).map(seedItem);
-                    seeded += await q(TB.sb.rpc('travelbase_seed_packlist', { p_trip: TRIP_ID, p_person: p, p_items: local }));
-                }
-                if (seeded) rows = await fetchPack();
-                packlists = {};
-                packPersons().forEach(p => packlists[p] = rows.filter(r => r.person === p));
-                TB.cacheSet(LIST_CACHE('pack'), packlists);
-                setListsOffline(false);
-            } catch (e) {
-                packlists = TB.cacheGet(LIST_CACHE('pack')) || { stefan: [], ines: [] };
-                setListsOffline(true);
-                if (!TB.isNetErr(e)) console.error('Packliste laden', e);
-            }
-            renderPacklist();
-            renderAnalysis();
-        }
-
-        /* Nach lokaler Änderung: neu zeichnen + Zwischenspeicher aktualisieren */
-        function packChanged() {
-            TB.cacheSet(LIST_CACHE('pack'), packlists);
-            renderPacklist();
-            renderAnalysis();
-        }
-        function updateItem(item, fields) {
-            if (!listsEditable()) { renderPacklist(); return; }
-            Object.assign(item, fields);
-            packChanged();
-            dbWrite(() => q(TB.sb.from('travelbase_packlist_items').update(fields).eq('id', item.id)), loadPacklist);
-        }
-
-        function setAllPacked(status) {
-            if (!listsEditable()) return;
-            packlists[currentPerson].forEach(i => i.packed = status);
-            packChanged();
-            dbWrite(() => q(TB.sb.from('travelbase_packlist_items').update({ packed: status }).eq('trip_id', TRIP_ID).eq('person', currentPerson)), loadPacklist);
-        }
-
-        function exportPacklistCSV() {
-            let csv = "Kategorie;Gegenstand;Anzahl;Gewicht / Stk. (g);Gesamtgewicht (g);Gewichtstyp;Packort;Gepackt\n";
-            packlists[currentPerson].forEach(i => {
-                csv += `"${i.cat}";"${i.name}";${i.qty || 1};${i.weight || 0};${(i.weight || 0) * (i.qty || 1)};"${i.type}";"${i.loc}";${i.packed ? "Ja" : "Nein"}\n`;
-            });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: 'text/csv;charset=utf-8;' }));
-            a.download = `packliste_${currentPerson}_${TRIP_SLUG}.csv`;
-            a.click();
-        }
-
-        function resetPacklist() {
-            if (!listsEditable()) return;
-            if (!confirm(`Packliste von ${personName()} auf die Vorlage zurücksetzen? Eigene Änderungen gehen für alle verloren.`)) return;
-            const person = currentPerson;
-            dbWrite(async () => {
-                await q(TB.sb.from('travelbase_packlist_items').delete().eq('trip_id', TRIP_ID).eq('person', person));
-                const rows = defaultPack(person).map((it, i) => ({ ...seedItem(it), trip_id: TRIP_ID, person, sort_order: i }));
-                if (rows.length) await q(TB.sb.from('travelbase_packlist_items').insert(rows));
-                await loadPacklist();
-            }, loadPacklist);
-        }
-
-        /* Kategorien kommen aus den Einträgen der Person (Reihenfolge wie in der Liste); ohne Einträge die Vorgabe */
-        let PACK_CATS_DEFAULT = null;
-        const packCats = list => { const out = []; (list || []).forEach(i => { if (i.cat && !out.includes(i.cat)) out.push(i.cat); }); return out; };
-        const defaultCats = () => (Array.isArray(DATA.packCategories) && DATA.packCategories.length) ? DATA.packCategories : (PACK_CATS_DEFAULT || []);
-        const personCats = p => { const c = packCats(packlists[p]); return c.length ? c : defaultCats().slice(); };
-        function fillCatSelect() {
-            const el = $('#newItemCat');
-            if (!el) return;
-            if (!PACK_CATS_DEFAULT) PACK_CATS_DEFAULT = [...el.options].map(o => o.value);
-            const cats = personCats(currentPerson), prev = el.value;
-            el.innerHTML = cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-            if (cats.includes(prev)) el.value = prev;
-        }
-
-        function renderPacklist() {
-            const tbody = $('#packTableBody');
-            if (!tbody) return;
-            try { paintPack(); } catch (e) {}
-            fillCatSelect();
-            tbody.innerHTML = '';
-            const list = packlists[currentPerson] || [], categories = {};
-            let packG = 0, wornG = 0, packedCount = 0;
-            list.forEach((item, index) => {
-                item._origIndex = index;
-                (categories[item.cat] = categories[item.cat] || []).push(item);
-                if (item.packed) {
-                    const w = (item.weight || 0) * (item.qty || 1);
-                    if (item.type === "Am Körper" || item.loc === "Am Körper") wornG += w;
-                    else packG += w;
-                    packedCount++;
-                }
-            });
-            $('#packWeightKg').innerText = `${(packG / 1000).toFixed(2)} kg`;
-            $('#wornWeightKg').innerText = `${(wornG / 1000).toFixed(2)} kg`;
-            $('#grandTotalKg').innerText = `${((packG + wornG) / 1000).toFixed(2)} kg`;
-            $('#totalPackedItems').innerText = `${packedCount} / ${list.length}`;
-            /* Gepäcklimit je Packort (eingepackt, ohne „Am Körper“) */
-            const used = {};
-            list.forEach(i => { if (i.packed && !(i.type === 'Am Körper' || i.loc === 'Am Körper')) used[i.loc] = (used[i.loc] || 0) + (i.weight || 0) * (i.qty || 1); });
-            const lim = $('#packLimits'), bars = window.TBPack ? TBPack.limitBars(used, packLimits[currentPerson]) : '';
-            if (lim) { lim.innerHTML = bars; lim.hidden = !bars; }
-            /* gemeinsame Ausrüstung, die andere tragen: nur als Hinweis, zählt nicht ins eigene Gewicht */
-            const others = Object.keys(packlists).filter(p => p !== currentPerson).flatMap(p => (packlists[p] || []).filter(i => i.shared).map(i => ({ ...i, person: p })));
-
-            const sel = (val, opts) => opts.map(o => `<option value="${o}" ${val === o ? 'selected' : ''}>${o}</option>`).join('');
-            Object.keys(categories).forEach(cat => {
-                const catRow = document.createElement('tr');
-                catRow.innerHTML = `<td colspan="8" class="pack-table-cat"></td>`;
-                catRow.firstChild.textContent = cat;
-                tbody.appendChild(catRow);
-                categories[cat].forEach(item => {
-                    const idx = item._origIndex, total = (item.weight || 0) * (item.qty || 1), tr = document.createElement('tr');
-                    tr.className = 'sw-row';
-                    tr.innerHTML = `
-                        <td style="text-align:center">
-                            <input type="checkbox" ${item.packed ? 'checked' : ''} onchange="togglePacked(${idx})" class="pack-check" aria-label="Eingepackt">
-                        </td>
-                        <td><strong style="color:${item.packed ? 'var(--mute)' : 'var(--ink)'};${item.packed ? 'text-decoration:line-through;' : ''}"></strong></td>
-                        <td><select class="table-select ${item.type === 'Am Körper' ? 'select-am-koerper' : ''}" onchange="changeType(${idx}, this.value)">${sel(item.type, ['Basis', 'Am Körper', 'Verbrauch'])}</select></td>
-                        <td><select class="table-select" onchange="changeLoc(${idx}, this.value)">${sel(item.loc, ['Aufgabegepäck', 'Handgepäck', 'Umhängetasche', 'Am Körper'])}</select></td>
-                        <td style="text-align:center">
-                            <button class="qty-btn" type="button" onclick="changeQty(${idx}, -1)" aria-label="Weniger">−</button>
-                            <span>${item.qty || 1}</span>
-                            <button class="qty-btn" type="button" onclick="changeQty(${idx}, 1)" aria-label="Mehr">+</button>
-                        </td>
-                        <td style="text-align:right">${item.weight || 0} g</td>
-                        <td style="text-align:right;font-weight:700;color:var(--p1)">${total} g</td>
-                        <td class="sw-acts">
-                            <button class="icon-act sw-edit" type="button" onclick="editPackItem(${idx})" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button>
-                            <button class="icon-act del sw-del" type="button" onclick="deletePackItem(${idx})" aria-label="Löschen" title="Löschen">${ic('trash')}</button>
-                        </td>`;
-                    tr.querySelector('td:nth-child(2) strong').textContent = item.name;
-                    if (item.shared) tr.querySelector('td:nth-child(2)').insertAdjacentHTML('beforeend', `<span class="pk-badge">${ic('users')}Gemeinsam</span>`);
-                    tbody.appendChild(tr);
-                });
-            });
-            if (others.length) {
-                tbody.insertAdjacentHTML('beforeend', `<tr><td colspan="8" class="pack-table-cat">Gemeinsam – tragen andere</td></tr>`
-                    + others.map(i => `<tr class="pk-other"><td style="text-align:center">${ic('users')}</td><td><strong>${esc(i.name)}</strong><span class="pk-badge">trägt ${esc(packName(i.person))}</span></td><td colspan="3" class="pk-mute">nicht einpacken</td><td style="text-align:right">${+i.weight || 0} g</td><td style="text-align:right" class="pk-mute">–</td><td></td></tr>`).join(''));
-            }
-        }
-
-        function togglePacked(idx) {
-            const i = packlists[currentPerson][idx];
-            updateItem(i, { packed: !i.packed });
-        }
-
-        function changeQty(idx, d) {
-            const i = packlists[currentPerson][idx];
-            updateItem(i, { qty: Math.max(1, (i.qty || 1) + d) });
-        }
-
-        function changeType(idx, v) { updateItem(packlists[currentPerson][idx], { type: v }); }
-        function changeLoc(idx, v) { updateItem(packlists[currentPerson][idx], { loc: v }); }
-
-        function addPackItem() {
-            const name = $('#newItemName').value.trim();
-            if (!name) return alert("Bitte Name eingeben!");
-            if (!listsEditable()) return;
-            const person = currentPerson, list = packlists[person];
-            const row = {
-                trip_id: TRIP_ID, person, name,
-                cat: $('#newItemCat').value,
-                weight: parseInt($('#newItemWeight').value) || 0,
-                qty: 1,
-                type: $('#newItemType').value,
-                loc: $('#newItemLoc').value,
-                packed: true,
-                sort_order: list.reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1
-            };
-            if (PACK_V2 && $('#newItemShared') && $('#newItemShared').checked) row.shared = true;
-            if ($('#newItemShared')) $('#newItemShared').checked = false;
-            $('#newItemName').value = '';
-            $('#newItemWeight').value = '';
-            dbWrite(async () => {
-                const saved = await q(TB.sb.from('travelbase_packlist_items').insert(row).select(PACK_FIELDS).single());
-                packlists[person].push(saved);
-                packChanged();
-            }, loadPacklist);
-        }
-
-        function deletePackItem(idx) {
-            const item = packlists[currentPerson][idx];
-            if (!listsEditable()) return;
-            if (!confirm(`"${item.name}" löschen?`)) return;
-            packlists[currentPerson].splice(idx, 1);
-            packChanged();
-            dbWrite(() => q(TB.sb.from('travelbase_packlist_items').delete().eq('id', item.id)), loadPacklist);
-        }
-
-        /* Gegenstand bearbeiten: alle Felder in einem Bottom-Sheet (auf dem Handy per Wischen nach links erreichbar) */
-        function editPackItem(idx) {
-            const item = packlists[currentPerson][idx];
-            if (!item || !listsEditable()) return;
-            const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
-            if (!PL) {
-                const name = prompt("Name des Gegenstands:", item.name);
-                if (name === null) return;
-                const w = prompt("Gewicht in Gramm (Stück):", item.weight);
-                if (w === null) return;
-                updateItem(item, { name: name.trim() || item.name, weight: parseInt(w) || 0 });
-                return;
-            }
-            const u = PL.ui, opts = sel => { const o = [...$(sel).options].map(x => [x.value, x.textContent]); return o; };
-            const cats = opts('#newItemCat'); if (item.cat && !cats.some(c => c[0] === item.cat)) cats.unshift([item.cat, item.cat]);
-            PL.sheet({
-                title: 'Gegenstand bearbeiten',
-                body: u.field('Name', u.inp('name', item.name, 'required maxlength="120"'))
-                    + u.field('Kategorie', u.sel('cat', item.cat, cats))
-                    + `<div class="pl-row">${u.field('Gewicht (g/Stück)', u.inp('weight', item.weight || '', 'type="number" min="0" inputmode="numeric"'))}${u.field('Anzahl', u.inp('qty', item.qty || 1, 'type="number" min="1" inputmode="numeric"'))}</div>`
-                    + `<div class="pl-row">${u.field('Typ', u.sel('type', item.type, opts('#newItemType')))}${u.field('Wo', u.sel('loc', item.loc, opts('#newItemLoc')))}</div>`
-                    + (PACK_V2 ? `<fieldset class="pl-who"><legend>Geteilte Ausrüstung</legend><label class="pl-check"><input type="checkbox" name="shared"${item.shared ? ' checked' : ''}><span>Gemeinsam (z. B. Kamera, Erste Hilfe) – wird nur einmal eingepackt</span></label>
-                        ${u.field('Trägt', u.sel('carrier', currentPerson, packPersons().map(p => [p, packName(p)])))}</fieldset>` : ''),
-                done: f => {
-                    const name = u.val(f, 'name');
-                    if (!name) { alert('Bitte einen Namen eingeben.'); return false; }
-                    const patch = { name, cat: u.val(f, 'cat'), weight: Math.max(0, parseInt(u.val(f, 'weight'), 10) || 0), qty: Math.max(1, parseInt(u.val(f, 'qty'), 10) || 1), type: u.val(f, 'type'), loc: u.val(f, 'loc') };
-                    if (PACK_V2 && f.elements.shared) patch.shared = f.elements.shared.checked;
-                    const carrier = PACK_V2 && f.elements.carrier ? f.elements.carrier.value : currentPerson;
-                    /* anderer Träger: Gegenstand wandert in dessen Liste (Gewicht zählt dort) */
-                    if (carrier && carrier !== currentPerson && packlists[carrier]) {
-                        if (!listsEditable()) return false;
-                        Object.assign(item, patch, { person: carrier });
-                        packlists[currentPerson] = packlists[currentPerson].filter(x => x !== item);
-                        packlists[carrier].push(item);
-                        packChanged();
-                        dbWrite(() => q(TB.sb.from('travelbase_packlist_items').update({ ...patch, person: carrier }).eq('id', item.id)), loadPacklist);
-                        return;
-                    }
-                    updateItem(item, patch);
-                }
-            });
-        }
-
-        /* 9. Gewichtsanalyse & Chart.js Diagramme (nur eingepackte Gegenstände, wie oben in der Zusammenfassung) */
-        const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js';
-        const chartColors = ['#3b82f6', '#ef4444', '#84cc16', '#a855f7', '#06b6d4', '#f97316', '#b91c1c', '#78350f', '#65a30d', '#4c1d95', '#94a3b8'];
-
-        function renderAnalysis() {
-            const tbody = $('#analysisTableBody');
-            if (!tbody) return;
-            tbody.innerHTML = '';
-            const allCategories = [...new Set([...personCats('stefan'), ...personCats('ines')])];
-            const sum = list => {
-                const t = {};
-                let all = 0;
-                allCategories.forEach(c => t[c] = 0);
-                list.forEach(i => {
-                    if (!i.packed) return;
-                    const w = (i.weight || 0) * (i.qty || 1);
-                    t[i.cat] = (t[i.cat] || 0) + w;
-                    all += w;
-                });
-                return [t, all];
-            };
-            const [sT, sumS] = sum(packlists.stefan), [iT, sumI] = sum(packlists.ines);
-            const pct = (v, total) => total > 0 ? ((v / total) * 100).toFixed(1) + '%' : '0.0%';
-            const g = v => v.toLocaleString('de-DE') + ' g';
-            allCategories.forEach(cat => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td><strong>${cat}</strong></td>
-                    <td style="text-align:right">${g(sT[cat] || 0)}</td>
-                    <td style="text-align:right;color:var(--mute)">${pct(sT[cat] || 0, sumS)}</td>
-                    <td style="text-align:right">${g(iT[cat] || 0)}</td>
-                    <td style="text-align:right;color:var(--mute)">${pct(iT[cat] || 0, sumI)}</td>
-                    <td style="text-align:right;font-weight:700">${g((sT[cat] || 0) + (iT[cat] || 0))}</td>`;
-                tbody.appendChild(tr);
-            });
-            updateCharts(sT, iT);
-        }
-
-        function updateCharts(stefanData, inesData) {
-            if (!$('#pack').classList.contains('on')) return;
-            if (typeof Chart === 'undefined') {
-                if (!window._chartLoading) {
-                    window._chartLoading = true;
-                    const s = document.createElement('script');
-                    s.src = CHART_JS_URL;
-                    s.onload = () => renderAnalysis();
-                    document.head.appendChild(s);
-                }
-                return;
-            }
-            const make = (canvasId, old, data, cats) => {
-                try {
-                    const cs = getComputedStyle(document.documentElement);
-                    Chart.defaults.color = cs.getPropertyValue('--text').trim() || '#666';
-                    Chart.defaults.elements.arc.borderColor = cs.getPropertyValue('--card').trim() || '#fff';
-                } catch (e) {}
-                const ctx = $(canvasId);
-                if (!ctx) return old;
-                if (old) old.destroy();
-                return new Chart(ctx, {
-                    type: 'pie',
-                    data: {
-                        labels: cats,
-                        datasets: [{ data: cats.map(c => data[c] || 0), backgroundColor: cats.map((c, i) => chartColors[i % chartColors.length]) }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 9 } } } }
-                    }
-                });
-            };
-            chartStefanInstance = make('#chartStefan', chartStefanInstance, stefanData, personCats('stefan'));
-            chartInesInstance = make('#chartInes', chartInesInstance, inesData, personCats('ines'));
+        /* --- Packliste: gemeinsames Modul shared/packlist.js (wie die Vorlage). Personen = Reisende aus den Etappen,
+           angezeigt werden nur die unter „Personen“ gewählten (packPeople), sonst wie bisher die mit eigener Packliste (packNames). */
+        function initPack() {
+            if (!window.TBPack || !RES || (ROLE !== 'admin' && ROLE !== 'member')) return;
+            TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, persons: () => DATA.persons || [],
+                shown: () => Array.isArray(DATA.packPeople) ? DATA.packPeople : Object.keys(DATA.packNames || {}),
+                setShown: list => TBPlanner.saveKeys(['packPeople'], () => { DATA.packPeople = list; }) });
         }
 
         /* 10. Event-Handler & Tab-Steuerung */
@@ -1493,7 +936,6 @@
             // URL-Hash setzen (ohne Neuladen), damit Neuladen/Teilen im selben Bereich landet
             if (window.location.hash !== '#' + hashId) history.replaceState(null, '', location.pathname + location.search + '#' + hashId);
             window.scrollTo(0, 0);
-            if (targetId === 'pack' && DATA) renderAnalysis();
             if (targetId === 'mapview' && map) setTimeout(() => { map.invalidateSize(); fitStartView(); }, 100);
         }
         document.querySelectorAll('.tabs .tab[data-t]').forEach(b => {
@@ -1561,8 +1003,6 @@
         function toggleTheme() {
             const dark = document.documentElement.getAttribute('data-theme') === 'dark';
             applyTheme(dark ? 'light' : 'dark', true);
-            const pk = document.getElementById('pack');
-            if (pk && pk.classList.contains('on') && DATA) renderAnalysis();
         }
 
         /* 12. Bereich aus URL-Hash öffnen (#acc, #pack …) */
@@ -1614,7 +1054,7 @@
             safe(calculateWorkDays);
             safe(fillTodoTags);
             safe(loadTodos);
-            safe(loadPacklist);
+            safe(initPack);
             safe(initBudget);
             safe(renderClimate);
             safe(loadTabFromHash);
@@ -1705,11 +1145,12 @@
                 }),
                 plans: () => [{ id: 'thailand', title: 'Thailand', rows: DATA.days.th = DATA.days.th || [] }, { id: 'srilanka', title: 'Sri Lanka', rows: DATA.days.sl = DATA.days.sl || [] }],
                 planKey: 'days', rowFormat: 'thailand',
-                stationGroups: () => [{ id: 'th', label: (DATA.texts || {}).accHeadTh || 'Thailand', list: DATA.stations.th = DATA.stations.th || [] },
-                                      { id: 'sl', label: (DATA.texts || {}).accHeadSl || 'Sri Lanka', list: DATA.stations.sl = DATA.stations.sl || [] }],
+                stationGroups: () => [{ id: 'th', label: accHead('th'), list: DATA.stations.th = DATA.stations.th || [] },
+                                      { id: 'sl', label: accHead('sl'), list: DATA.stations.sl = DATA.stations.sl || [] }],
                 refresh: rerenderAll,
                 reloadTodos: () => loadTodos(),
                 noIcon: true,
+                wdDefault: WD_DEFAULT,
                 placeColor: k => thPlaceColor(k),
                 placeWho: k => thPlaceWho(k),
                 /* neue Ablauf-Tage: ab dem ersten Sri-Lanka-Datum in den Sri-Lanka-Teil */
@@ -1765,7 +1206,7 @@
                 else { mapFitted = false; fitStartView(); }
             });
             safe(mobileData);
-            safe(paintPack);
+            safe(() => { if (window.TBPack && TBPack.ready) TBPack.refresh(); });
             safe(() => { if (window.TBBudget && TBBudget.ready) TBBudget.refresh(); });
             window.scrollTo(0, y);
         }

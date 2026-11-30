@@ -1757,3 +1757,4 @@ h2 .ql-edit + .add-plus { margin-left: 6px; }
 h2 .pl-tags-btn { margin-left: 8px; }
 #climateBody .ql-edit, .climate-card-title .ql-edit { width: 28px; height: 28px; margin-left: 6px; vertical-align: middle; }
 #climateBody .ql-edit .ic, .climate-card-title .ql-edit .ic { width: 14px; height: 14px; }
+.pk-head-acts { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }

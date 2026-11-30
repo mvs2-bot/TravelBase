@@ -196,7 +196,7 @@
         /* Budget & Kostensplit (shared/budget.js): nur Admins und Mitreisende, Gäste nie */
         if (canEdit() && window.TBPack) s.push({ id: 'pack', icon: ic('backpack'), label: 'Packliste & Gewicht' });
         if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Budget & Kosten' });
-        if ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
+        if ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
         if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
         if (DATA.climate || (ROLE === 'admin' && PLR())) s.push({ id: 'climate', icon: ic('cloudSun'), label: 'Klima & Wetter' });
         return s;
@@ -570,10 +570,11 @@
         if (ps.length) {
             $('#stats').innerHTML = ps.map(({ p, r }) => `<div class="stat"><span style="color:${p.color}">●</span> ${esc(p.name)}<b>${dayNum(r.end) - dayNum(r.start) + 1} Tage</b>${fmtDM(r.start)} – ${fmtDM(r.end)}</div>`).join('');
         }
+        /* Arbeitstage (shared/planner.js: Feiertage je Region, Urlaubstage, Admins richten ein); ohne Planer die alte feste Liste */
         const w = DATA.workdays;
-        if (w && TODAY < w.until) {
+        if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderWorkdays) TBPlanner.renderWorkdays({ box: $('#workBox'), note: $('#workNote'), stats: $('#workStats'), holidays: $('#workHolidays') });
+        else if (w && Array.isArray(w.regions) && TODAY < w.until) {
             $('#workBox').hidden = false;
-            $('#workNote').textContent = `Verbleibende Werktage (Mo–Fr) ab heute bis zum Abflug am ${fmtDM(w.until)}${w.until.slice(0, 4)}. Gesetzliche Feiertage und persönliche Urlaubstage sind bereits abgezogen.`;
             const [y, mo, d] = w.until.split('-').map(Number), end = new Date(y, mo - 1, d);
             $('#workStats').innerHTML = w.regions.map(r => {
                 let n = 0;
@@ -581,7 +582,7 @@
                     const wd = cur.getDay();
                     if (wd && wd !== 6 && !r.holidays.includes(localISO(cur))) n++;
                 }
-                return `<div class="stat"><span style="color:${r.color}">●</span> ${esc(r.label)}<b>${n} Tage</b>bis Abflug ${fmtDM(w.until)}</div>`;
+                return `<div class="stat"><span style="color:${esc(col(r.color))}">●</span> ${esc(r.label)}<b>${n} Tage</b>bis Abflug ${fmtDM(w.until)}</div>`;
             }).join('');
             $('#workHolidays').textContent = w.note || '';
         }
@@ -883,7 +884,9 @@
         TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [] });
     }
     function initPack() {
-        if (window.TBPack && canEdit() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, persons: () => DATA.persons || [] });
+        if (window.TBPack && canEdit() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, persons: () => DATA.persons || [],
+            /* Admins wählen, wer eine Packliste hat (packPeople, fehlt = alle Reisenden) */
+            shown: () => RAW.packPeople, setShown: list => TBPlanner.saveKeys(['packPeople'], () => { RAW.packPeople = list; }) });
     }
     /* Ältere Reise-Seite aus dem Cache ohne budget.js / packlist.js: bei Bedarf nachladen */
     function ensureBudget() {

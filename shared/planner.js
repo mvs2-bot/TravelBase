@@ -1983,6 +1983,7 @@
             case 'clim-edit': return editClimate(i);
             case 'clim-head': return editClimateHead();
             case 'plan-name': return editPlanName(b.dataset.plan);
+            case 'wd-edit': return editWorkdays();
             case 'gap-add': return addAt(b.dataset.at != null ? +b.dataset.at : null, b.dataset.k, b.dataset.n);
             case 'fab-acc': closeFab(); return editStation((groups()[0] || {}).id, null);
             case 'people': return editPeople();
@@ -2337,6 +2338,118 @@
         });
     }
 
+    /* ---------- Arbeitstage bis zur Reise (Vorlage und Thailand) ----------
+       workdays.list = [{ person: <Schlüssel>, region: 'bayern' | 'wien' | '', vacation: n }]: Werktage (Mo–Fr) ab heute bis zum Tag vor dem
+       eigenen Reisebeginn (Etappen bzw. persons.start), minus gesetzliche Feiertage (aus dem Jahr berechnet) und Urlaubstage.
+       Ältere Formen: { people: { region: person }, vacation: { region: n } } (Thailand, Vorgabe über H.wdDefault) und
+       { until, regions: [{ label, color, holidays }] } (feste Liste, wird nur angezeigt, bis ein Admin die Arbeitstage neu einrichtet). */
+    const WD_REG = [['bayern', 'Bayern'], ['wien', 'Wien / Österreich'], ['', 'nur Wochenenden']];
+    const WD_HOL = {
+        bayern: [['01-01', 'Neujahr'], ['01-06', 'Hl. Drei Könige'], [-2, 'Karfreitag'], [1, 'Ostermontag'], ['05-01', 'Tag der Arbeit'], [39, 'Christi Himmelfahrt'], [50, 'Pfingstmontag'], [60, 'Fronleichnam'],
+            ['08-15', 'Mariä Himmelfahrt'], ['10-03', 'Tag der Dt. Einheit'], ['11-01', 'Allerheiligen'], ['12-25', '1. Weihnachtsfeiertag'], ['12-26', '2. Weihnachtsfeiertag']],
+        wien: [['01-01', 'Neujahr'], ['01-06', 'Hl. Drei Könige'], [1, 'Ostermontag'], ['05-01', 'Staatsfeiertag'], [39, 'Christi Himmelfahrt'], [50, 'Pfingstmontag'], [60, 'Fronleichnam'],
+            ['08-15', 'Mariä Himmelfahrt'], ['10-26', 'Nationalfeiertag'], ['11-01', 'Allerheiligen'], ['12-08', 'Mariä Empfängnis'], ['12-25', 'Christtag'], ['12-26', 'Stefanitag']]
+    };
+    function easter(y) {
+        const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+        const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+        const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+        return Date.UTC(y, mo - 1, da);
+    }
+    /* ISO-Datum → Name der gesetzlichen Feiertage einer Region für die Jahre y0–y1 */
+    function holidayMap(reg, y0, y1) {
+        const out = new Map(), def = WD_HOL[reg];
+        if (!def) return out;
+        for (let y = y0; y <= y1; y++) {
+            const e = easter(y);
+            def.forEach(([when, name]) => out.set(typeof when === 'number' ? new Date(e + when * 864e5).toISOString().slice(0, 10) : `${y}-${when}`, name));
+        }
+        return out;
+    }
+    const wdData = () => raw().workdays && typeof raw().workdays === 'object' ? raw().workdays : null;
+    const wdLegacy = wd => !!wd && !Array.isArray(wd.list) && Array.isArray(wd.regions);
+    /* Zeilen im neuen Format (auch aus der Thailand-Form gelesen) */
+    function wdRows() {
+        const wd = wdData();
+        if (!wd || wdLegacy(wd)) return [];
+        if (Array.isArray(wd.list)) return wd.list.filter(r => r && r.person);
+        const vac = wd.vacation || {}, people = wd.people && typeof wd.people === 'object' ? Object.entries(wd.people) : (H.wdDefault || []);
+        return people.map(([region, person]) => ({ person: String(person).toLowerCase(), region, vacation: +vac[region] || 0 }));
+    }
+    const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    /* Reisebeginn einer Person: Etappen (Anwesenheit), sonst persons.start, sonst Reisebeginn */
+    function personStart(x) {
+        const r = personRanges().get(pkey(x));
+        return (r && r.start) || (ISO.test(x.start || '') ? x.start : '') || legs().start || (H.meta() || {}).start || '';
+    }
+    let WD_EL = null;
+    function renderWorkdays(el) {
+        if (el) WD_EL = el;
+        const E = WD_EL, wd = wdData();
+        if (!E || !E.stats) return false;
+        const admin = H.role === 'admin' && canEdit(), today = H.today || isoLocal(new Date());
+        const btn = admin ? `<button type="button" class="ql-edit" data-pl="wd-edit" aria-label="Arbeitstage einrichten" title="Arbeitstage einrichten">${ic('pencil')}</button>` : '';
+        const h = E.box && E.box.querySelector('h2');
+        if (h) { const b = h.querySelector('[data-pl="wd-edit"]'); if (b) b.remove(); if (btn) h.insertAdjacentHTML('beforeend', btn); }
+        /* alte feste Liste: wie bisher anzeigen */
+        if (wdLegacy(wd)) {
+            const on = !!wd.until && today < wd.until;
+            if (E.box) E.box.hidden = !on && !admin;
+            if (E.note) E.note.textContent = on ? `Verbleibende Werktage (Mo–Fr) ab heute bis zum Abflug am ${fmtY(wd.until)}. Feiertage und Urlaubstage stehen fest in den Daten${admin ? ' – über den Stift neu einrichten, dann rechnet die Seite die Feiertage selbst.' : '.'}` : '';
+            const end = new Date(wd.until + 'T12:00:00');
+            E.stats.innerHTML = on ? wd.regions.map(r => {
+                let n = 0;
+                for (const cur = new Date(today + 'T12:00:00'); cur < end; cur.setDate(cur.getDate() + 1)) { const d = cur.getDay(); if (d && d !== 6 && !(r.holidays || []).includes(isoLocal(cur))) n++; }
+                return `<div class="stat"><span style="color:${esc(color(r.color, '#64748b'))}">●</span> ${esc(r.label)}<b>${n} Tage</b>bis Abflug ${fmt(wd.until)}</div>`;
+            }).join('') : '';
+            if (E.holidays) E.holidays.textContent = on ? wd.note || '' : '';
+            return true;
+        }
+        const rows = wdRows(), ps = persons(), used = new Map();
+        const stats = rows.map(r => {
+            const x = ps.find(p => String(pkey(p)).toLowerCase() === String(r.person).toLowerCase() || String(p.name || '').toLowerCase() === String(r.person).toLowerCase())
+                || { key: r.person, name: String(r.person).charAt(0).toUpperCase() + String(r.person).slice(1) };
+            const start = personStart(x), v = Math.max(0, parseInt(r.vacation, 10) || 0);
+            let n = 0;
+            if (ISO.test(start) && start > today) {
+                const hol = holidayMap(r.region, +today.slice(0, 4), +start.slice(0, 4)), end = new Date(start + 'T12:00:00');
+                for (const cur = new Date(today + 'T12:00:00'); cur < end; cur.setDate(cur.getDate() + 1)) {
+                    const d = cur.getDay(), iso = isoLocal(cur);
+                    if (!d || d === 6) continue;
+                    if (hol.has(iso)) { const u = used.get(iso) || { names: new Set(), who: [] }; u.names.add(hol.get(iso)); u.who.push(x.name); used.set(iso, u); } else n++;
+                }
+            }
+            const past = ISO.test(start) && start <= today;
+            return `<div class="stat"><span style="color:${esc(color(x.color, '#64748b'))}">●</span> Arbeitstage ${esc(x.name || r.person)}
+                <b>${ISO.test(start) ? Math.max(0, n - v) : '–'} Tage</b>${!ISO.test(start) ? 'Noch kein Reisebeginn' : past ? 'Reise hat begonnen' : `bis ${fmt(start)}`}${v ? `<small>abzgl. ${v} Urlaubstag${v === 1 ? '' : 'e'}</small>` : ''}</div>`;
+        });
+        if (E.box) E.box.hidden = !rows.length && !admin;
+        if (E.note) E.note.textContent = rows.length ? 'Werktage (Mo–Fr) ab heute bis zum Tag vor dem eigenen Reisebeginn laut Etappen. Der heutige Tag zählt mit. Gesetzliche Feiertage (automatisch berechnet) und die eingetragenen Urlaubstage sind abgezogen.'
+            : 'Noch nicht eingerichtet – über den Stift wählst du, für wen die Arbeitstage bis zur Reise gezählt werden.';
+        E.stats.innerHTML = stats.join('');
+        if (E.holidays) E.holidays.textContent = used.size ? '* Abgezogene Feiertage (Mo–Fr): ' + [...used].sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([d, u]) => `${[...u.names].join(' / ')} ${d.slice(8)}.${d.slice(5, 7)}.${u.who.length < rows.length ? ` (nur ${u.who.join(', ')})` : ''}`).join(', ') : '';
+        return true;
+    }
+    function editWorkdays() {
+        if (!editable() || H.role !== 'admin') return;
+        const ps = persons(), rows = wdRows();
+        if (!ps.length) { alert('Bitte zuerst bei den Etappen unter „Reisende“ die Personen anlegen.'); return; }
+        const rowOf = x => rows.find(r => String(r.person).toLowerCase() === String(pkey(x)).toLowerCase() || String(r.person).toLowerCase() === String(x.name || '').toLowerCase());
+        sheet({
+            title: 'Arbeitstage bis zur Reise',
+            body: `<p class="note">Für wen sollen die Arbeitstage bis zum eigenen Reisebeginn gezählt werden? Die gesetzlichen Feiertage rechnet die Seite je Region selbst aus.</p>
+                ${ps.map((x, i) => { const r = rowOf(x); return `<fieldset class="pl-who pl-wd" data-k="${esc(pkey(x))}"><legend><label class="pl-check"><input type="checkbox" name="wdOn${i}"${r ? ' checked' : ''}><span>${esc(x.name || pkey(x))}</span></label></legend>
+                    <div class="pl-row">${field('Feiertage', sel('wdReg' + i, r ? r.region : 'bayern', WD_REG))}${field('Urlaubstage bis dahin', inp('wdVac' + i, r && r.vacation ? r.vacation : '', 'type="number" min="0" max="99" inputmode="numeric" class="pl-short" placeholder="0"'))}</div></fieldset>`; }).join('')}
+                ${wdLegacy(wdData()) ? '<p class="note">Die bisherige feste Liste (Feiertage und Urlaub als Datumsliste) wird beim Speichern ersetzt.</p>' : ''}`,
+            done: f => {
+                const list = ps.map((x, i) => f.elements['wdOn' + i].checked ? { person: pkey(x), region: val(f, 'wdReg' + i), vacation: Math.max(0, Math.min(99, parseInt(val(f, 'wdVac' + i), 10) || 0)) } : null).filter(Boolean);
+                list.forEach(r => { if (!r.vacation) delete r.vacation; });
+                commit(['workdays'], () => { if (list.length) raw().workdays = { list }; else delete raw().workdays; });
+            }
+        });
+    }
+
     /* ---------- Name eines Tagesplans (plans[].title / tabLabel) ---------- */
     function editPlanName(planId) {
         if (!editable()) return;
@@ -2378,7 +2491,7 @@
         legs, legText, labels, legDays, ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
         saveKeys: (keys, mutate) => commit(keys, mutate),
         sheet: o => sheet(o), ui: { field, inp, area, sel: (n, v, o) => sel(n, v, o), val: (f, n) => val(f, n) },
-        renderTransports, renderInfos, renderLinks, enhanceLists, renderClimate, mountTodoTags, todoTags: () => todoTags(),
+        renderTransports, renderInfos, renderLinks, enhanceLists, renderClimate, renderWorkdays, mountTodoTags, todoTags: () => todoTags(),
         stationStats: () => { const a = allStations(); return { total: a.length, booked: a.filter(s => S.status(s) === 'booked').length, open: a.filter(s => S.status(s) === 'open').length }; }
     };
 })();
