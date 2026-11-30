@@ -20,6 +20,8 @@
     <script src="../shared/trip-mobile.js"></script>
     <script src="../shared/flights.js"></script>
     <script src="../shared/planner.js"></script>
+    <script src="../shared/budget.js"></script>
+    <script src="../shared/packlist.js"></script>
     <script src="../shared/activities.js"></script>
     <script src="../shared/profile.js"></script>
     <script src="../shared/ios-nav.js" defer></script>
@@ -82,6 +84,7 @@
                     <button data-t="cal" class="pop-btn"><span><svg class="ic"><use href="#i-users"></use></svg></span>Anwesenheit</button>
                     <button data-t="activities" class="pop-btn"><span><svg class="ic"><use href="#i-sparkles"></use></svg></span>Mögliche Aktivitäten</button>
                     <button data-t="todos" class="pop-btn"><span><svg class="ic"><use href="#i-checkCircle"></use></svg></span>To-Dos</button>
+                    <button data-t="budget" class="pop-btn"><span><svg class="ic"><use href="#i-wallet"></use></svg></span>Budget &amp; Kosten</button>
                     <button data-t="misc" class="pop-btn"><span><svg class="ic"><use href="#i-info"></use></svg></span>Infos &amp; mehr</button>
                     <button data-t="flights" class="pop-btn"><span><svg class="ic"><use href="#i-plane"></use></svg></span>Flüge &amp; Transporte</button>
                     <button data-t="pack" class="pop-btn"><span><svg class="ic"><use href="#i-backpack"></use></svg></span>Packliste &amp; Gewicht</button>
@@ -261,6 +264,9 @@
             </div>
         </div>
 
+        <!-- Budget & Kostensplit (Inhalt aus shared/budget.js) -->
+        <div id="budget" class="pane"></div>
+
         <!-- Popover-Ansichten: Packliste & Gewicht -->
         <div id="pack" class="pane">
             <div class="box pk-box">
@@ -273,6 +279,8 @@
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
                         <button class="btn-action ok" onclick="setAllPacked(!0)"><svg class="ic"><use href="#i-checkCircle"></use></svg>Alle einpacken</button>
                         <button class="btn-action danger" onclick="setAllPacked(!1)"><svg class="ic"><use href="#i-xCircle"></use></svg>Alle auspacken</button>
+                        <button class="btn-action" onclick="importPacklist()"><svg class="ic"><use href="#i-download"></use></svg>Aus anderer Reise importieren</button>
+                        <button class="btn-action" id="packLimitBtn" onclick="editPackLimits()"><svg class="ic"><use href="#i-scale"></use></svg>Gepäcklimit</button>
                         <button class="btn-action" onclick="exportPacklistCSV()"><svg class="ic"><use href="#i-table"></use></svg>CSV Export</button>
                         <button class="btn-action" style="color:var(--danger)" onclick="resetPacklist()"><svg class="ic"><use href="#i-refresh"></use></svg>Reset</button>
                     </div>
@@ -296,6 +304,8 @@
                         <div class="pack-stat-lbl">Gegenstände ausgewählt</div>
                     </div>
                 </div>
+                <!-- Airline-Gepäcklimit je Packort (travelbase_pack_limits) -->
+                <div class="pk-limits" id="packLimits" hidden></div>
                 <div class="pack-add-form">
                     <input type="text" id="newItemName" placeholder="Neuer Gegenstand">
                     <select id="newItemCat">
@@ -322,6 +332,7 @@
                         <option value="Umhängetasche">Umhängetasche</option>
                         <option value="Am Körper">Am Körper</option>
                     </select>
+                    <label class="pk-shared-chk" title="Gemeinsame Ausrüstung: wird nur einmal eingepackt, das Gewicht zählt bei dieser Person"><input type="checkbox" id="newItemShared"><span>Gemeinsam</span></label>
                     <button class="f on" onclick="addPackItem()"><svg class="ic"><use href="#i-plus"></use></svg>Hinzufügen</button>
                 </div>
                 <div class="tw">
@@ -1080,7 +1091,11 @@
 
         /* --- Packlisten --- */
         const PACK_KEY = p => `thailand_packlist_${p}_v9`;
-        const PACK_FIELDS = 'id, person, cat, name, qty, weight, type, loc, packed, sort_order';
+        /* „shared“ (gemeinsame Ausrüstung) und Gepäcklimits kommen mit dem SQL-Update travelbase_budget; ohne laufen die Listen wie bisher */
+        const PACK_FIELDS_OLD = 'id, person, cat, name, qty, weight, type, loc, packed, sort_order';
+        let PACK_FIELDS = PACK_FIELDS_OLD + ', shared', PACK_V2 = true, packLimits = {}, LIMITS_ON = false;
+        const PACK_LOCS = ['Aufgabegepäck', 'Handgepäck', 'Umhängetasche'];
+        const packName = p => (DATA.packNames || {})[p] || p;
         const personName = () => (DATA.packNames || {})[currentPerson] || currentPerson;
         const toItems = raw => raw.map(i => ({ cat: i[0], name: i[1], qty: i[2], weight: i[3], type: i[4], loc: i[5], packed: true }));
         const packPersons = () => Object.keys(DATA.packlists || {});
@@ -1117,11 +1132,31 @@
         }
 
         async function fetchPack() {
-            return q(TB.sb.from('travelbase_packlist_items').select(PACK_FIELDS).eq('trip_id', TRIP_ID).order('sort_order').order('name'));
+            try { return await q(TB.withTimeout(TB.sb.from('travelbase_packlist_items').select(PACK_FIELDS).eq('trip_id', TRIP_ID).order('sort_order').order('name'), 12000)); }
+            catch (e) {
+                if (!PACK_V2 || TB.isNetErr(e) || !/shared|column/i.test(String(e && e.message))) throw e;
+                PACK_V2 = false; PACK_FIELDS = PACK_FIELDS_OLD;
+                return fetchPack();
+            }
+        }
+        /* Gepäcklimits je Person und Packort (Gramm, shared/packlist.js); fehlt die Tabelle noch, bleibt der Knopf aus */
+        async function loadLimits() {
+            const l = window.TBPack ? await TBPack.loadLimits(TRIP_ID) : null;
+            LIMITS_ON = !!l; packLimits = l || {};
+            const b = $('#packLimitBtn'); if (b) b.hidden = !LIMITS_ON;
+        }
+        function importPacklist() {
+            if (!window.TBPack || !listsEditable()) return;
+            TBPack.importDialog({ tripId: TRIP_ID, person: currentPerson, label: personName(), onDone: loadPacklist });
+        }
+        function editPackLimits() {
+            if (!window.TBPack || !listsEditable()) return;
+            TBPack.limitsSheet({ tripId: TRIP_ID, person: currentPerson, label: personName(), limits: packLimits[currentPerson], onDone: l => { packLimits[currentPerson] = l; renderPacklist(); } });
         }
 
         async function loadPacklist() {
             try {
+                await loadLimits();
                 let rows = await fetchPack();
                 let seeded = 0;
                 for (const p of packPersons()) {
@@ -1222,6 +1257,13 @@
             $('#wornWeightKg').innerText = `${(wornG / 1000).toFixed(2)} kg`;
             $('#grandTotalKg').innerText = `${((packG + wornG) / 1000).toFixed(2)} kg`;
             $('#totalPackedItems').innerText = `${packedCount} / ${list.length}`;
+            /* Gepäcklimit je Packort (eingepackt, ohne „Am Körper“) */
+            const used = {};
+            list.forEach(i => { if (i.packed && !(i.type === 'Am Körper' || i.loc === 'Am Körper')) used[i.loc] = (used[i.loc] || 0) + (i.weight || 0) * (i.qty || 1); });
+            const lim = $('#packLimits'), bars = window.TBPack ? TBPack.limitBars(used, packLimits[currentPerson]) : '';
+            if (lim) { lim.innerHTML = bars; lim.hidden = !bars; }
+            /* gemeinsame Ausrüstung, die andere tragen: nur als Hinweis, zählt nicht ins eigene Gewicht */
+            const others = Object.keys(packlists).filter(p => p !== currentPerson).flatMap(p => (packlists[p] || []).filter(i => i.shared).map(i => ({ ...i, person: p })));
 
             const sel = (val, opts) => opts.map(o => `<option value="${o}" ${val === o ? 'selected' : ''}>${o}</option>`).join('');
             Object.keys(categories).forEach(cat => {
@@ -1251,9 +1293,14 @@
                             <button class="icon-act del sw-del" type="button" onclick="deletePackItem(${idx})" aria-label="Löschen" title="Löschen">${ic('trash')}</button>
                         </td>`;
                     tr.querySelector('td:nth-child(2) strong').textContent = item.name;
+                    if (item.shared) tr.querySelector('td:nth-child(2)').insertAdjacentHTML('beforeend', `<span class="pk-badge">${ic('users')}Gemeinsam</span>`);
                     tbody.appendChild(tr);
                 });
             });
+            if (others.length) {
+                tbody.insertAdjacentHTML('beforeend', `<tr><td colspan="8" class="pack-table-cat">Gemeinsam – tragen andere</td></tr>`
+                    + others.map(i => `<tr class="pk-other"><td style="text-align:center">${ic('users')}</td><td><strong>${esc(i.name)}</strong><span class="pk-badge">trägt ${esc(packName(i.person))}</span></td><td colspan="3" class="pk-mute">nicht einpacken</td><td style="text-align:right">${+i.weight || 0} g</td><td style="text-align:right" class="pk-mute">–</td><td></td></tr>`).join(''));
+            }
         }
 
         function togglePacked(idx) {
@@ -1284,6 +1331,8 @@
                 packed: true,
                 sort_order: list.reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1
             };
+            if (PACK_V2 && $('#newItemShared') && $('#newItemShared').checked) row.shared = true;
+            if ($('#newItemShared')) $('#newItemShared').checked = false;
             $('#newItemName').value = '';
             $('#newItemWeight').value = '';
             dbWrite(async () => {
@@ -1322,11 +1371,26 @@
                 body: u.field('Name', u.inp('name', item.name, 'required maxlength="120"'))
                     + u.field('Kategorie', u.sel('cat', item.cat, cats))
                     + `<div class="pl-row">${u.field('Gewicht (g/Stück)', u.inp('weight', item.weight || '', 'type="number" min="0" inputmode="numeric"'))}${u.field('Anzahl', u.inp('qty', item.qty || 1, 'type="number" min="1" inputmode="numeric"'))}</div>`
-                    + `<div class="pl-row">${u.field('Typ', u.sel('type', item.type, opts('#newItemType')))}${u.field('Wo', u.sel('loc', item.loc, opts('#newItemLoc')))}</div>`,
+                    + `<div class="pl-row">${u.field('Typ', u.sel('type', item.type, opts('#newItemType')))}${u.field('Wo', u.sel('loc', item.loc, opts('#newItemLoc')))}</div>`
+                    + (PACK_V2 ? `<fieldset class="pl-who"><legend>Geteilte Ausrüstung</legend><label class="pl-check"><input type="checkbox" name="shared"${item.shared ? ' checked' : ''}><span>Gemeinsam (z. B. Kamera, Erste Hilfe) – wird nur einmal eingepackt</span></label>
+                        ${u.field('Trägt', u.sel('carrier', currentPerson, packPersons().map(p => [p, packName(p)])))}</fieldset>` : ''),
                 done: f => {
                     const name = u.val(f, 'name');
                     if (!name) { alert('Bitte einen Namen eingeben.'); return false; }
-                    updateItem(item, { name, cat: u.val(f, 'cat'), weight: Math.max(0, parseInt(u.val(f, 'weight'), 10) || 0), qty: Math.max(1, parseInt(u.val(f, 'qty'), 10) || 1), type: u.val(f, 'type'), loc: u.val(f, 'loc') });
+                    const patch = { name, cat: u.val(f, 'cat'), weight: Math.max(0, parseInt(u.val(f, 'weight'), 10) || 0), qty: Math.max(1, parseInt(u.val(f, 'qty'), 10) || 1), type: u.val(f, 'type'), loc: u.val(f, 'loc') };
+                    if (PACK_V2 && f.elements.shared) patch.shared = f.elements.shared.checked;
+                    const carrier = PACK_V2 && f.elements.carrier ? f.elements.carrier.value : currentPerson;
+                    /* anderer Träger: Gegenstand wandert in dessen Liste (Gewicht zählt dort) */
+                    if (carrier && carrier !== currentPerson && packlists[carrier]) {
+                        if (!listsEditable()) return false;
+                        Object.assign(item, patch, { person: carrier });
+                        packlists[currentPerson] = packlists[currentPerson].filter(x => x !== item);
+                        packlists[carrier].push(item);
+                        packChanged();
+                        dbWrite(() => q(TB.sb.from('travelbase_packlist_items').update({ ...patch, person: carrier }).eq('id', item.id)), loadPacklist);
+                        return;
+                    }
+                    updateItem(item, patch);
                 }
             });
         }
@@ -1538,6 +1602,7 @@
             safe(calculateWorkDays);
             safe(loadTodos);
             safe(loadPacklist);
+            safe(initBudget);
             safe(renderClimate);
             safe(loadTabFromHash);
             safe(mobileData);
@@ -1637,6 +1702,12 @@
                 focusPlace: k => { const p = (DATA.places || {})[k]; focusMap(p && p.same && DATA.places[p.same] ? p.same : k); }
             });
         }
+        /* Budget & Kostensplit (shared/budget.js): Reisende, Unterkünfte (th/sl) und Transporte live aus DATA */
+        function initBudget() {
+            if (!window.TBBudget || !RES || (ROLE !== 'admin' && ROLE !== 'member')) return;
+            TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [],
+                stations: () => [...((DATA.stations || {}).th || []), ...((DATA.stations || {}).sl || [])], flights: () => DATA.flights || [] });
+        }
         /* Hinweis oben: Storno-Fristen in den nächsten 7 Tagen oder abgelaufen */
         function renderCancelBanner() {
             let el = $('#tbCancelWarn');
@@ -1677,6 +1748,7 @@
             });
             safe(mobileData);
             safe(paintPack);
+            safe(() => { if (window.TBBudget && TBBudget.ready) TBBudget.refresh(); });
             window.scrollTo(0, y);
         }
     </script>
