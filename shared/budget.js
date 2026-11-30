@@ -8,9 +8,12 @@
      flights()  → [Transport, …]            genutzt: price_value, currency, label, from/to (code, city, date), mode, planned, info
    }
    Ausgabe: amount in currency, exchange_rate_eur = Wert von 1 Einheit in EUR (EUR = 1), is_planned (geplant/bezahlt),
-   split_with = [] (alle Reisenden gleich) | [{ person, amount: null }] (diese gleich) | [{ person, amount: 12.5 }] (individuell,
-   leere Beträge teilen sich den Rest). linked_ref = "st:…" / "fl:…" für übernommene Unterkünfte/Transporte (je Reise eindeutig).
-   Ausgleichs-Bilanz: nur bezahlte Ausgaben mit „Bezahlt von“. TBBudget.refresh() nach Änderungen an Reisenden/Unterkünften. */
+   split_with = Beteiligte: [] = noch niemand ausgewählt (Vorgabe, orange markiert) | [{ person, amount: null }] (gleich) |
+   [{ person, amount: 12.5 }] (individuell, leere Beträge teilen sich den Rest); optional je Eintrag paid: true/false.
+   Bezahlung (mode): „offen“ (is_planned, kein paid_by) · „ausgelegt“ (paid_by = eine Person hat alles bezahlt, die anderen
+   schulden ihr ihren Anteil) · „jeder selbst“ (paid-Flags je Beteiligtem, is_planned bis alle bezahlt haben, keine Schulden).
+   linked_ref = "st:…" / "fl:…" für übernommene Unterkünfte/Transporte (je Reise eindeutig).
+   Ausgleichs-Bilanz: nur ausgelegte Ausgaben mit Beteiligten. TBBudget.refresh() nach Änderungen an Reisenden/Unterkünften. */
 (function () {
     'use strict';
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,8 +46,7 @@
     /* Anteil je Person in EUR */
     function shares(r) {
         const tot = eur(r), rate = +r.exchange_rate_eur || 1;
-        let sw = Array.isArray(r.split_with) ? r.split_with.filter(x => x && x.person) : [];
-        if (!sw.length) sw = persons().map(p => ({ person: p.key, amount: null }));
+        const sw = parts(r);
         const out = {}, free = [];
         let fixed = 0;
         sw.forEach(x => {
@@ -56,10 +58,20 @@
         else if (fixed > 0 && Math.abs(rest) > 0.005) Object.keys(out).forEach(p => { out[p] *= tot / fixed; });
         return out;
     }
-    /* Saldo je Person aus bezahlten Ausgaben: + bekommt Geld, − schuldet */
+    /* Beteiligte (leer = noch niemand ausgewählt) und Art der Bezahlung */
+    const parts = r => Array.isArray(r.split_with) ? r.split_with.filter(x => x && x.person) : [];
+    const mode = r => parts(r).some(x => typeof x.paid === 'boolean') ? 'each' : (r.paid_by || !r.is_planned) ? 'one' : 'open';
+    /* bereits bezahlter Teil in EUR */
+    function paidEur(r) {
+        const m = mode(r);
+        if (m === 'one') return r.is_planned ? 0 : eur(r);
+        if (m === 'each') { const sh = shares(r); return parts(r).filter(x => x.paid).reduce((n, x) => n + (sh[x.person] || 0), 0); }
+        return 0;
+    }
+    /* Saldo je Person aus ausgelegten Ausgaben: + bekommt Geld, − schuldet */
     function balances() {
         const net = {};
-        rows.filter(r => !r.is_planned && r.paid_by).forEach(r => {
+        rows.filter(r => mode(r) === 'one' && !r.is_planned && r.paid_by && parts(r).length).forEach(r => {
             net[r.paid_by] = (net[r.paid_by] || 0) + eur(r);
             Object.entries(shares(r)).forEach(([p, v]) => { net[p] = (net[p] || 0) - v; });
         });
@@ -113,11 +125,12 @@
 
     /* ---------- Anzeige ---------- */
     function visible() {
-        return rows.filter(r => (!filt.cat || r.category === filt.cat) && (!filt.status || (filt.status === 'planned') === !!r.is_planned)
+        const st = r => !parts(r).length ? 'none' : paidEur(r) >= eur(r) - 0.004 && mode(r) !== 'open' ? 'paid' : 'planned';
+        return rows.filter(r => (!filt.cat || r.category === filt.cat) && (!filt.status || (filt.status === 'none' ? !parts(r).length : st(r) === filt.status))
             && (!filt.person || r.paid_by === filt.person || (shares(r)[filt.person] || 0) > 0.004));
     }
     function sorted(list) {
-        const v = { date: r => r.expense_date || '9999', title: r => strip(r.title).toLowerCase(), cat: r => (CAT[r.category] || {}).l || '', eur, paid: r => pName(r.paid_by || ''), status: r => r.is_planned ? 1 : 0 }[sort.k] || (r => r.expense_date || '');
+        const v = { date: r => r.expense_date || '9999', title: r => strip(r.title).toLowerCase(), cat: r => (CAT[r.category] || {}).l || '', eur, paid: r => pName(r.paid_by || ''), status: r => paidEur(r) / (eur(r) || 1) }[sort.k] || (r => r.expense_date || '');
         return list.slice().sort((a, b) => { const x = v(a), y = v(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; });
     }
     const dot = k => `<i class="bd-dot" style="background:${esc(pColor(k))}"></i>`;
@@ -128,13 +141,13 @@
     function render() {
         root = document.getElementById('budget');
         if (!root || !H) return;
-        const tot = rows.reduce((n, r) => n + eur(r), 0), paid = rows.filter(r => !r.is_planned).reduce((n, r) => n + eur(r), 0);
+        const tot = rows.reduce((n, r) => n + eur(r), 0), paid = rows.reduce((n, r) => n + paidEur(r), 0), nobody = rows.filter(r => !parts(r).length).length;
         const ps = persons(), net = balances(), st = settle(net), canW = state === 'ok';
         tile(tot);
         if (state === 'error') { root.innerHTML = `<div class="box"><h2>${ic('wallet')}Budget &amp; Kostensplit</h2><p class="note">${esc(errMsg)}</p></div>`; return; }
         if (state === 'load') { root.innerHTML = `<div class="box"><h2>${ic('wallet')}Budget &amp; Kostensplit</h2><p class="note">Lade Ausgaben …</p></div>`; return; }
         /* Kategorien */
-        const byCat = CATS.map(([k]) => { const l = rows.filter(r => r.category === k); return { k, paid: l.filter(r => !r.is_planned).reduce((n, r) => n + eur(r), 0), plan: l.filter(r => r.is_planned).reduce((n, r) => n + eur(r), 0), n: l.length }; }).filter(c => c.n);
+        const byCat = CATS.map(([k]) => { const l = rows.filter(r => r.category === k); const pd = l.reduce((n, r) => n + paidEur(r), 0); return { k, paid: pd, plan: l.reduce((n, r) => n + eur(r), 0) - pd, n: l.length }; }).filter(c => c.n);
         const maxCat = Math.max(1, ...byCat.map(c => c.paid + c.plan));
         const catHtml = byCat.length ? byCat.map(c => `<button type="button" class="bd-cat${filt.cat === c.k ? ' on' : ''}" data-bd="cat" data-k="${c.k}">
                 <span class="bd-cat-ic">${ic(CAT[c.k].i)}</span>
@@ -144,7 +157,11 @@
             : '<p class="note">Noch keine Ausgaben.</p>';
         /* pro Person: Anteil (geplant + bezahlt), ausgelegt (bezahlt), Saldo */
         const shareAll = {}; rows.forEach(r => Object.entries(shares(r)).forEach(([p, v]) => { shareAll[p] = (shareAll[p] || 0) + v; }));
-        const outlay = {}; rows.filter(r => !r.is_planned && r.paid_by).forEach(r => { outlay[r.paid_by] = (outlay[r.paid_by] || 0) + eur(r); });
+        const outlay = {};
+        rows.forEach(r => {
+            if (mode(r) === 'one' && !r.is_planned && r.paid_by) outlay[r.paid_by] = (outlay[r.paid_by] || 0) + eur(r);
+            else if (mode(r) === 'each') { const sh = shares(r); parts(r).filter(x => x.paid).forEach(x => { outlay[x.person] = (outlay[x.person] || 0) + (sh[x.person] || 0); }); }
+        });
         const keys = [...new Set([...ps.map(p => p.key), ...Object.keys(shareAll), ...Object.keys(outlay)])];
         const personHtml = keys.length ? `<div class="bd-people">${keys.map(k => { const b = r2(net[k] || 0); return `<div class="bd-person">
                 <div class="bd-p-name">${dot(k)}<b>${esc(pName(k))}</b></div>
@@ -154,25 +171,32 @@
         /* Liste */
         const list = sorted(visible());
         const th = (k, l, cls = '') => `<th class="${cls}"><button type="button" class="bd-sort${sort.k === k ? ' on' : ''}" data-bd="sort" data-k="${k}">${esc(l)}${sort.k === k ? ic(sort.dir > 0 ? 'chevronUp' : 'chevronDown') : ''}</button></th>`;
-        const stPill = r => `<span class="bd-st ${r.is_planned ? 'plan' : 'paid'}">${r.is_planned ? 'Geplant' : 'Bezahlt'}</span>`;
+        const stOf = r => { const p = paidEur(r), t = eur(r); return p >= t - 0.004 && !(mode(r) === 'open') ? ['paid', 'Bezahlt'] : p > 0.004 ? ['part', 'Teilweise'] : ['plan', 'Geplant']; };
+        const stPill = r => { const [c, l] = stOf(r); return `<span class="bd-st ${c}">${l}</span>`; };
+        /* Beteiligte als farbige Punkte (gefüllt = hat bezahlt bzw. Auslage, Ring = noch offen); niemand = orange Markierung */
+        const dots = r => {
+            const ps0 = parts(r), m = mode(r);
+            if (!ps0.length) return `<span class="bd-none">${ic('alert')}Niemand ausgewählt</span>`;
+            return `<span class="bd-dots">${ps0.map(x => { const done = m === 'each' ? !!x.paid : m === 'one' && !r.is_planned; return `<i class="bd-pdot${done ? '' : ' open'}" style="--c:${esc(pColor(x.person))}" title="${esc(pName(x.person) + (done ? ' · bezahlt' : ' · offen'))}"></i>`; }).join('')}</span>`;
+        };
+        const payTxt = r => { const m = mode(r); return m === 'each' ? `jeder selbst · ${parts(r).filter(x => x.paid).length}/${parts(r).length}` : m === 'one' ? (r.paid_by ? pName(r.paid_by) : 'wer?') : 'offen'; };
         const orig = r => r.currency !== 'EUR' ? `<small class="bd-orig">${esc(money(r.amount, r.currency))}</small>` : '';
-        const splitTxt = r => { const sw = Array.isArray(r.split_with) ? r.split_with : []; if (!sw.length) return ps.length ? 'alle' : ''; return sw.map(x => pName(x.person)).join(', '); };
         const acts = r => `<button class="icon-act sw-edit" type="button" data-bd="edit" data-id="${esc(r.id)}" aria-label="Bearbeiten" title="Bearbeiten"${canW ? '' : ' disabled'}>${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-bd="del" data-id="${esc(r.id)}" aria-label="Löschen" title="Löschen"${canW ? '' : ' disabled'}>${ic('trash')}</button>`;
-        const tableHtml = `<div class="tw bd-table"><table><thead><tr>${th('date', 'Datum')}${th('title', 'Ausgabe')}${th('cat', 'Kategorie')}${th('eur', 'Betrag', 'num')}${th('paid', 'Bezahlt von')}<th>Aufgeteilt</th>${th('status', 'Status')}<th></th></tr></thead><tbody>${list.map(r => `<tr class="bd-row${r.is_planned ? ' is-plan' : ''}" data-bd="edit" data-id="${esc(r.id)}">
+        const tableHtml = `<div class="tw bd-table"><table><thead><tr>${th('date', 'Datum')}${th('title', 'Ausgabe')}${th('cat', 'Kategorie')}${th('eur', 'Betrag', 'num')}<th>Beteiligt</th>${th('paid', 'Bezahlt von')}${th('status', 'Status')}<th></th></tr></thead><tbody>${list.map(r => `<tr class="bd-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}" data-bd="edit" data-id="${esc(r.id)}">
                 <td>${esc(fmtD(r.expense_date)) || '–'}</td>
                 <td><b>${esc(strip(r.title))}</b>${r.linked_ref ? `<span class="bd-link" title="Aus ${r.linked_ref.startsWith('st:') ? 'Unterkünften' : 'Transporten'} übernommen">${ic('link')}</span>` : ''}${r.note ? `<small class="bd-note">${esc(r.note)}</small>` : ''}</td>
                 <td><span class="bd-catpill">${ic((CAT[r.category] || CAT.visa_other).i)}${esc((CAT[r.category] || CAT.visa_other).l)}</span></td>
                 <td class="num"><b>${esc(money(eur(r)))}</b>${orig(r)}</td>
-                <td>${r.paid_by ? `${dot(r.paid_by)}${esc(pName(r.paid_by))}` : '–'}</td>
-                <td>${esc(splitTxt(r))}</td><td>${stPill(r)}</td><td class="bd-acts-td">${acts(r)}</td></tr>`).join('')}</tbody></table></div>`;
-        const cardsHtml = `<ul class="bd-cards">${list.map(r => `<li class="bd-card sw-row${r.is_planned ? ' is-plan' : ''}">
+                <td>${dots(r)}</td>
+                <td>${mode(r) === 'one' && r.paid_by ? dot(r.paid_by) : ''}${esc(payTxt(r))}</td><td>${stPill(r)}</td><td class="bd-acts-td">${acts(r)}</td></tr>`).join('')}</tbody></table></div>`;
+        const cardsHtml = `<ul class="bd-cards">${list.map(r => `<li class="bd-card sw-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}">
                 <button type="button" class="bd-card-main" data-bd="edit" data-id="${esc(r.id)}">
                     <span class="bd-card-ic">${ic((CAT[r.category] || CAT.visa_other).i)}</span>
-                    <span class="bd-card-txt"><b>${esc(strip(r.title))}</b><small>${esc([fmtD(r.expense_date), r.paid_by ? pName(r.paid_by) : '', splitTxt(r) && `→ ${splitTxt(r)}`].filter(Boolean).join(' · '))}</small></span>
+                    <span class="bd-card-txt"><b>${esc(strip(r.title))}</b><small>${esc([fmtD(r.expense_date), mode(r) === 'each' ? `${parts(r).filter(x => x.paid).length}/${parts(r).length} bezahlt` : mode(r) === 'one' ? 'ausgelegt: ' + payTxt(r) : ''].filter(Boolean).join(' · '))}</small>${dots(r)}</span>
                     <span class="bd-card-amt"><b>${esc(money(eur(r)))}</b>${orig(r)}${stPill(r)}</span>
                 </button><div class="sw-acts">${acts(r)}</div></li>`).join('')}</ul>`;
         const opts = (cur, list0, all) => `<option value="">${all}</option>` + list0.map(([k, l]) => `<option value="${esc(k)}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
-        const seg = [['', 'Alle'], ['planned', 'Geplant'], ['paid', 'Bezahlt']].map(([k, l]) => `<button type="button" class="f${filt.status === k ? ' on' : ''}" data-bd="status" data-k="${k}">${l}</button>`).join('');
+        const seg = [['', 'Alle'], ['planned', 'Offen'], ['paid', 'Bezahlt'], ...(nobody ? [['none', `Ohne Beteiligte (${nobody})`]] : [])].map(([k, l]) => `<button type="button" class="f${filt.status === k ? ' on' : ''}" data-bd="status" data-k="${k}">${l}</button>`).join('');
         const filtered = filt.cat || filt.person || filt.status;
         root.innerHTML = `
             <div class="box bd-head">
@@ -185,12 +209,13 @@
                     <div class="bd-kpi warn"><small>Geplant</small><b>${esc(money(tot - paid))}</b></div>
                     ${ps.length ? `<div class="bd-kpi"><small>Ø pro Person</small><b>${esc(money(tot / ps.length))}</b></div>` : ''}
                 </div>
+                ${nobody ? `<button type="button" class="tb-banner bd-nobody" data-bd="status" data-k="none">${ic('alert')}<span><b>${nobody} ${nobody === 1 ? 'Ausgabe' : 'Ausgaben'} ohne Beteiligte</b> – zählen noch bei niemandem. Antippen zum Anzeigen.</span></button>` : ''}
                 ${tot ? `<div class="bd-bar bd-bar-lg" role="img" aria-label="${esc(`${Math.round(paid / tot * 100)} % bezahlt`)}"><i class="bd-bar-paid" style="width:${(paid / tot * 100).toFixed(1)}%"></i><i class="bd-bar-plan" style="width:${((tot - paid) / tot * 100).toFixed(1)}%"></i></div>` : ''}
                 ${ps.length > 1 ? `<div class="bd-head-settle"><h3>${ic('users')}Ausgleich</h3>${settleList(st)}</div>` : ''}
             </div>
             <div class="bd-grid">
                 <div class="box"><h2>${ic('pie')}Nach Kategorie</h2>${catHtml}</div>
-                <div class="box"><h2>${ic('users')}Pro Person &amp; Ausgleich</h2>${personHtml}${ps.length > 1 ? `<div class="bd-grid-settle"><h3>Wer schuldet wem?</h3>${settleList(st)}<p class="note">Aus bezahlten Ausgaben mit „Bezahlt von“; geplante zählen noch nicht.</p></div>` : ''}</div>
+                <div class="box"><h2>${ic('users')}Pro Person &amp; Ausgleich</h2>${personHtml}${ps.length > 1 ? `<div class="bd-grid-settle"><h3>Wer schuldet wem?</h3>${settleList(st)}<p class="note">Aus Ausgaben, die eine Person für die Beteiligten ausgelegt hat; offene und „jeder selbst“ zählen nicht.</p></div>` : ''}</div>
             </div>
             <div class="box bd-list">
                 <div class="mh"><h2>${ic('list')}Ausgaben <span class="bd-count">${list.length}${filtered ? ` von ${rows.length}` : ''}</span></h2>
@@ -213,15 +238,26 @@
         const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
         if (!PL || !editable()) { if (!PL) alert('Der Editor konnte nicht geladen werden. Bitte die Seite neu laden.'); return; }
         const isNew = !r, u = PL.ui, ps = persons(), x = r || { category: 'visa_other', currency: 'EUR', exchange_rate_eur: 1, is_planned: false, split_with: [] };
-        const sw = Array.isArray(x.split_with) ? x.split_with : [];
-        const mode = !sw.length ? 'all' : sw.some(s => s.amount != null) ? 'custom' : 'some';
-        const inSw = k => !sw.length || sw.some(s => s.person === k), amtOf = k => { const s = sw.find(y => y.person === k); return s && s.amount != null ? String(s.amount).replace('.', ',') : ''; };
+        const sw = parts(x), pm = isNew ? 'open' : mode(x), sm = sw.some(y => y.amount != null) ? 'custom' : 'eq';
+        const inSw = k => sw.some(y => y.person === k), paidOf = k => sw.some(y => y.person === k && y.paid);
+        const amtOf = k => { const y = sw.find(z => z.person === k); return y && y.amount != null ? String(y.amount).replace('.', ',') : ''; };
         const curList = [...new Set([...CURS, ...rows.map(y => y.currency)])];
-        const split = ps.length ? `<fieldset class="pl-who bd-split m-${mode}"><legend>Aufgeteilt auf</legend>
-                <div class="bd-seg bd-mode">${[['all', 'Alle gleich'], ['some', 'Einzelne'], ['custom', 'Individuell']].map(([k, l]) => `<label><input type="radio" name="mode" value="${k}"${mode === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+        const radio = (name, cur, list) => `<div class="bd-seg bd-mode">${list.map(([k, l]) => `<label><input type="radio" name="${name}" value="${k}"${cur === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
+        const payers = [['', '– unbekannt –'], ...ps.map(p => [p.key, p.name || p.key]), ...(x.paid_by && !ps.some(p => p.key === x.paid_by) ? [[x.paid_by, x.paid_by]] : [])];
+        /* Beteiligte (Vorgabe: niemand) + Bezahlung: offen · eine Person hat ausgelegt · jeder zahlt seinen Anteil selbst */
+        const split = ps.length ? `<div class="bd-share s-${sm} p-${pm}">
+                <fieldset class="pl-who bd-split"><legend>Wer ist beteiligt?<button type="button" class="link-inline bd-all">Alle</button></legend>
                 ${ps.map((p, i) => `<div class="bd-sp"><label class="pl-check"><input type="checkbox" name="sp${i}"${inSw(p.key) ? ' checked' : ''}><span><i style="background:${esc(col(p.color, 'var(--p1)'))}"></i>${esc(p.name || p.key)}</span></label>
-                    <input name="amt${i}" value="${esc(amtOf(p.key))}" inputmode="decimal" placeholder="Rest" aria-label="Anteil ${esc(p.name || p.key)}"></div>`).join('')}
-                <small class="bd-split-hint">Individuell: Beträge in der Währung der Ausgabe; leere Felder teilen sich den Rest.</small></fieldset>` : '';
+                    <input name="amt${i}" class="bd-amt" value="${esc(amtOf(p.key))}" inputmode="decimal" placeholder="Rest" aria-label="Anteil ${esc(p.name || p.key)}">
+                    <label class="bd-pd"><input type="checkbox" name="pd${i}"${paidOf(p.key) ? ' checked' : ''}><span>${ic('check')}bezahlt</span></label></div>`).join('')}
+                <p class="bd-none-hint">${ic('alert')}Noch niemand ausgewählt – die Ausgabe zählt dann bei niemandem.</p>
+                ${radio('smode', sm, [['eq', 'Gleich aufteilen'], ['custom', 'Individuell']])}
+                <small class="bd-split-hint">Beträge in der Währung der Ausgabe; leere Felder teilen sich den Rest.</small></fieldset>
+                <fieldset class="pl-who bd-pay"><legend>Bezahlung</legend>
+                ${radio('pmode', pm, [['open', 'Noch offen'], ['one', 'Eine Person hat ausgelegt'], ['each', 'Jeder zahlt selbst']])}
+                <div class="bd-payer">${u.field('Ausgelegt von', u.sel('paid_by', x.paid_by || '', payers))}<small>Die anderen Beteiligten schulden ihr ihren Anteil.</small></div>
+                <small class="bd-each-hint">Hake oben bei den Beteiligten an, wer seinen Anteil schon bezahlt hat.</small></fieldset></div>`
+            : u.field('Status', u.sel('planned', x.is_planned ? '1' : '0', [['0', 'Bezahlt'], ['1', 'Geplant']]));
         PL.sheet({
             title: isNew ? 'Neue Ausgabe' : 'Ausgabe bearbeiten',
             submit: isNew ? 'Hinzufügen' : 'Speichern',
@@ -231,8 +267,6 @@
                 + `<div class="pl-row">${u.field('Betrag', u.inp('amount', x.amount != null ? String(x.amount).replace('.', ',') : '', 'inputmode="decimal" placeholder="0,00" required'))}
                    ${u.field('Währung', `<input name="currency" value="${esc(x.currency || 'EUR')}" list="bdCurList" maxlength="3" autocapitalize="characters" class="pl-short"><datalist id="bdCurList">${curList.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`)}</div>`
                 + `<div class="pl-row bd-rate-row">${u.field('Kurs: 1 <span class="bd-cur">' + esc(x.currency || 'EUR') + '</span> = … EUR', u.inp('rate', String(x.exchange_rate_eur ?? 1).replace('.', ','), 'inputmode="decimal"'))}<output class="bd-conv"></output></div>`
-                + `<div class="pl-row">${u.field('Status', u.sel('planned', x.is_planned ? '1' : '0', [['0', 'Bezahlt'], ['1', 'Geplant']]))}
-                   ${ps.length ? u.field('Bezahlt von', u.sel('paid_by', x.paid_by || '', [['', '– noch niemand –'], ...ps.map(p => [p.key, p.name || p.key]), ...(x.paid_by && !ps.some(p => p.key === x.paid_by) ? [[x.paid_by, x.paid_by]] : [])])) : ''}</div>`
                 + split
                 + u.field('Notiz', u.area('note', x.note || '', 'maxlength="2000"')),
             onOpen: f => {
@@ -249,8 +283,18 @@
                 });
                 ['input', 'change'].forEach(ev => { f.elements.amount.addEventListener(ev, conv); f.elements.rate.addEventListener(ev, conv); });
                 conv();
-                const fs = f.querySelector('.bd-split');
-                if (fs) f.querySelectorAll('input[name=mode]').forEach(rb => rb.addEventListener('change', () => { fs.className = `pl-who bd-split m-${rb.value}`; }));
+                const box = f.querySelector('.bd-share');
+                if (box) {
+                    const sync = () => {
+                        const sv = (f.querySelector('input[name=smode]:checked') || {}).value || 'eq', pv = (f.querySelector('input[name=pmode]:checked') || {}).value || 'open';
+                        const on = ps.map((p, i) => f.elements['sp' + i].checked);
+                        box.className = `bd-share s-${sv} p-${pv}${on.some(Boolean) ? '' : ' is-none'}`;
+                        ps.forEach((p, i) => { f.elements['pd' + i].disabled = !on[i]; f.elements['amt' + i].disabled = !on[i]; });
+                    };
+                    box.addEventListener('change', sync);
+                    box.querySelector('.bd-all').onclick = () => { const all = ps.every((p, i) => f.elements['sp' + i].checked); ps.forEach((p, i) => { f.elements['sp' + i].checked = !all; }); sync(); };
+                    sync();
+                }
                 const del = f.closest('dialog').querySelector('.bd-del-btn');
                 if (del) del.onclick = () => { f.closest('dialog').close(); removeExpense(r); };
             },
@@ -260,24 +304,22 @@
                 if (!title) { alert('Bitte einen Titel eingeben.'); return false; }
                 if (amount == null || !(amount >= 0)) { alert('Bitte den Betrag als Zahl eingeben.'); return false; }
                 if (!(rate > 0)) { alert(`Bitte den Wechselkurs eingeben: Wie viel EUR ist 1 ${currency}?`); return false; }
-                let split_with = [];
+                let split_with = [], is_planned = u.val(f, 'planned') === '1', paid_by = x.paid_by || null;
                 if (ps.length) {
-                    const m = (f.querySelector('input[name=mode]:checked') || {}).value || 'all';
+                    const sv = (f.querySelector('input[name=smode]:checked') || {}).value || 'eq', pv = (f.querySelector('input[name=pmode]:checked') || {}).value || 'open';
                     const on = ps.map((p, i) => ({ p, i })).filter(({ i }) => f.elements['sp' + i].checked);
-                    if (m !== 'all') {
-                        if (!on.length) { alert('Bitte mindestens eine Person für die Aufteilung auswählen.'); return false; }
-                        split_with = on.map(({ p, i }) => ({ person: p.key, amount: m === 'custom' ? num(f.elements['amt' + i].value) : null }));
-                        if (split_with.some(s => Number.isNaN(s.amount) || (s.amount != null && s.amount < 0))) { alert('Bitte die Anteile als Zahlen eingeben.'); return false; }
-                        const sum = split_with.reduce((n, s) => n + (s.amount || 0), 0);
-                        if (sum > amount + 0.005) { alert(`Die Anteile (${money(sum, currency)}) sind größer als der Betrag (${money(amount, currency)}).`); return false; }
-                        if (m === 'custom' && split_with.every(s => s.amount != null) && Math.abs(sum - amount) > 0.01) { alert(`Die Anteile ergeben ${money(sum, currency)}, der Betrag ist ${money(amount, currency)}. Lass ein Feld leer, damit es den Rest übernimmt.`); return false; }
-                        if (m === 'custom' && split_with.every(s => s.amount == null)) split_with = split_with.map(s => ({ person: s.person, amount: null }));
-                    }
+                    split_with = on.map(({ p, i }) => ({ person: p.key, amount: sv === 'custom' ? num(f.elements['amt' + i].value) : null, ...(pv === 'each' ? { paid: f.elements['pd' + i].checked } : {}) }));
+                    if (split_with.some(y => Number.isNaN(y.amount) || (y.amount != null && y.amount < 0))) { alert('Bitte die Anteile als Zahlen eingeben.'); return false; }
+                    const sum = split_with.reduce((n, y) => n + (y.amount || 0), 0);
+                    if (sum > amount + 0.005) { alert(`Die Anteile (${money(sum, currency)}) sind größer als der Betrag (${money(amount, currency)}).`); return false; }
+                    if (sv === 'custom' && split_with.length && split_with.every(y => y.amount != null) && Math.abs(sum - amount) > 0.01) { alert(`Die Anteile ergeben ${money(sum, currency)}, der Betrag ist ${money(amount, currency)}. Lass ein Feld leer, damit es den Rest übernimmt.`); return false; }
+                    if (pv === 'each' && !split_with.length) { alert('„Jeder zahlt selbst“ braucht Beteiligte. Bitte oben auswählen.'); return false; }
+                    paid_by = pv === 'one' ? (u.val(f, 'paid_by') || null) : null;
+                    is_planned = pv === 'open' || (pv === 'each' && !split_with.every(y => y.paid));
                 }
                 const payload = {
                     title, category: u.val(f, 'category'), amount: r2(amount), currency, exchange_rate_eur: +rate.toFixed(6),
-                    expense_date: ISO.test(date) ? date : null, is_planned: u.val(f, 'planned') === '1',
-                    paid_by: ps.length ? (u.val(f, 'paid_by') || null) : (x.paid_by || null), split_with: ps.length ? split_with : (x.split_with || []), note: u.val(f, 'note') || null
+                    expense_date: ISO.test(date) ? date : null, is_planned, paid_by, split_with: ps.length ? split_with : (x.split_with || []), note: u.val(f, 'note') || null
                 };
                 if (!editable()) return false;
                 return write(async () => {
@@ -320,7 +362,7 @@
         const curs = [...new Set(fresh.map(c => c.currency).filter(c => c !== 'EUR'))];
         PL.sheet({
             title: 'Kosten übernehmen', submit: `${fresh.length} übernehmen`,
-            body: `<p class="note">Diese Preise stehen bei Unterkünften und Transporten und sind noch nicht im Budget${known ? ` (${known} schon übernommen)` : ''}. Sie werden auf alle Reisenden aufgeteilt; „Bezahlt von“ kannst du danach je Ausgabe setzen.</p>
+            body: `<p class="note">Diese Preise stehen bei Unterkünften und Transporten und sind noch nicht im Budget${known ? ` (${known} schon übernommen)` : ''}. Danach sind noch keine Beteiligten ausgewählt; das trägst du je Ausgabe nach (orange markiert).</p>
                 <fieldset class="pl-who bd-sync"><legend>Übernehmen</legend>${fresh.map((c, i) => `<label class="pl-check bd-sync-row"><input type="checkbox" name="c${i}" checked><span>${ic(CAT[c.category].i)}<b>${esc(c.title)}</b><small>${esc([fmtD(c.expense_date), c.is_planned ? 'geplant' : 'bezahlt'].filter(Boolean).join(' · '))}</small><em>${esc(money(c.amount, c.currency))}</em></span></label>`).join('')}</fieldset>
                 ${curs.map(c => PL.ui.field(`Kurs: 1 ${esc(c)} = … EUR`, PL.ui.inp('rate_' + c, lastRate(c) ? String(lastRate(c)).replace('.', ',') : '', 'inputmode="decimal" required'))).join('')}`,
             done: async f => {
