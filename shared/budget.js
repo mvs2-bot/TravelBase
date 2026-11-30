@@ -11,7 +11,7 @@
    split_with = Beteiligte: [] = noch niemand ausgewählt (Vorgabe, orange markiert) | [{ person, amount: null }] (gleich) |
    [{ person, amount: 12.5 }] (individuell, leere Beträge teilen sich den Rest); optional je Eintrag paid: true/false.
    Bezahlung (mode): „offen“ (is_planned, kein paid_by) · „ausgelegt“ (paid_by = eine Person hat alles bezahlt, die anderen
-   schulden ihr ihren Anteil) · „jeder selbst“ (paid-Flags je Beteiligtem, is_planned bis alle bezahlt haben, keine Schulden).
+   schulden ihr ihren Anteil, bis sie zurückgezahlt haben: paid: true) · „jeder selbst“ (paid-Flags je Beteiligtem, is_planned bis alle bezahlt haben, keine Schulden).
    linked_ref = "st:…" / "fl:…" für übernommene Unterkünfte/Transporte (je Reise eindeutig).
    Ausgleichs-Bilanz: nur ausgelegte Ausgaben mit Beteiligten. TBBudget.refresh() nach Änderungen an Reisenden/Unterkünften. */
 (function () {
@@ -60,7 +60,9 @@
     }
     /* Beteiligte (leer = noch niemand ausgewählt) und Art der Bezahlung */
     const parts = r => Array.isArray(r.split_with) ? r.split_with.filter(x => x && x.person) : [];
-    const mode = r => parts(r).some(x => typeof x.paid === 'boolean') ? 'each' : (r.paid_by || !r.is_planned) ? 'one' : 'open';
+    const mode = r => r.paid_by ? 'one' : parts(r).some(x => typeof x.paid === 'boolean') ? 'each' : !r.is_planned ? 'one' : 'open';
+    /* hat die Person ihren Teil erledigt? (jeder selbst: bezahlt; ausgelegt: ist die Zahlende oder hat zurückgezahlt) */
+    const settled = (r, x) => mode(r) === 'each' ? !!x.paid : mode(r) === 'one' && !r.is_planned && (x.person === r.paid_by || !!x.paid);
     /* bereits bezahlter Teil in EUR */
     function paidEur(r) {
         const m = mode(r);
@@ -72,8 +74,8 @@
     function balances() {
         const net = {};
         rows.filter(r => mode(r) === 'one' && !r.is_planned && r.paid_by && parts(r).length).forEach(r => {
-            net[r.paid_by] = (net[r.paid_by] || 0) + eur(r);
-            Object.entries(shares(r)).forEach(([p, v]) => { net[p] = (net[p] || 0) - v; });
+            const sh = shares(r);
+            parts(r).filter(x => !settled(r, x)).forEach(x => { const v = sh[x.person] || 0; net[r.paid_by] = (net[r.paid_by] || 0) + v; net[x.person] = (net[x.person] || 0) - v; });
         });
         return net;
     }
@@ -177,9 +179,9 @@
         const dots = r => {
             const ps0 = parts(r), m = mode(r);
             if (!ps0.length) return `<span class="bd-none">${ic('alert')}Niemand ausgewählt</span>`;
-            return `<span class="bd-dots">${ps0.map(x => { const done = m === 'each' ? !!x.paid : m === 'one' && !r.is_planned; return `<i class="bd-pdot${done ? '' : ' open'}" style="--c:${esc(pColor(x.person))}" title="${esc(pName(x.person) + (done ? ' · bezahlt' : ' · offen'))}"></i>`; }).join('')}</span>`;
+            return `<span class="bd-dots">${ps0.map(x => { const done = settled(r, x), t = m === 'one' && !r.is_planned ? (x.person === r.paid_by ? ' · hat ausgelegt' : done ? ' · zurückgezahlt' : ' · schuldet noch') : done ? ' · bezahlt' : ' · offen'; return `<i class="bd-pdot${done ? '' : ' open'}" style="--c:${esc(pColor(x.person))}" title="${esc(pName(x.person) + t)}"></i>`; }).join('')}</span>`;
         };
-        const payTxt = r => { const m = mode(r); return m === 'each' ? `jeder selbst · ${parts(r).filter(x => x.paid).length}/${parts(r).length}` : m === 'one' ? (r.paid_by ? pName(r.paid_by) : 'wer?') : 'offen'; };
+        const payTxt = r => { const m = mode(r); return m === 'each' ? `jeder selbst · ${parts(r).filter(x => x.paid).length}/${parts(r).length}` : m === 'one' ? (r.paid_by ? pName(r.paid_by) + (parts(r).length && parts(r).every(x => settled(r, x)) ? ' · beglichen' : '') : 'wer?') : 'offen'; };
         const orig = r => r.currency !== 'EUR' ? `<small class="bd-orig">${esc(money(r.amount, r.currency))}</small>` : '';
         const acts = r => `<button class="icon-act sw-edit" type="button" data-bd="edit" data-id="${esc(r.id)}" aria-label="Bearbeiten" title="Bearbeiten"${canW ? '' : ' disabled'}>${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-bd="del" data-id="${esc(r.id)}" aria-label="Löschen" title="Löschen"${canW ? '' : ' disabled'}>${ic('trash')}</button>`;
         const tableHtml = `<div class="tw bd-table"><table><thead><tr>${th('date', 'Datum')}${th('title', 'Ausgabe')}${th('cat', 'Kategorie')}${th('eur', 'Betrag', 'num')}<th>Beteiligt</th>${th('paid', 'Bezahlt von')}${th('status', 'Status')}<th></th></tr></thead><tbody>${list.map(r => `<tr class="bd-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}" data-bd="edit" data-id="${esc(r.id)}">
@@ -249,13 +251,13 @@
                 <fieldset class="pl-who bd-split"><legend>Wer ist beteiligt?<button type="button" class="link-inline bd-all">Alle</button></legend>
                 ${ps.map((p, i) => `<div class="bd-sp"><label class="pl-check"><input type="checkbox" name="sp${i}"${inSw(p.key) ? ' checked' : ''}><span><i style="background:${esc(col(p.color, 'var(--p1)'))}"></i>${esc(p.name || p.key)}</span></label>
                     <input name="amt${i}" class="bd-amt" value="${esc(amtOf(p.key))}" inputmode="decimal" placeholder="Rest" aria-label="Anteil ${esc(p.name || p.key)}">
-                    <label class="bd-pd"><input type="checkbox" name="pd${i}"${paidOf(p.key) ? ' checked' : ''}><span>${ic('check')}bezahlt</span></label></div>`).join('')}
+                    <label class="bd-pd"><input type="checkbox" name="pd${i}"${paidOf(p.key) ? ' checked' : ''}><span>${ic('check')}<b class="t-each">bezahlt</b><b class="t-one">zurückgezahlt</b></span></label></div>`).join('')}
                 <p class="bd-none-hint">${ic('alert')}Noch niemand ausgewählt – die Ausgabe zählt dann bei niemandem.</p>
                 ${radio('smode', sm, [['eq', 'Gleich aufteilen'], ['custom', 'Individuell']])}
                 <small class="bd-split-hint">Beträge in der Währung der Ausgabe; leere Felder teilen sich den Rest.</small></fieldset>
                 <fieldset class="pl-who bd-pay"><legend>Bezahlung</legend>
                 ${radio('pmode', pm, [['open', 'Noch offen'], ['one', 'Eine Person hat ausgelegt'], ['each', 'Jeder zahlt selbst']])}
-                <div class="bd-payer">${u.field('Ausgelegt von', u.sel('paid_by', x.paid_by || '', payers))}<small>Die anderen Beteiligten schulden ihr ihren Anteil.</small></div>
+                <div class="bd-payer">${u.field('Ausgelegt von', u.sel('paid_by', x.paid_by || '', payers))}<small>Die anderen Beteiligten schulden ihr ihren Anteil. Wer schon zurückgezahlt hat (z. B. per PayPal), oben „zurückgezahlt“ antippen.</small></div>
                 <small class="bd-each-hint">Hake oben bei den Beteiligten an, wer seinen Anteil schon bezahlt hat.</small></fieldset></div>`
             : u.field('Status', u.sel('planned', x.is_planned ? '1' : '0', [['0', 'Bezahlt'], ['1', 'Geplant']]));
         PL.sheet({
@@ -289,7 +291,8 @@
                         const sv = (f.querySelector('input[name=smode]:checked') || {}).value || 'eq', pv = (f.querySelector('input[name=pmode]:checked') || {}).value || 'open';
                         const on = ps.map((p, i) => f.elements['sp' + i].checked);
                         box.className = `bd-share s-${sv} p-${pv}${on.some(Boolean) ? '' : ' is-none'}`;
-                        ps.forEach((p, i) => { f.elements['pd' + i].disabled = !on[i]; f.elements['amt' + i].disabled = !on[i]; });
+                        const payer = pv === 'one' ? f.elements.paid_by.value : null;
+                        ps.forEach((p, i) => { f.elements['pd' + i].disabled = !on[i]; f.elements['amt' + i].disabled = !on[i]; f.elements['pd' + i].closest('.bd-pd').hidden = pv === 'one' && (!payer || payer === p.key); });
                     };
                     box.addEventListener('change', sync);
                     box.querySelector('.bd-all').onclick = () => { const all = ps.every((p, i) => f.elements['sp' + i].checked); ps.forEach((p, i) => { f.elements['sp' + i].checked = !all; }); sync(); };
@@ -308,7 +311,7 @@
                 if (ps.length) {
                     const sv = (f.querySelector('input[name=smode]:checked') || {}).value || 'eq', pv = (f.querySelector('input[name=pmode]:checked') || {}).value || 'open';
                     const on = ps.map((p, i) => ({ p, i })).filter(({ i }) => f.elements['sp' + i].checked);
-                    split_with = on.map(({ p, i }) => ({ person: p.key, amount: sv === 'custom' ? num(f.elements['amt' + i].value) : null, ...(pv === 'each' ? { paid: f.elements['pd' + i].checked } : {}) }));
+                    split_with = on.map(({ p, i }) => ({ person: p.key, amount: sv === 'custom' ? num(f.elements['amt' + i].value) : null, ...(pv === 'each' || (pv === 'one' && u.val(f, 'paid_by') && u.val(f, 'paid_by') !== p.key) ? { paid: f.elements['pd' + i].checked } : {}) }));
                     if (split_with.some(y => Number.isNaN(y.amount) || (y.amount != null && y.amount < 0))) { alert('Bitte die Anteile als Zahlen eingeben.'); return false; }
                     const sum = split_with.reduce((n, y) => n + (y.amount || 0), 0);
                     if (sum > amount + 0.005) { alert(`Die Anteile (${money(sum, currency)}) sind größer als der Betrag (${money(amount, currency)}).`); return false; }

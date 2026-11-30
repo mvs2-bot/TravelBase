@@ -1670,7 +1670,7 @@ button.bd-nobody { width: 100%; border: 0; font: inherit; text-align: left; curs
 .bd-sp { display: flex; align-items: center; gap: 8px; width: 100%; }
 .bd-sp .pl-check { flex: 1 1 auto; }
 .bd-sp > input { width: 110px; min-height: 44px; background: var(--well); border: 0; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--ink); }
-.bd-share:not(.s-custom) .bd-amt, .bd-share:not(.s-custom) .bd-split-hint, .bd-share:not(.p-each) .bd-pd, .bd-share:not(.p-each) .bd-each-hint,
+.bd-share:not(.s-custom) .bd-amt, .bd-share:not(.s-custom) .bd-split-hint, .bd-share.p-open .bd-pd, .bd-pd[hidden], .bd-share:not(.p-each) .bd-each-hint, .bd-share:not(.p-each) .t-each, .bd-share:not(.p-one) .t-one,
 .bd-share:not(.p-one) .bd-payer, .bd-share:not(.is-none) .bd-none-hint { display: none; }
 .bd-share .bd-mode { margin-top: 6px; display: flex; width: 100%; }
 .bd-split legend { display: flex; align-items: center; gap: 8px; width: 100%; }
@@ -1680,6 +1680,7 @@ button.bd-nobody { width: 100%; border: 0; font: inherit; text-align: left; curs
 .bd-pd input { position: absolute; opacity: 0; pointer-events: none; }
 .bd-pd span { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--well); color: var(--mute); font-size: 13px; font-weight: 500; cursor: pointer; }
 .bd-pd span .ic { width: 14px; height: 14px; opacity: .35; }
+.bd-pd b { font-weight: inherit; }
 .bd-pd input:checked + span { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
 .bd-pd input:checked + span .ic { opacity: 1; }
 .bd-pd input:disabled + span { opacity: .4; cursor: default; }
