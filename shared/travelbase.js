@@ -177,6 +177,17 @@
         clearCacheKey('trips_');
         return r;
     }
+    /* Name bzw. Flaggen ändern (nur TravelBase-Admins); der Name zieht meta.title in den Abschnitten mit */
+    async function renameTrip(tripId, title) {
+        const r = await rpc('travelbase_admin_rename_trip', { p_trip: tripId, p_title: title });
+        clearCacheKey('trips_'); clearCacheKey('trip_');
+        return r;
+    }
+    async function setTripFlags(tripId, flags) {
+        const r = await rpc('travelbase_admin_set_trip_flags', { p_trip: tripId, p_flags: flags || [] });
+        clearCacheKey('trips_');
+        return r;
+    }
     /* Adresse einer Reise relativ zur Übersicht: alle Reisen laufen über die eine Seite reise/?r=<slug>,
        nur Reisen mit eigener Seite (OWN_PAGE) über ihren Ordner. Alte Ordner-Links leiten weiter. */
     const OWN_PAGE = ['thailand-2027'];
@@ -307,6 +318,6 @@
     }
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, publicFlags, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
-        appRole, saveSection, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, tripUrl, inviteMember, tripSummaries, safeHtml, safeColor, safeUrl, copyText,
+        appRole, saveSection, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, safeColor, safeUrl, copyText,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

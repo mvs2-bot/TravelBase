@@ -500,6 +500,23 @@
                 </div>
             </form>
         </dialog>
+        <!-- Name & Länder einer Reise ändern (nur TravelBase-Admins) -->
+        <dialog id="editDlg" class="date-dlg wide">
+            <form id="editForm" novalidate>
+                <div>
+                    <h2>Name &amp; Länder</h2>
+                    <p class="note" style="margin:0">Die Kennung (Adresse) bleibt gleich.</p>
+                </div>
+                <label>Name<input type="text" id="eTitle" maxlength="120" required></label>
+                <label>Länder<input type="text" id="eFlags" maxlength="80" placeholder="JP, KR – oder Flaggen einfügen" autocapitalize="characters">
+                    <span class="flag-preview" id="eFlagPrev"></span></label>
+                <p class="err" id="eErr" hidden></p>
+                <div class="row">
+                    <button class="btn-ghost" type="button" data-close>Abbrechen</button>
+                    <button class="btn" type="submit" id="eSave">Speichern</button>
+                </div>
+            </form>
+        </dialog>
         <!-- Variante klonen -->
         <dialog id="cloneDlg" class="date-dlg wide">
             <form id="cloneForm" novalidate>
@@ -889,6 +906,7 @@
         $('#tPeople').innerHTML = people.map(p => `<li><span>${tbIcon(PEOPLE_ICON[p.role] || 'person')}${esc(p.name)}<small>${esc(PEOPLE_LABEL[p.role] || p.role)}</small></span></li>`).join('');
         const acts = [`<li><a href="${tripUrl(t.slug)}">${tbIcon('chevronRight')}Reise öffnen</a></li>`];
         if ((t.tentative || t.date_flexible) && t.role === 'admin' && !t.st.past) acts.push(`<li><button type="button" data-a="date">${tbIcon('calendar')}${t.start_date ? 'Startdatum ändern' : 'Startdatum wählen'}</button></li>`);
+        if (APP_ADMIN && TB.setTripFlags) acts.push(`<li><button type="button" data-a="edit">${tbIcon('pencil')}Name &amp; Länder ändern</button></li>`);
         if (APP_ADMIN && !t.st.past && !t.archived) acts.push(`<li><button type="button" data-a="clone">${tbIcon('copy')}Variante klonen</button></li>`);
         /* Status (nur TravelBase-Admins, wie unter Admin-Einstellungen → TravelBase) */
         if (APP_ADMIN && TB.setTripStatus) {
@@ -901,7 +919,7 @@
             const a = e.target.closest('[data-a]');
             if (!a) return;
             $('#tripDlg').close();
-            if (a.dataset.a === 'date') openDate(t); else if (a.dataset.a === 'delete') openDelete(t);
+            if (a.dataset.a === 'date') openDate(t); else if (a.dataset.a === 'delete') openDelete(t); else if (a.dataset.a === 'edit') openEdit(t);
             else if (a.dataset.a === 'maybe') setStatus(t, { tentative: !t.tentative }, t.tentative ? 'ist jetzt fest' : 'ist jetzt „Vielleicht“');
             else if (a.dataset.a === 'archive') setStatus(t, { archived: !t.archived }, t.archived ? 'ist wieder aktiv' : 'ist im Archiv');
             else openClone(t);
@@ -934,6 +952,32 @@
             route();
         } catch (err) { dlgErr('#cErr', TB.errorText(err)); }
         finally { $('#cSave').disabled = false; }
+    };
+    /* Name & Länder ändern (nur TravelBase-Admins): Name über travelbase_admin_rename_trip, Flaggen über travelbase_admin_set_trip_flags */
+    let editTrip = null;
+    function openEdit(t) {
+        editTrip = t;
+        $('#eTitle').value = t.title || '';
+        $('#eFlags').value = (t.flags || []).join(' ');
+        $('#eFlagPrev').textContent = (t.flags || []).join('');
+        dlgErr('#eErr', '');
+        $('#editDlg').showModal();
+    }
+    $('#eFlags').oninput = () => { $('#eFlagPrev').textContent = parseFlags($('#eFlags').value).join(''); };
+    $('#editForm').onsubmit = async e => {
+        e.preventDefault();
+        const t = editTrip, title = $('#eTitle').value.trim(), flags = parseFlags($('#eFlags').value);
+        if (!title) return dlgErr('#eErr', 'Bitte einen Namen eingeben.');
+        if (!navigator.onLine) return dlgErr('#eErr', 'Offline – bitte mit Internet erneut versuchen.');
+        $('#eSave').disabled = true;
+        try {
+            if (title !== t.title) await TB.renameTrip(t.id, title);
+            if (flags.join('') !== (t.flags || []).join('')) await TB.setTripFlags(t.id, flags);
+            $('#editDlg').close();
+            note(`„${title}“ gespeichert.`, true);
+            route();
+        } catch (err) { dlgErr('#eErr', TB.errorText(err)); }
+        finally { $('#eSave').disabled = false; }
     };
     /* Reise löschen: Kennung muss zur Bestätigung eingetippt werden (prüft auch die RPC) */
     let delTrip = null;

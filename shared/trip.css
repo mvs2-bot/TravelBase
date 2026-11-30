@@ -1749,3 +1749,10 @@ button.bd-nobody { width: 100%; border: 0; font: inherit; text-align: left; curs
     #pack .pk-acts .btn-action { min-height: 44px; flex: 1 1 calc(50% - 6px); justify-content: center; }
     .pk-people { display: flex; overflow-x: auto; max-width: 100%; }
 }
+
+/* Bearbeiten-Knöpfe für Klima & Wetter und To-Do-Kategorien (shared/planner.js, nur Admins) */
+h2 .ql-edit { width: 32px; height: 32px; margin-left: auto; }
+h2 .ql-edit + .add-plus { margin-left: 6px; }
+h2 .pl-tags-btn { margin-left: 8px; }
+#climateBody .ql-edit, .climate-card-title .ql-edit { width: 28px; height: 28px; margin-left: 6px; vertical-align: middle; }
+#climateBody .ql-edit .ic, .climate-card-title .ql-edit .ic { width: 14px; height: 14px; }
