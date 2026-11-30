@@ -881,7 +881,9 @@
     function initBudget() {
         if (!window.TBBudget || !canEdit() || !RES) return;
         const stations = () => Array.isArray(RAW.stations) ? RAW.stations : RAW.stations && typeof RAW.stations === 'object' ? Object.values(RAW.stations).filter(Array.isArray).flat() : [];
-        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [] });
+        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [],
+            /* Hauptpersonen im Budget (budgetMain, fehlt = alle) */
+            main: () => RAW.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { RAW.budgetMain = list; }) });
     }
     function initPack() {
         if (window.TBPack && canEdit() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, persons: () => DATA.persons || [],
