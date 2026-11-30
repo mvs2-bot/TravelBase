@@ -98,7 +98,9 @@ Module greifen defensiv aufeinander zu (`window.tbIcon ? tbIcon(n) : ''`), weil 
 
 ## Design-System
 
-- Apple-inspiriert (wie Dashboard und „Zuhause“): Systemschrift, Basis 14 px, weiße Karten auf grauem Grund, Radius 18/12 px, dezente Schatten. Akzent TravelBase: Ozeanblau `#1f6fb2` (hell) / `#6cb4f0` (dunkel).
+- Apple-inspiriert (wie Dashboard und „Zuhause“): Systemschrift, weiße Karten auf grauem Grund, Radius 18/12 px, dezente Schatten. Akzent TravelBase: Ozeanblau `#1f6fb2` (hell) / `#6cb4f0` (dunkel).
+- **Schriftgrößen nur über Stufen** (an der Claude-App orientiert, in `trip.css` und `index.html`): `--fs-2xs --fs-xs --fs-s --fs --fs-m --fs-h` = 11,5/12,5/13,5/15/16/17 px, am Handy (< 768 px) 12/13/14/16/17/18 px; Eingabefelder fest 16 px (kein iOS-Zoom), große Zahlen/Titel ab 18 px fest. Handy: Seitenrand 10 px, Karten-Innenabstand 14/12 px.
+- **Große Formulare** (`sheet({ wide: true })`: Transport, Unterkunft, Stopp, Ablauf-Tag) ab 900 px 880 px breit (`.pl-wide`), Abfahrt/Ankunft nebeneinander (`.pl-pair`), `.pl-field.half` = halbe Zeile.
 - **Nur CSS-Variablen verwenden**, keine Hartfarben: `--bg --card --well --hover --line --sep --ink --text --mute --p1 --p1-soft --p1-line --on-p1 --ok --warn --danger (+ -soft) --radius --radius-s --shadow --font`; Aliase `--accent --border --card-hover` für geteilte Module.
 - Dark Mode über `data-theme="dark"` auf `<html>` (`:root[data-theme="dark"]` überschreibt die Tokens). Gesetzt per Inline-Script im `<head>` vor dem Rendern, gespeichert in `localStorage['overall-theme']` (gemeinsam mit den anderen Apps; Altschlüssel `tb_theme_v1`). `meta[name=theme-color]` mitziehen.
 - Mobil (< 768 px, Media Query in `trip.css`): schwebende Tabbar `.m-tabbar` mit aktiver Seite als Pille, Safe-Area-Insets beachten.
