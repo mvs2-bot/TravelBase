@@ -1,7 +1,8 @@
 /* TravelBase – Packliste & Gewicht (Bereich #pack der Reise-Vorlage) + Helfer für Thailand
    Tabelle travelbase_packlist_items (eine Zeile je Gegenstand und Person, nur admin/member).
    TBPack.mount(host) baut die ganze Packliste in <div id="pack" class="pane">:
-     host = { tripId, slug, role, persons() → [{ key, name, color }] }   (Reisende aus den Etappen; ohne Reisende eine Liste „gemeinsam“)
+     host = { tripId, slug, role, persons() → [{ key, name, color }],     (Reisende aus den Etappen; ohne Reisende eine Liste „gemeinsam“)
+              shown() → [Schlüssel] | undefined, setShown(list) }      (Admins: Knopf „Personen“ – wer eine Packliste hat, Daten packPeople)
    Funktionen (auch von thailand-2027 genutzt):
      TBPack.loadLimits(tripId)            → { person: { Packort: Gramm } } | null (Tabelle fehlt) – Cache für offline
      TBPack.limitsSheet({ tripId, person, label, limits, onDone(limits) })   Gepäcklimit je Packort einstellen (kg)
@@ -105,7 +106,29 @@
 
     /* ---------- Packliste der Vorlage ---------- */
     let H = null, items = [], limits = {}, cur = '', online = false, v2 = true, fields = OLD + ', shared', loaded = false;
-    const people = () => { const ps = ((H && H.persons && H.persons()) || []).filter(p => p && p.key); return ps.length ? ps : [{ key: 'gemeinsam', name: 'Gemeinsam' }]; };
+    /* alle Reisende mit Schlüssel; angezeigt werden nur die vom Admin gewählten (host.shown() → Schlüssel, fehlt = alle).
+       Ausgeblendete behalten ihre Gegenstände in der Datenbank. */
+    const allPeople = () => ((H && H.persons && H.persons()) || []).filter(p => p && p.key);
+    const shownKeys = () => { const s = H && H.shown && H.shown(); return Array.isArray(s) ? s.map(String) : null; };
+    const people = () => {
+        const all = allPeople(), sk = shownKeys(), ps = sk ? all.filter(p => sk.includes(String(p.key))) : all;
+        return ps.length ? ps : all.length ? all : [{ key: 'gemeinsam', name: 'Gemeinsam' }];
+    };
+    function editShown() {
+        const P = PL(), all = allPeople();
+        if (!P || !H.setShown || H.role !== 'admin' || !all.length) return;
+        const sk = shownKeys(), u = P.ui;
+        P.sheet({
+            title: 'Wer hat eine Packliste?',
+            body: `<p class="note">Nur die gewählten Personen erscheinen in der Packliste. Ausgeblendete behalten ihre Gegenstände und lassen sich jederzeit wieder einblenden.</p>
+                <fieldset class="pl-who">${all.map((x, i) => `<label class="pl-check"><input type="checkbox" name="pp${i}"${!sk || sk.includes(String(x.key)) ? ' checked' : ''}><span>${esc(x.name || x.key)}${items.some(it => it.person === x.key) ? ` <small class="pk-mute">(${items.filter(it => it.person === x.key).length} Gegenstände)</small>` : ''}</span></label>`).join('')}</fieldset>`,
+            done: f => {
+                const list = all.filter((x, i) => f.elements['pp' + i].checked).map(x => x.key);
+                if (!list.length) { alert('Bitte mindestens eine Person wählen.'); return false; }
+                Promise.resolve(H.setShown(list)).then(() => render());
+            }
+        });
+    }
     const pName = k => { const p = people().find(x => x.key === k); return p ? p.name || k : k; };
     const CK = () => `pack_${H.slug}`;
     async function fetchAll() {
@@ -165,7 +188,7 @@
         root.innerHTML = `<div class="box pk-box">
                 ${ps.length > 1 ? `<div class="sub-tabs pk-people">${ps.map(x => `<button class="tab${x.key === cur ? ' on' : ''}" type="button" data-pk="person" data-k="${esc(x.key)}"><span>${ic('backpack')}</span>${esc(x.name || x.key)}</button>`).join('')}</div>` : ''}
                 <div class="mh"><h2 id="packlistTitle">${ic('backpack')}Packliste${ps.length > 1 || ps[0].key !== 'gemeinsam' ? ` (${esc(pName(cur))})` : ''}</h2>
-                    <button type="button" class="pk-add" data-pk="add"${can ? '' : ' disabled'}>${ic('plus')}<span>Gegenstand</span></button></div>
+                    <span class="pk-head-acts">${H.role === 'admin' && H.setShown && allPeople().length ? `<button type="button" class="ql-edit" data-pk="people" aria-label="Personen wählen" title="Wer hat eine Packliste?">${ic('users')}</button>` : ''}<button type="button" class="pk-add" data-pk="add"${can ? '' : ' disabled'}>${ic('plus')}<span>Gegenstand</span></button></span></div>
                 <div class="pk-acts">
                     <button class="btn-action ok" type="button" data-pk="all" data-v="1"${can ? '' : ' disabled'}>${ic('checkCircle')}Alle einpacken</button>
                     <button class="btn-action danger" type="button" data-pk="all" data-v="0"${can ? '' : ' disabled'}>${ic('xCircle')}Alle auspacken</button>
@@ -232,6 +255,7 @@
         else if (a === 'edit') { if (it) editItem(it); }
         else if (a === 'del') { if (it && editable() && confirm(`„${it.name}“ löschen?`)) { items = items.filter(i => i !== it); write(() => q(TB.sb.from('travelbase_packlist_items').delete().eq('id', it.id))); } }
         else if (a === 'add') editItem(null);
+        else if (a === 'people') editShown();
         else if (a === 'all') {
             if (!editable()) return;
             const v = b.dataset.v === '1'; items.filter(i => i.person === cur).forEach(i => { i.packed = v; });
