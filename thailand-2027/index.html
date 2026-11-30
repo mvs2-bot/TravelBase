@@ -477,14 +477,17 @@
         /* Filter wie in der Vorlage: Länder als Chips (Vorlage: regions), Suche über alles */
         const PART_LABEL = { thailand: 'Thailand', srilanka: 'Sri Lanka' };
         let currentPart = 'all';
+        /* Regionen aus den Etappen (places[k].region, wie die Vorlage); ohne sie die beiden Länder */
+        const RGN = () => window.TBPlanner && TBPlanner.ready && TBPlanner.regionsOn && TBPlanner.regionsOn() ? TBPlanner : null;
         function renderFilters() {
             $('#qAblauf').oninput = renderPlanTable;
-            const el = $('#ablaufFilters');
-            el.innerHTML = ['all', ...Object.keys(PART_LABEL)].map(k => `<button class="f ${currentPart === k ? 'on' : ''}" data-r="${k}">${k === 'all' ? 'Alle' : esc(PART_LABEL[k])}</button>`).join('');
+            const el = $('#ablaufFilters'), regs = RGN() ? RGN().regionList() : Object.keys(PART_LABEL);
+            if (currentPart !== 'all' && !regs.includes(currentPart)) currentPart = 'all';
+            el.innerHTML = regs.length < 2 ? '' : ['all', ...regs].map(k => `<button class="f ${currentPart === k ? 'on' : ''}" data-r="${esc(k)}">${k === 'all' ? 'Alle' : esc(PART_LABEL[k] && !RGN() ? PART_LABEL[k] : k)}</button>`).join('');
             el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { currentPart = b.dataset.r; renderFilters(); renderPlanTable(); });
         }
 
-        function renderTableAndCards() { renderPlanTable(); }
+        function renderTableAndCards() { renderFilters(); renderPlanTable(); }
 
         function ablaufItems() {
             if (window.TBPlanner && TBPlanner.ready && TBPlanner.ablauf) return TBPlanner.ablauf();
@@ -510,18 +513,20 @@
             $('#ablaufTools').innerHTML = on ? PL.planToolbar('thailand') : '';
             const q = ($('#qAblauf').value || '').toLowerCase(), edit = on && PL.canEdit(), shown = new Set();
             const P = DATA.places || {}, names = keys => keys.map(k => (P[k] || {}).name).filter(Boolean);
-            const html = all.filter(x => currentPart === 'all' || x.plan === currentPart).map(x => {
+            const G = RGN(), regsOf = x => G ? G.dayRegions(x.virtual ? x.v.keys : [], x.iso) : [];
+            const html = all.filter(x => currentPart === 'all' || (G ? regsOf(x).includes(currentPart) : x.plan === currentPart)).map(x => {
+                const rg = regsOf(x);
                 if (x.virtual) {
                     const ns = names(x.v.keys), focus = x.v.keys[x.v.keys.length - 1] || '';
-                    if (q && !(x.name || '').toLowerCase().includes(q)) return null;
+                    if (q && ![x.name, ...rg].join(' ').toLowerCase().includes(q)) return null;
                     return PL.ablaufHtml({ virt: true, attrs: `data-focus="${esc(focus)}" data-iso="${esc(x.iso)}"`, today: x.iso === todayStr, dn: `Tag ${x.v.day}`,
-                        date: fmtISO(x.iso), title: x.name, ideas: PL.ablaufIdeas(ns, shown), add: edit ? x.plan : '', iso: x.iso });
+                        date: fmtISO(x.iso), title: x.name, regions: G ? G.regionBadges(rg) : '', ideas: PL.ablaufIdeas(ns, shown), add: edit ? x.plan : '', iso: x.iso });
                 }
                 const r = x.r;
-                if (q && ![r.day, r.date, r.title, r.details, r.transport, r.hotel, r.region, r.groupTag, r.locName].join(' ').toLowerCase().includes(q)) return null;
+                if (q && ![r.day, r.date, r.title, r.details, r.transport, r.hotel, r.region, r.groupTag, r.locName, ...rg].join(' ').toLowerCase().includes(q)) return null;
                 const regTag = /^[\w-]+$/.test(r.regTag || '') ? r.regTag : '';
                 return PL.ablaufHtml({ attrs: `data-focus="${esc(r.locName || '')}" data-iso="${esc(r.rawDate || '')}"`, today: r.rawDate === todayStr, dn: r.day, date: r.date,
-                    who: groupWho(r.groupTag), regions: r.region ? `<span class="rg ${regTag}">${esc(r.region)}</span>` : '', title: r.title, details: r.details,
+                    who: groupWho(r.groupTag), regions: G ? G.regionBadges(rg) : r.region ? `<span class="rg ${regTag}">${esc(r.region)}</span>` : '', title: r.title, details: r.details,
                     ideas: PL.ablaufIdeas([r.locName], shown), transport: [r.transport], hotel: r.hotel, edit: on ? PL.rowEditBtn(x.plan, x.i) : '' });
             }).filter(Boolean);
             $('#planTableBody').innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${all.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;

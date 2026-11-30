@@ -871,7 +871,7 @@
     function commitPlaces(mutate, more = []) {
         const sync = legPlans();
         const keys = [...new Set(['places', ...(sync.length ? [H.planKey] : []), ...more])];
-        return commit(keys, () => { mutate(); sync.forEach(p => syncPlan(p)); });
+        return commit(keys, () => { mutate(); sync.forEach(p => syncPlan(p)); }).then(ok => { if (ok) setTimeout(fillRegions, 500); return ok; });
     }
     /* Ort umbenannt: Unterkünfte (Thailand: focus über den Namen) und Thailand-Tage (locName) zeigen danach auf den Schlüssel bzw. neuen Namen,
        damit die Zuordnung zur Etappe bleibt; mögliche Aktivitäten (über den Ortsnamen verknüpft) ziehen mit */
@@ -963,6 +963,7 @@
                     ${field('Länge (lng)', inp('lng', cur.lng, 'inputmode="decimal" required'))}
                 </div>
                 ${field('Zeitraum / Datum (Text)', inp('date', cur.date, 'maxlength="80" placeholder="z. B. 12.–15.04. oder Tag 3–5"'))}
+                ${field('Region (für Ablauf und Filter)', inp('region', cur.region, 'maxlength="40" placeholder="leer = Land automatisch"'))}
                 ${field('Notizen', area('desc', cur.desc, 'maxlength="2000"'))}
                 ${persons().length ? `<fieldset class="pl-who"><legend>Wer ist dort?</legend>${persons().map(x => `<label class="pl-check"><input type="checkbox" name="who" value="${esc(pkey(x))}"${!Array.isArray(cur.who) || cur.who.includes(pkey(x)) ? ' checked' : ''}><span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span></label>`).join('')}</fieldset>` : ''}
                 ${cur.kind ? field('Art der Etappe (älter – neue Flüge, Züge usw. als Transport eintragen)', sel('kind', cur.kind || '', KINDS)) : ''}
@@ -1017,7 +1018,12 @@
                     if (renamed) renameRefs(key, oldName, name);
                     const o = P[key] || {};
                     const numbered = f.elements.numbered.checked;
+                    const moved = o.lat != null && (Math.abs(o.lat - lat) > 0.01 || Math.abs(o.lng - lng) > 0.01);
                     Object.assign(o, { name, lat: +lat.toFixed(5), lng: +lng.toFixed(5) });
+                    /* Region: eigener Text bleibt; leer oder (automatisch + verschoben) = neu ermitteln */
+                    const reg = val(f, 'region');
+                    if (!reg || (o.regionAuto && moved && reg === o.region)) { delete o.region; delete o.regionAuto; }
+                    else if (reg !== o.region) { o.region = reg; delete o.regionAuto; }
                     /* Reisende: alle angehakt = kein eigener Eintrag (folgt der Reise) */
                     const who = [...f.querySelectorAll('input[name="who"]')];
                     if (who.length) { const on = who.filter(x => x.checked).map(x => x.value); if (on.length === who.length) delete o.who; else o.who = on; }
@@ -1112,7 +1118,7 @@
         const gen = p && !p.rows.length && m.start && m.end && !(L.on && L.start);
         return `<div class="pl-toolbar">
             <button type="button" class="btn-action" data-pl="row-add" data-plan="${esc(planId)}">${ic('plus')}Tag hinzufügen</button>
-            ${p && !TH() ? `<button type="button" class="btn-action" data-pl="plan-name" data-plan="${esc(planId)}">${ic('pencil')}Umbenennen</button>` : ''}
+            ${p && !TH() && plansOf().length > 1 ? `<button type="button" class="btn-action" data-pl="plan-name" data-plan="${esc(planId)}">${ic('pencil')}Umbenennen</button>` : ''}
             ${byLegs && p && !p.legs ? `<button type="button" class="btn-action ok" data-pl="days-legs" data-plan="${esc(planId)}">${ic('wand')}Tage aus den Etappen anlegen (${L.total + 1} Tage)</button>` : ''}
             ${byLegs && p && p.legs ? `<span class="note pl-legs-on">${ic('route')}Folgt den Etappen – Nächte bei den Stopps ändern</span>` : ''}
             ${gen ? `<button type="button" class="btn-action ok" data-pl="days-gen" data-plan="${esc(planId)}">${ic('wand')}${dn(m.end) - dn(m.start) + 1} leere Tage anlegen (${fmt(m.start)}–${fmt(m.end)})</button>` : ''}
@@ -2485,8 +2491,62 @@
             c.insertAdjacentHTML('beforeend', `<div class="sw-acts"><button type="button" class="sw-edit" data-pl="row-edit" ${d} aria-label="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-pl="row-del" ${d} aria-label="Löschen">${ic('trash')}</button></div>`);
         });
     }
+    /* ---------- Region je Etappe (places[k].region, meist das Land) ----------
+       Wird beim Stopp eingetragen oder, wenn leer, automatisch über Nominatim (zoom 3 = Land) ermittelt und mit regionAuto
+       gespeichert (nur wer bearbeiten darf, max. 1 Anfrage/s). Der Ablauf (Vorlage und Thailand) zeigt die Region des Tages aus
+       seinen Etappen; Filter-Chips = Regionen in Reihenfolge der Route. Ohne Regionen an den Etappen gelten die alten Daten. */
+    const REG_PAL = ['#0e7490', '#15803d', '#b45309', '#7c3aed', '#be123c', '#0369a1', '#4d7c0f', '#a21caf'];
+    const baseKey = k => { const P = places(); return P[k] && P[k].same && P[P[k].same] ? P[k].same : k; };
+    const regionOf = k => { const p = places()[baseKey(k)]; return p && typeof p.region === 'string' ? p.region.trim() : ''; };
+    function regionList() {
+        const out = [];
+        stopList().forEach(x => { const r = regionOf(x.k); if (r && !out.includes(r)) out.push(r); });
+        Object.keys(places()).forEach(k => { const r = regionOf(k); if (r && !out.includes(r)) out.push(r); });
+        return out;
+    }
+    const regionsOn = () => !!H && Object.keys(places()).some(k => regionOf(k));
+    function regionColor(name) {
+        const old = Object.values(raw().regions || {}).find(r => r && r.label === name && r.color);
+        if (old) return color(old.color, REG_PAL[0]);
+        const i = regionList().indexOf(name);
+        return REG_PAL[(i < 0 ? 0 : i) % REG_PAL.length];
+    }
+    /* Regionen eines Tages: über die Etappen-Schlüssel (focus), sonst über das Datum (legDays) */
+    function dayRegions(keys, iso) {
+        let ks = (keys || []).filter(k => places()[k]);
+        if (!ks.some(regionOf) && ISO.test(iso || '')) { const v = legDays().find(x => x.iso === iso); ks = v ? v.keys : []; }
+        return [...new Set(ks.map(regionOf).filter(Boolean))];
+    }
+    const regionBadges = names => (names || []).map(n => `<span class="rg rc" style="--c:${esc(regionColor(n))}">${esc(n)}</span>`).join(' ');
+    let regionRun = false;
+    const regionFail = new Set();
+    async function countryOf(lat, lng) {
+        const wait = 1100 - (Date.now() - lastGeo);
+        if (wait > 0) await new Promise(r => setTimeout(r, wait));
+        lastGeo = Date.now();
+        const u = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=3&accept-language=de&lat=${(+lat).toFixed(4)}&lon=${(+lng).toFixed(4)}`;
+        const r = await TB.withTimeout(fetch(u, { headers: { Accept: 'application/json' } }), 8000);
+        if (!r.ok) return '';
+        const j = await r.json();
+        return String((j && j.address && j.address.country) || '').trim();
+    }
+    async function fillRegions() {
+        if (regionRun || !canEdit() || H.offline || busy || !navigator.onLine) return;
+        const P = places(), todo = Object.keys(P).filter(k => P[k] && !P[k].same && P[k].region == null && valid(P[k]) && !regionFail.has(k)).slice(0, 40);
+        if (!todo.length) return;
+        regionRun = true;
+        const found = {};
+        try {
+            for (const k of todo) { try { const c = await countryOf(P[k].lat, P[k].lng); if (c) found[k] = c; else regionFail.add(k); } catch (e) { regionFail.add(k); } }
+        } finally { regionRun = false; }
+        if (!Object.keys(found).length) return;
+        while (busy) await new Promise(r => setTimeout(r, 500));
+        await commit(['places'], () => { const Q = raw().places || {}; Object.keys(found).forEach(k => { if (Q[k] && Q[k].region == null) { Q[k].region = found[k]; Q[k].regionAuto = true; } }); });
+    }
+
     function init(host) {
         H = host; window.TBPlanner.ready = true; setTimeout(enhanceLists, 0);
+        setTimeout(fillRegions, 2500);
         let t = 0;
         if (window.MutationObserver) new MutationObserver(() => { if (!t) t = requestAnimationFrame(() => { t = 0; swipeCards(); }); }).observe(document.body, { childList: true, subtree: true });
         setTimeout(swipeCards, 0);
@@ -2516,7 +2576,7 @@
             const add = o.add ? `data-pl="row-add" data-plan="${esc(o.add)}" data-iso="${esc(o.iso)}"` : '';
             return {
                 row: `<tr class="row ab-virt${o.today ? ' today-row' : ''}" ${attrs}>
-                <td>${dnB}<div class="dt">${esc(o.date)}</div></td><td></td>
+                <td>${dnB}<div class="dt">${esc(o.date)}</div></td><td>${o.regions || ''}</td>
                 <td><div class="tt">${esc(o.title || 'Reisetag')}</div></td>
                 <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td></tr>`,
                 card: `<div class="card ab-virt" ${attrs}>
@@ -2555,7 +2615,7 @@
     }
 
     window.TBPlanner = {
-        ablaufTitle, ablaufIdeas, ablaufHtml, ablaufNote,
+        ablaufTitle, ablaufIdeas, ablaufHtml, ablaufNote, regionsOn, regionList, dayRegions, regionBadges,
         init, ready: false, canEdit, editable,
         stopList, routeStops, totalKm, kmText, renderStops, mountStops,
         planToolbar, rowEditBtn, editRow, dayOptions, dayLabel, addToDay,

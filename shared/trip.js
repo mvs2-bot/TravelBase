@@ -431,34 +431,38 @@
                 </div>
             </div>`).join('');
         (DATA.plans || []).forEach(p => {
-            if (!planState[p.id] || !(p.rows || []).some(r => (r.regions || []).includes(planState[p.id]))) planState[p.id] = 'all';
+            if (!planState[p.id] || !(RGN() ? RGN().regionList() : [...new Set((p.rows || []).flatMap(r => r.regions || []))]).includes(planState[p.id])) planState[p.id] = 'all';
             $(`.q-input[data-plan="${p.id}"]`).oninput = () => renderPlan(p);
             renderPlanFilters(p);
             renderPlan(p);
         });
     }
+    /* Regionen aus den Etappen (places[k].region, shared/planner.js), sobald eine Etappe eine hat; sonst alte rows[].regions */
+    const RGN = () => window.TBPlanner && TBPlanner.ready && TBPlanner.regionsOn && TBPlanner.regionsOn() ? TBPlanner : null;
+    const rowRegions = r => RGN() ? RGN().dayRegions(r.focus, r.from) : (r.regions || []);
+    const regLabel = k => RGN() ? k : (REG()[k] || { label: k }).label;
     function renderPlanFilters(p) {
-        const regs = [...new Set(p.rows.flatMap(r => r.regions || []))];
+        const regs = RGN() ? RGN().regionList() : [...new Set(p.rows.flatMap(r => r.regions || []))];
         const el = $(`.plan-filters[data-plan="${p.id}"]`);
         if (regs.length < 2) { el.innerHTML = ''; return; }
-        el.innerHTML = ['all', ...regs].map(k => `<button class="f ${planState[p.id] === k ? 'on' : ''}" data-r="${esc(k)}">${k === 'all' ? 'Alle' : esc((REG()[k] || { label: k }).label)}</button>`).join('');
+        el.innerHTML = ['all', ...regs].map(k => `<button class="f ${planState[p.id] === k ? 'on' : ''}" data-r="${esc(k)}">${k === 'all' ? 'Alle' : esc(regLabel(k))}</button>`).join('');
         el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { planState[p.id] = b.dataset.r; renderPlanFilters(p); renderPlan(p); });
     }
     function renderPlan(p) {
         const q = ($(`.q-input[data-plan="${p.id}"]`).value || '').toLowerCase();
         const sel = planState[p.id];
-        const rows = p.rows.filter(r => (sel === 'all' || (r.regions || []).includes(sel)) &&
-            (!q || [r.day, r.date, r.title, r.details, r.transport, r.hotel, ...(r.extra || []), ...(r.regions || []).map(k => (REG()[k] || {}).label)].join(' ').toLowerCase().includes(q)));
+        const rows = p.rows.filter(r => (sel === 'all' || rowRegions(r).includes(sel)) &&
+            (!q || [r.day, r.date, r.title, r.details, r.transport, r.hotel, ...(r.extra || []), ...rowRegions(r).map(regLabel)].join(' ').toLowerCase().includes(q)));
         const dnCls = p.color ? ' alt' : '', dnStyle = p.color ? ` style="--c:${col(p.color)}"` : '';
         const PL = window.TBPlanner, edit = i => PL && PL.ready ? PL.rowEditBtn(p.id, i) : '';
         const tbody = $(`tbody[data-plan="${p.id}"]`), cards = $(`.cards[data-plan="${p.id}"]`);
         /* Tage aus den Etappen, die noch keinen Eintrag haben (nur im ersten Ablauf), dazu die Ideen aus „Mögliche Aktivitäten“ */
         const virt = [];
-        if (PL && PL.ready && PL.legDays && p === (DATA.plans || [])[0] && sel === 'all') {
+        if (PL && PL.ready && PL.legDays && p === (DATA.plans || [])[0] && (sel === 'all' || RGN())) {
             const seen = new Set();
             p.rows.forEach(r => { if (!r.from) return; for (let d = dayNum(r.from); d <= dayNum(r.to || r.from) && d - dayNum(r.from) < 400; d++) seen.add(new Date(d * 864e5).toISOString().slice(0, 10)); });
             const P = DATA.places || {};
-            PL.legDays().forEach(v => { if (seen.has(v.iso)) return; const name = v.keys.map(k => (P[k] || {}).name || k).filter((x, i, a) => a.indexOf(x) === i).join(' → '); if (!q || name.toLowerCase().includes(q)) virt.push({ v, name }); });
+            PL.legDays().forEach(v => { if (seen.has(v.iso)) return; const name = v.keys.map(k => (P[k] || {}).name || k).filter((x, i, a) => a.indexOf(x) === i).join(' → '); const rg = RGN() ? RGN().dayRegions(v.keys, v.iso) : []; if (sel !== 'all' && !rg.includes(sel)) return; if (!q || [name, ...rg].join(' ').toLowerCase().includes(q)) virt.push({ v, name, rg }); });
         }
         /* gespeicherte und Etappen-Tage nach Datum mischen */
         const items = [];
@@ -470,10 +474,10 @@
         const shown = new Set(), names = keys => (keys || []).map(k => (DATA.places[k] || {}).name);
         const html = items.map(x => PL.ablaufHtml(x.v ? {
             virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
-            date: fmtDM(x.v.iso), title: x.name, ideas: PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso
+            date: fmtDM(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso
         } : {
             attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: x.r.date, who: whoBadge(x.r),
-            regions: (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: PL.ablaufIdeas(names(x.r.focus), shown),
+            regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: PL.ablaufIdeas(names(x.r.focus), shown),
             transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
         }));
         tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
