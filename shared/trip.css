@@ -1657,6 +1657,25 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
 .bd-mini li em { margin-left: auto; font-style: normal; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .bd-mini li small + em { margin-left: 10px; min-width: 80px; text-align: right; }
 .bd-mini .pos { color: var(--ok); }
+.bd-person[data-bd] { cursor: pointer; transition: background .15s; }
+.bd-person[data-bd]:hover, .bd-mini-btn:hover { background: var(--hover); }
+.bd-person[data-bd]:focus-visible, .bd-mini-btn:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; }
+.bd-p-name .ic { width: 14px; height: 14px; color: var(--mute); }
+.bd-mini-btn { cursor: pointer; border-radius: 8px; padding: 0 4px; }
+.bd-st.owe { background: var(--danger-soft); color: var(--danger); }
+.bd-ps .bd-kpis { margin-bottom: 14px; }
+.bd-ps h3 { display: flex; align-items: center; gap: 6px; font-size: var(--fs-s); font-weight: 600; color: var(--ink); margin: 12px 0 6px; }
+.bd-ps h3 .ic { width: 16px; height: 16px; color: var(--p1); }
+.bd-ps h3 small { font-size: var(--fs-2xs); color: var(--mute); background: var(--well); border-radius: 999px; padding: 0 6px; }
+.bd-ps h3 em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
+.bd-ps-grp ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.bd-ps-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: var(--radius-s); background: var(--well); font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.bd-ps-row:hover { background: var(--hover); }
+.bd-ps-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bd-ps-txt b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-ps-txt small { font-size: var(--fs-xs); color: var(--mute); }
+.bd-ps-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bd-ps-amt b { color: var(--ink); }
 .bd-mini .neg { color: var(--danger); }
 .bd-count { font-size: var(--fs-xs); font-weight: 600; color: var(--mute); background: var(--well); border-radius: 999px; padding: 1px 8px; }
 .bd-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
