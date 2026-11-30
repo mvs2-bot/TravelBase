@@ -1162,7 +1162,8 @@
         function initBudget() {
             if (!window.TBBudget || !RES || (ROLE !== 'admin' && ROLE !== 'member')) return;
             TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [],
-                stations: () => [...((DATA.stations || {}).th || []), ...((DATA.stations || {}).sl || [])], flights: () => DATA.flights || [] });
+                stations: () => [...((DATA.stations || {}).th || []), ...((DATA.stations || {}).sl || [])], flights: () => DATA.flights || [],
+                main: () => DATA.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { DATA.budgetMain = list; }) });
         }
         /* Hinweis oben: Storno-Fristen in den nächsten 7 Tagen oder abgelaufen */
         function renderCancelBanner() {
