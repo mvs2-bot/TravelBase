@@ -163,12 +163,13 @@
                 <small>${c.n} ${c.n === 1 ? 'Eintrag' : 'Einträge'}${c.plan ? ` · ${esc(money(c.plan))} geplant` : ''}</small></span></button>`).join('')
             : '<p class="note">Noch keine Ausgaben.</p>';
         /* je Person: Anteil (geplant + bezahlt) gesamt und je Kategorie; Ausgelegt/Saldo nur im eingeklappten Ausgleich */
-        const shareAll = {}, sharePaid = {}, shareCat = {};
+        const shareAll = {}, sharePaid = {}, shareCat = {}, cntCat = {};
         rows.forEach(r => {
             const t = eur(r), f = t > 0.004 ? Math.min(1, paidEur(r) / t) : 0, c = CAT[r.category] ? r.category : 'visa_other';
             Object.entries(shares(r)).forEach(([p, v]) => {
                 shareAll[p] = (shareAll[p] || 0) + v; sharePaid[p] = (sharePaid[p] || 0) + v * f;
                 (shareCat[p] = shareCat[p] || {})[c] = (shareCat[p][c] || 0) + v;
+                if (v > 0.004) (cntCat[p] = cntCat[p] || {})[c] = (cntCat[p][c] || 0) + 1;
             });
         });
         /* ausgelegt = für andere vorgestreckt (ausgelegte Ausgabe ohne den eigenen Anteil); „jeder selbst“ zählt nicht */
@@ -187,7 +188,7 @@
                 <div class="bd-p-top"><span class="bd-p-name">${dot(k)}<b>${esc(pName(k))}</b></span><em>${esc(money(all))}</em></div>
                 ${all > 0.004 ? `<span class="bd-bar" role="img" aria-label="${esc(`${money(pd)} bezahlt, ${money(all - pd)} geplant`)}"><i class="bd-bar-paid" style="width:${pct(pd, all)}%"></i><i class="bd-bar-plan" style="width:${pct(all - pd, all)}%"></i></span>
                 <small class="bd-p-sub">${esc(money(pd))} bezahlt${all - pd > 0.004 ? ` · ${esc(money(all - pd))} geplant` : ''}</small>` : '<small class="bd-p-sub">Noch keine Ausgaben.</small>'}
-                ${cats.length ? `<ul class="bd-pc">${cats.map(([c, v]) => `<li><span class="bd-pc-ic">${ic(CAT[c].i)}</span><span class="bd-pc-l">${esc(CAT[c].l)}</span><span class="bd-pc-bar"><i style="width:${pct(v, maxC)}%"></i></span><em>${esc(money(v))}</em></li>`).join('')}</ul>` : ''}
+                ${cats.length ? `<ul class="bd-pc">${cats.map(([c, v]) => `<li><span class="bd-pc-ic">${ic(CAT[c].i)}</span><span class="bd-pc-l">${esc(CAT[c].l)}${(cntCat[k] || {})[c] ? ` <small>${(cntCat[k] || {})[c]}</small>` : ''}</span><span class="bd-pc-bar"><i style="width:${pct(v, maxC)}%"></i></span><em>${esc(money(v))}</em></li>`).join('')}</ul>` : ''}
             </div>`;
         };
         const othersHtml = others.length ? `<details class="bd-fold bd-others"${filt.person && others.includes(filt.person) ? ' open' : ''}><summary>${ic('chevronRight')}<span>Weitere Personen <small>(${others.length})</small></span><em>${esc(money(others.reduce((n, k) => n + (shareAll[k] || 0), 0)))}</em></summary>
