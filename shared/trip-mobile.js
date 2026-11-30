@@ -15,7 +15,7 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ic = n => window.tbIcon ? tbIcon(n) : '';
     const KEY = 'travelbase-trip-view:' + location.pathname + ((r => r ? '?r=' + r : '')(new URLSearchParams(location.search).get('r')));
-    let data = {}, home = null, routeView = null, bar = null, sideBuild = null;
+    let data = {}, home = null, routeView = null, routeList = null, routeMap = null, bar = null, sideBuild = null;
     const ALL_TABS = [['home', 'Start', 'home'], ['stops', 'Etappen', 'route'], ['mapview', 'Karte', 'map'], ['route', 'Route', 'pin'], ['misc', 'Infos', 'info']];
     const MAIN_HINT = 'Hier planst du die Reise';
     /* Etappen nur, wenn die Seite den Bereich hat */
@@ -153,7 +153,7 @@
         const datesOf = w => String(w || '').split(' · ').filter(x => !NRX.test(x.trim())).join(' · ');
         /* Nummern öffnen die möglichen Aktivitäten des Orts (shared/activities.js), sobald geladen */
         const act = window.TBActivities && TBActivities.ready;
-        if (routeView) routeView.innerHTML = stops.length ? `<div class="box m-route">
+        if (routeList) routeList.innerHTML = stops.length ? `<div class="box m-route">
                 <h2>${ic('pin')}Route · ${stops.length} Stationen</h2>
                 ${hasStops() ? `<p class="note m-src">${ic('sparkles')}Aus den Etappen – Änderungen dort eintragen.</p>` : ''}
                 <div class="m-tl">${stops.map(s => `<div class="m-stop${s.now ? ' now' : ''}" style="--c:${esc(s.color || 'var(--p1)')}">${act
@@ -250,6 +250,27 @@
         build();
     }
 
+    /* PC (ab 1100 px): in der Route steht die vorhandene Karte (#mapBox) rechts daneben. Die Karte wird nur umgehängt,
+       beim Verlassen der Route kommt sie an ihren Platz zurück; Leaflet passt sich über das resize-Ereignis an. */
+    function routeWithMap() {
+        const wq = matchMedia('(min-width: 1100px)');
+        let slot = null;
+        const sync = () => {
+            const box = document.getElementById('mapBox');
+            if (!box || !routeMap) return;
+            const want = wq.matches && document.body.classList.contains('m-route');
+            const inside = box.parentElement === routeMap;
+            if (want === inside) return;
+            if (want) { slot = document.createComment('mapBox'); box.before(slot); routeMap.appendChild(box); }
+            else if (slot && slot.parentNode) { slot.replaceWith(box); slot = null; }
+            routeView.classList.toggle('with-map', want);
+            requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+        };
+        new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        wq.addEventListener('change', sync);
+        sync();
+    }
+
     function init() {
         const header = document.querySelector('.sticky-header header');
         const sticky = document.querySelector('.sticky-header');
@@ -267,7 +288,12 @@
         home.id = 'tripHome'; home.className = 'm-home-view';
         routeView = document.createElement('section');
         routeView.id = 'tripRoute'; routeView.className = 'm-route-view';
+        /* Liste (wird neu gezeichnet) und Platz für die Karte daneben (PC, siehe routeWithMap) */
+        routeList = document.createElement('div'); routeList.className = 'm-route-list';
+        routeMap = document.createElement('div'); routeMap.className = 'm-route-map';
+        routeView.append(routeList, routeMap);
         sticky.after(home, routeView);
+        routeWithMap();
         /* Schwebende Leiste unten (nur Handy, siehe trip.css) */
         bar = document.createElement('nav');
         bar.className = 'm-tabbar'; bar.setAttribute('aria-label', 'Reise');
