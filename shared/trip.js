@@ -66,6 +66,11 @@
     let LEG_END = false;
     function derive() {
         DATA = clone(RAW);
+        /* Jede Reise hat für Admins/Mitreisende alle Bereiche wie Thailand: To-Dos und mögliche Aktivitäten auch ohne Eintrag in den Daten */
+        if (canEdit()) {
+            if (!DATA.todos) DATA.todos = { tags: [{ label: 'Allgemein' }], defaults: [] };
+            if (DATA.activities == null) DATA.activities = true;
+        }
         applyChosenStart(RES.trip);
         applyLegs();
     }
@@ -188,6 +193,9 @@
         // To-Dos als eigener Bereich; eine ältere Seite aus dem Cache ohne #todos zeigt sie weiter unter „Infos & mehr“
         const todoPane = DATA.todos && !!$('#todos');
         if (todoPane) s.push({ id: 'todos', icon: ic('checkCircle'), label: 'To-Dos' });
+        /* Budget & Kostensplit (shared/budget.js): nur Admins und Mitreisende, Gäste nie */
+        if (canEdit() && window.TBPack) s.push({ id: 'pack', icon: ic('backpack'), label: 'Packliste & Gewicht' });
+        if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Budget & Kosten' });
         if ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
         if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
         if (DATA.climate) s.push({ id: 'climate', icon: ic('cloudSun'), label: 'Klima & Wetter' });
@@ -198,6 +206,8 @@
         SECTIONS = sections();
         if (DATA.activities && !$('#activities')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="activities" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'acc') && !$('#acc')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="acc" class="pane"></div>');
+        if (SECTIONS.some(x => x.id === 'pack') && !$('#pack')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="pack" class="pane"></div>');
+        if (SECTIONS.some(x => x.id === 'budget') && !$('#budget')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="budget" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'stops') && !$('#stops')) $('#mapview').insertAdjacentHTML('afterend', '<div id="stops" class="pane"></div>');
         const tabs = SECTIONS.filter(s => s.tab);
         $('#tabs').style.setProperty('--tab-count', tabs.length + 1);
@@ -852,6 +862,25 @@
             focusPlace: k => focusPlaces([k])
         });
     }
+    /* Budget & Kostensplit: Reisende, Unterkünfte und Transporte kommen live aus RAW */
+    function initBudget() {
+        if (!window.TBBudget || !canEdit() || !RES) return;
+        const stations = () => Array.isArray(RAW.stations) ? RAW.stations : RAW.stations && typeof RAW.stations === 'object' ? Object.values(RAW.stations).filter(Array.isArray).flat() : [];
+        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [] });
+    }
+    function initPack() {
+        if (window.TBPack && canEdit() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, persons: () => DATA.persons || [] });
+    }
+    /* Ältere Reise-Seite aus dem Cache ohne budget.js / packlist.js: bei Bedarf nachladen */
+    function ensureBudget() {
+        if (!canEdit()) return Promise.resolve();
+        const add = (have, src) => have ? Promise.resolve() : new Promise(res => {
+            const sc = document.createElement('script');
+            sc.src = src; sc.onload = sc.onerror = () => res();
+            document.head.appendChild(sc);
+        });
+        return Promise.all([add(window.TBBudget, '../shared/budget.js'), add(window.TBPack, '../shared/packlist.js')]);
+    }
     function renderAcc() {
         const pane = $('#acc');
         if (pane && window.TBPlanner && TBPlanner.ready && SECTIONS.some(x => x.id === 'acc')) TBPlanner.renderAcc(pane);
@@ -883,6 +912,8 @@
         safe(renderMisc);
         safe(renderAcc);
         safe(mobileData);
+        safe(() => { if (window.TBBudget && TBBudget.ready) TBBudget.refresh(); });
+        safe(() => { if (window.TBPack && TBPack.ready) TBPack.refresh(); });
         if (keep) {
             document.querySelectorAll('.tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.t === keep));
             document.querySelectorAll('.pane').forEach(x => x.classList.toggle('on', x.id === keep));
@@ -934,6 +965,7 @@
             $('#tbLimited').innerHTML = ic('eye') + `<span>Du siehst die Route und den Zeitraum. Weitere Details sind nur für ${m.detailsFor === 'admin' ? 'den Admin' : 'Mitreisende'} sichtbar.</span>`;
         }
         await ensurePlanner();
+        await ensureBudget();
         safe(initPlanner);
         safe(renderHeader);
         safe(renderNav);
@@ -943,6 +975,8 @@
         safe(renderMisc);
         safe(renderAcc);
         safe(initTodos);
+        safe(initBudget);
+        safe(initPack);
         tabFromHash();
         window.addEventListener('hashchange', tabFromHash);
         safe(mobileData);

@@ -27,6 +27,8 @@
     <script src="../shared/trip-mobile.js"></script>
     <script src="../shared/flights.js"></script>
     <script src="../shared/planner.js"></script>
+    <script src="../shared/budget.js"></script>
+    <script src="../shared/packlist.js"></script>
     <script src="../shared/profile.js"></script>
     <script src="../shared/ios-nav.js" defer></script>
 </head>
@@ -147,6 +149,12 @@
             <p class="note" id="todoEmpty" hidden>Keine To-Dos zur Suche gefunden.</p>
         </div>
     </div>
+
+    <!-- Packliste & Gewicht (Inhalt aus shared/packlist.js, nur Admins und Mitreisende) -->
+    <div id="pack" class="pane"></div>
+
+    <!-- Budget & Kostensplit (Inhalt aus shared/budget.js, nur Admins und Mitreisende) -->
+    <div id="budget" class="pane"></div>
 
     <div id="flights" class="pane">
         <div class="box">

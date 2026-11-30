@@ -26,7 +26,7 @@ verwaltung.html       nur Weiterleitung auf /admin.html (Dashboard-Root-Repo)
 reise/index.html      **die** Reiseseite (Vorlage) für alle Reisen außer Thailand: `reise/?r=<slug>` (TRIP_SLUG aus `?r=`, sonst letzter Pfadteil)
 <slug>/index.html     alte Ordner: identische Weiterleitung auf `../reise/?r=<Ordnername>` (Hash/Query bleiben); keine neuen anlegen
 404.html              GitHub Pages: `/TravelBase/<slug>/` ohne Ordner → `reise/?r=<slug>` (Dashboard-Links `/TravelBase/<slug>/` gehen so immer)
-thailand-2027/        Sonderfall: eigene, große Seite mit Inline-JS (eigene To-Do-, Packlisten- und Aktivitäten-Logik), nutzt aber trip.css und die shared-Module
+thailand-2027/        Sonderfall: eigene, große Seite mit Inline-JS (eigene To-Do-, Packlisten- und Aktivitäten-Logik; Packlisten-Import/Gepäcklimit über `TBPack`-Helfer), nutzt aber trip.css und die shared-Module
 sw.js, manifest.json  ein Service Worker / eine PWA für Übersicht und alle Reisen (Scope ./)
 icons/                PWA-Icons
 ```
@@ -50,6 +50,8 @@ Import-Skripte mit Reisedaten gehören **nicht** ins Repo.
 | `trip.css` | Design-System + Layout für Vorlage **und** Thailand, inkl. Mobile-Ansicht (< 768 px). |
 | `trip-mobile.js` | `TBTripMobile`: Handy-Ansicht im iOS-Einstellungen-Stil (Start-Übersicht, Route-Zeitstrahl, Zurück-Button) + schwebende Tabbar *Start · Karte · (Etappen) · Route · Infos* (Etappen nur, wenn die Seite `.pop-btn[data-t="stops"]` hat). Daten kommen per `setData()/setTile()` von der Seite. Braucht `.pop-btn[data-t]` und `.pane`. Desktop unverändert. |
 | `activities.js` | `TBActivities.init({ tripId, slug, stops })` / `open(name, num, el)`: mögliche Aktivitäten pro Ort (Unterseite `#activities` + Modal), Tabelle `travelbase_activities`, verknüpft über `trip_id + location_name`. Kategorien (`tags`, farbige Chips mit Symbol über `data-tag`/`TAG_IC`), `done`, „In Ablauf übernehmen“ (`planned_day`, über `TBPlanner.addToDay`); ohne die neuen Spalten läuft es im alten Umfang. `setStops()` nach Änderungen. |
+| `budget.js` | `TBBudget.init(host)` (`persons/stations/flights`): Bereich `#budget` (nur admin/member), Tabelle `travelbase_expenses`: Kennzahlen Geplant/Bezahlt, Kategorien, pro Person, Ausgleichs-Bilanz (nur bezahlte mit `paid_by`), Filter, Tabelle (≥ 768 px) / Karten (Handy), Sheet mit Währung + Kurs (`exchange_rate_eur`), Aufteilung `split_with` (Schema im Dateikopf), „Kosten aus Unterkünften & Flügen übernehmen“ (`price`/`price_value`, ohne Duplikate über `linked_ref`). `refresh()` nach Änderungen. |
+| `packlist.js` | `TBPack.mount(host)`: Packliste der Vorlage (`#pack`, Personen = `persons`, Tabelle `travelbase_packlist_items`), gemeinsame Ausrüstung (`shared`, `person` = trägt), Gepäcklimit je Packort (`travelbase_pack_limits`), Import aus anderer Reise (RPC `travelbase_copy_packlist`), CSV. Helfer `loadLimits/limitBars/limitsSheet/importDialog` nutzt auch Thailand. |
 | `flights.js` | `tbFlights.isCard(f)` / `card(f)`: strukturierte Karten für Flug/Zug/Fähre/Bus/Mietwagen (`mode`, Schema im Dateikopf); alte Text-Einträge bleiben kompatibel. |
 | `icons.js` | SVG-Sprite + `tbIcon(name, cls)`. |
 | `profile.js` | Profil-Button `#tbProfileBtn` + Menü (Name, Rolle, Cloud-Sync-Status, Dashboard, `/konto.html`, `/admin.html`, Abmelden). Liest `overall_profiles` und RPC `overall_app_role`. |
@@ -57,7 +59,7 @@ Import-Skripte mit Reisedaten gehören **nicht** ins Repo.
 | `ios-nav.js` | **Kopie** – Original in `mvs2-bot.github.io`. Zurück/Neu-laden-Leiste nur für installierte iOS-Web-Apps (`navigator.standalone`), Test mit `?iosnav=1`. |
 | `flags.css` | Flaggen-Emoji-Schrift (Windows-Fix). |
 
-Ladereihenfolge in jeder Seite: supabase-js → `icons.js` → `config.js` → `travelbase.js` → `overall-account.js` → (`trip-mobile.js`, `flights.js`, `planner.js`) → `profile.js` → `trip.js`/Inline-Code; `ios-nav.js` mit `defer`.
+Ladereihenfolge in jeder Seite: supabase-js → `icons.js` → `config.js` → `travelbase.js` → `overall-account.js` → (`trip-mobile.js`, `flights.js`, `planner.js`, `budget.js`, `packlist.js`) → `profile.js` → `trip.js`/Inline-Code; `ios-nav.js` mit `defer`.
 Module greifen defensiv aufeinander zu (`window.tbIcon ? tbIcon(n) : ''`), weil ältere Seiten aus dem Cache Teile evtl. nicht haben.
 
 ## Daten & Offline
@@ -163,6 +165,7 @@ Module greifen defensiv aufeinander zu (`window.tbIcon ? tbIcon(n) : ''`), weil 
   Alte Import-Angaben `stations[].bookings` (`name`, `room`, `by`, `cancel`, `maps`) sind nicht editierbar: Beim Bearbeiten stehen sie in der Notiz
   und werden beim Speichern entfernt (`maps` → `s.maps`, falls leer); Admins sehen sonst ein Banner „In Notizen übernehmen“ für alle. Bereits in der Notiz enthaltene Angaben werden nicht doppelt angezeigt.
   `TB.tripSummaries()` (RPC `travelbase_trip_summaries`) liefert Stopps/Unterkünfte/Storno-Warnungen für die Übersicht; „x/y Unterkünfte gebucht“ zählt wie die Unterkünfte-Seite (`stays_booked` / `stays_booked + stays_open + stays_missing`, ohne „Keine nötig“ und Etappen ohne Unterkunftsbedarf).
+- **Alle Bereiche für jede Reise:** Admins/Mitreisende sehen in der Vorlage immer To-Dos, Mögliche Aktivitäten, Packliste und Budget (`derive()` setzt `todos`/`activities` als Vorgabe), Gäste nie.
 - `exportBackup()` (nur Admins): JSON aller `BACKUP_TABLES` der Reisen, auf denen man Admin ist – läuft mit dem Login des Admins, RLS gilt.
   Neue `travelbase_`-Tabellen dort ergänzen.
 - **Alte Reisen (Import, ohne Nummern/Nächte, Daten bleiben unverändert):** `stopList` ordnet die Etappen nach dem ersten Datum des Orts
