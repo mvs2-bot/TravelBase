@@ -535,7 +535,8 @@
             }).filter(Boolean);
             $('#planTableBody').innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${all.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
             $('#mobileCards').innerHTML = html.map(h => h.card).join('');
-            const pick = e => { if (e.target.closest('.row-edit, a, [data-pl]')) return; const el = e.target.closest('[data-focus]'); if (el) focusMap(el.dataset.focus, el.dataset.iso); };
+            /* Antippen = Hinweis auf Bearbeiten (wie die Vorlage), kein Sprung zur Karte mehr */
+            const pick = e => PL && PL.hintEdit && PL.hintEdit(e);
             $('#planTableBody').onclick = pick; $('#mobileCards').onclick = pick;
         }
 
