@@ -270,8 +270,8 @@
        Wird bei jedem Rendern neu berechnet, weil die Aktivitäten erst nach den Etappen geladen werden. */
     function buildPlaces() {
         const seen = new Set();
-        /* hide: Etappe mit „nicht bei den möglichen Aktivitäten“ – auch ihre gespeicherten Aktivitäten bleiben ausgeblendet */
-        places = stopsIn.filter(s => s.name && !seen.has(s.name) && seen.add(s.name) && !s.hide);
+        /* hide: Etappe mit „nicht bei den möglichen Aktivitäten“ – bleibt sichtbar, sobald sie Aktivitäten hat (Einträge haben Vorrang vor dem Häkchen) */
+        places = stopsIn.filter(s => s.name && !seen.has(s.name) && seen.add(s.name) && (!s.hide || forLoc(s.name).length));
         list.forEach(a => { if (a.location_name && !seen.has(a.location_name)) { seen.add(a.location_name); places.push({ name: a.location_name }); } });
     }
     /* Alte Ortsnamen (z. B. „3. Udon Thani“, „Bangkok Stadtzentrum“, „Chiang Mai (Altstadt)“) eindeutig einer Etappe zuordnen und dort eintragen */

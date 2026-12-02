@@ -379,6 +379,8 @@
     const nightsWord = n => n === 1 ? 'Nacht' : 'Nächte';
     /* Etappe braucht eine Unterkunft: Nächte > 0 und nicht als „Keine Unterkunft nötig“ markiert (places[k].noStay, z. B. Nachtflug) */
     const needsStay = g => g.n > 0 && !g.p.noStay && !g.p.kind;
+    /* Abschnitt bei den Unterkünften: Etappen, die eine brauchen, und solche mit eingetragener Unterkunft (Einträge haben Vorrang vor „Keine Unterkunft nötig“) */
+    const showsStay = (g, all) => needsStay(g) || (g.n > 0 && all.some(s => stayKey(s) === g.k));
     /* Art der Etappe: places[k].kind = 'arrive' (Anreise) | 'depart' (Abreise), z. B. lange Flüge mit Nächten; sonst Aufenthalt */
     const KINDS = [['', 'Aufenthalt'], ['arrive', 'Anreise'], ['depart', 'Abreise']];
     const kindLabel = k => (KINDS.find(x => x[0] === k) || ['', ''])[1];
@@ -972,7 +974,7 @@
     }
     /* Etappe anzeigen in: Unterkünfte (noStay), Route (noRoute), mögliche Aktivitäten (noActs), Ideenspeicher (noIdeas); angehakt = anzeigen */
     const SHOW_IN = [['noStay', 'Unterkünfte (aus = keine nötig, z. B. Flug, Nachtzug)'], ['noRoute', 'Route'], ['noActs', 'Mögliche Aktivitäten'], ['noIdeas', 'Ideenspeicher']];
-    const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || (k !== 'noActs' && k !== 'noIdeas')).map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${p[k] ? '' : ' checked'}><span>${l}</span></label>`).join('')}</fieldset>`;
+    const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || (k !== 'noActs' && k !== 'noIdeas')).map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${p[k] ? '' : ' checked'}><span>${l}</span></label>`).join('')}<small class="note">Gibt es für die Etappe schon Unterkünfte, Aktivitäten oder Ideen, erscheint sie dort trotzdem.</small></fieldset>`;
     const readShowIn = (f, o) => SHOW_IN.forEach(([k]) => { const c = f.elements[k]; if (c) { if (c.checked) delete o[k]; else o[k] = true; } });
     function editStop(k, at) {
         if (!editable()) return;
@@ -1611,7 +1613,7 @@
         /* Etappen (mit Nächten) als Abschnitte */
         const g0 = gs[0] || { id: '' };
         const used = new Set();
-        const legSecs = L.list.filter(needsStay).map(x => {
+        const legSecs = L.list.filter(x => showsStay(x, all)).map(x => {
             const stays = [];
             gs.forEach(g => g.list.forEach((s, i) => { if (stayKey(s) === x.k) { used.add(s); if (match(s)) stays.push({ s, g, i }); } }));
             const bn = bookedNights(x);
@@ -1635,7 +1637,7 @@
             </section>`;
         }).join('');
         /* Etappen ohne Übernachtung bzw. „Keine Unterkunft nötig“: zugeordnete, nicht gebuchte Einträge ausblenden */
-        const skip = new Set(L.list.filter(x => !needsStay(x)).map(x => x.k));
+        const skip = new Set(L.list.filter(x => !showsStay(x, all)).map(x => x.k));
         if (skip.size) all.forEach(s => { if (!used.has(s) && S.status(s) !== 'booked' && skip.has(stayKey(s))) used.add(s); });
         const openN = all.filter(s => S.status(s) === 'open' && !skip.has(stayKey(s))).length;
         /* übrige Unterkünfte (ohne Etappe), nach Gruppen */
@@ -1653,7 +1655,7 @@
             </section>`;
         }).join('');
         /* Kopf: gebuchte Nächte über alle Etappen (sonst über alle Unterkünfte) */
-        const LS = L.list.filter(needsStay);
+        const LS = L.list.filter(x => showsStay(x, all));
         const legN = LS.reduce((n, x) => n + x.n, 0);
         const bookedN = legN ? LS.reduce((n, x) => n + bookedNights(x), 0)
             : all.filter(s => S.status(s) === 'booked').reduce((n, s) => n + S.nights(s), 0);
