@@ -14,7 +14,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="TravelBase">
     <link rel="stylesheet" href="shared/flags.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
     <script src="shared/icons.js"></script>
     <script src="shared/config.js"></script>
     <script src="shared/travelbase.js"></script>
@@ -81,7 +81,7 @@
     .banner .ic { margin-top: 1px; }
 
     /* Login */
-    .login-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .login-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 460px; margin: 0 auto; }
     form { display: flex; flex-direction: column; gap: 12px; }
     label { font-size: var(--fs-xs); font-weight: 500; color: var(--mute); display: flex; flex-direction: column; gap: 4px; }
     input[type=email], input[type=password], input[type=date] { background: var(--well); border: 0; border-radius: 10px; padding: 10px 12px; font-size: 16px; color: var(--ink); }
@@ -95,9 +95,6 @@
     .link-btn:hover { text-decoration: underline; }
 
     /* Flaggen ohne Login */
-    .flag-row { display: flex; flex-wrap: wrap; gap: 10px; }
-    .flag-chip { display: flex; gap: 4px; background: var(--well); border-radius: 14px; padding: 10px 14px; font-size: 32px; line-height: 1; }
-    .flag-empty { font-size: var(--fs-s); color: var(--mute); }
 
     /* Reise-Karten */
     .trip-section + .trip-section { margin-top: 8px; }
@@ -244,9 +241,7 @@
         h1 { font-size: 18px; }
         .sub { font-size: var(--fs-xs); }
         
-        .login-grid { grid-template-columns: 1fr; }
         .box { padding: 16px; border-radius: 16px; }
-        .flag-chip { font-size: 28px; padding: 8px 11px; }
     }
 
     /* Ladeanzeige beim Start (verschwindet, sobald Anmeldung oder Reisen da sind) */
@@ -340,7 +335,7 @@
         #tripList .trip-section.upcoming .trip-card:first-child .trip-title { font-size: 22px; }
         #tripList .trip-section.upcoming .trip-card:first-child .trip-sub { font-size: var(--fs); }
         /* Anmeldung: mittig und etwas abgesetzt statt über die ganze Breite */
-        .login-grid { max-width: 920px; margin: 32px auto 0; }
+        .login-grid { max-width: 460px; margin: 32px auto 0; }
         #viewRecovery .box { max-width: 520px; margin: 32px auto 0; }
     }
     /* Ansicht Kacheln ↔ Liste (nur ab 768 px; Umschalter rechts in der Zeile der ersten Überschrift) */
@@ -441,11 +436,6 @@
                     <button class="link-btn" type="button" id="hideReset"><svg class="ic"><use href="#i-chevronLeft"></use></svg>Zurück zur Anmeldung</button>
                 </form>
                 <div id="loginMsg" class="msg" hidden></div>
-            </div>
-            <div class="box">
-                <h2><svg class="ic"><use href="#i-globe"></use></svg>Unsere Reisen</h2>
-                <p class="note">Details sind nur nach dem Anmelden sichtbar.</p>
-                <div class="flag-row" id="publicFlags"><span class="flag-empty">Lade …</span></div>
             </div>
         </div>
     </section>
@@ -720,10 +710,6 @@
     /* Ansicht: nicht angemeldet */
     async function renderLoggedOut() {
         show($('#viewLoggedIn'), false); show($('#viewRecovery'), false); show($('#viewLoggedOut')); appChrome(false);
-        const flags = await TB.publicFlags();
-        $('#publicFlags').innerHTML = flags.length
-            ? flags.map(f => `<span class="flag-chip">${f.map(esc).join('')}</span>`).join('')
-            : '<span class="flag-empty">Noch keine Reisen eingetragen.</span>';
     }
 
     /* Ansicht: angemeldet */

@@ -39,19 +39,6 @@
         }
     }
 
-    /* Flaggen aller Reisen – auch ohne Login sichtbar (nur Flaggen, keine Details) */
-    async function publicFlags() {
-        if (!sb) return cacheGet('flags') || [];
-        try {
-            const rows = check(await withTimeout(sb.rpc('travelbase_get_public_flags'), 10000));
-            const flags = rows.map(r => r.flags || []);
-            cacheSet('flags', flags);
-            return flags;
-        } catch (e) {
-            return cacheGet('flags') || [];
-        }
-    }
-
     /* Reisen des angemeldeten Benutzers inkl. Rolle (Admins von TravelBase sehen alle Reisen als admin) */
     async function myTrips() {
         const session = await getSession();
@@ -396,7 +383,7 @@
         return m;
     }
 
-    window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, publicFlags, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
+    window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
         appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, safeColor, safeUrl, copyText,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

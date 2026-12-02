@@ -5,9 +5,9 @@
    - Bibliotheken/Schriften: aus dem Speicher
    - Kartenkacheln: gespeichert (max. 500)
    - Supabase-Anfragen werden NICHT gespeichert (die App merkt sich die Daten selbst, pro Benutzer) */
-const P="travelbase-",V=P+"v120";
-const CORE=['./','index.html','reise/','manifest.json','shared/config.js','shared/travelbase.js','shared/overall-account.js','shared/profile.js','shared/ios-nav.js','shared/icons.js','shared/flags.css','shared/trip.css','shared/trip.js','shared/trip-mobile.js','shared/flights.js','shared/activities.js','shared/ideas.js','shared/planner.js','shared/budget.js','shared/packlist.js','shared/ideas.js','thailand-2027/','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','icons/favicon-32.png'];
-const EXTRA=["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js","https://unpkg.com/leaflet@1.9.4/dist/leaflet.css","https://unpkg.com/leaflet@1.9.4/dist/leaflet.js","https://unpkg.com/leaflet@1.9.4/dist/images/layers.png","https://unpkg.com/leaflet@1.9.4/dist/images/layers-2x.png","https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1/dist/TwemojiCountryFlags.woff2"];
+const P="travelbase-",V=P+"v121";
+const CORE=['./','index.html','reise/','manifest.json','shared/config.js','shared/travelbase.js','shared/overall-account.js','shared/profile.js','shared/ios-nav.js','shared/icons.js','shared/flags.css','shared/trip.css','shared/trip.js','shared/trip-mobile.js','shared/flights.js','shared/activities.js','shared/ideas.js','shared/planner.js','shared/budget.js','shared/packlist.js','thailand-2027/','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','icons/favicon-32.png'];
+const EXTRA=["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js","https://unpkg.com/leaflet@1.9.4/dist/leaflet.css","https://unpkg.com/leaflet@1.9.4/dist/leaflet.js","https://unpkg.com/leaflet@1.9.4/dist/images/layers.png","https://unpkg.com/leaflet@1.9.4/dist/images/layers-2x.png","https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1.10/dist/TwemojiCountryFlags.woff2"];
 const RULES=[["unpkg.com|fonts.googleapis.com|fonts.gstatic.com|cdn.jsdelivr.net","cf"],["openstreetmap|opentopomap|arcgisonline","tile"]];
 const TILE=/openstreetmap|opentopomap|arcgisonline/;
 const LIMIT=500;
