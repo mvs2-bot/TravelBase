@@ -370,6 +370,58 @@
         return { app: 'TravelBase', version: 2, exportedAt: new Date().toISOString(), exportedBy: session.user.email, tables, errors };
     }
 
+    /* ---------- Karten (Leaflet): einheitlich für Reisekarte, Etappen-Karte und Ortsauswahl ----------
+       leaflet():  fehlt Leaflet-JS oder -CSS (unpkg langsam/blockiert), dieselbe Datei von jsDelivr nachladen (gleicher SRI-Hash)
+       mapSize():  Leaflet misst nur beim Start und bei window.resize. Ein ResizeObserver misst bei jeder Größenänderung
+                   des Containers neu (Bereich wird sichtbar, Karte umgehängt, Vollbild) und ruft danach onShow (z. B. Start-Ausschnitt)
+       mapTiles(): Kachel-Layer, fehlgeschlagene Kacheln werden bis zu 2× neu geladen statt grau zu bleiben */
+    const LEAFLET = { base: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/', js: 'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH', css: 'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H' };
+    const leafletCss = () => { const d = document.createElement('div'); d.className = 'leaflet-tile'; d.hidden = true; document.body.appendChild(d); const ok = getComputedStyle(d).position === 'absolute'; d.remove(); return ok; };
+    let leafletP = null;
+    function leaflet() {
+        const jsOk = !!(window.L && window.L.map);
+        if (jsOk && leafletCss()) return Promise.resolve(true);
+        if (leafletP) return leafletP;
+        const add = (tag, attrs, sri) => new Promise(res => {
+            const el = Object.assign(document.createElement(tag), attrs);
+            el.integrity = sri; el.crossOrigin = 'anonymous';
+            el.onload = () => res(true); el.onerror = () => { el.remove(); res(false); };
+            document.head.appendChild(el);
+        });
+        const css = leafletCss() ? Promise.resolve(true) : add('link', { rel: 'stylesheet', href: LEAFLET.base + 'leaflet.css' }, LEAFLET.css);
+        const js = jsOk ? Promise.resolve(true) : add('script', { src: LEAFLET.base + 'leaflet.js' }, LEAFLET.js);
+        leafletP = withTimeout(Promise.all([css, js]), 10000).catch(() => null).then(() => !!(window.L && window.L.map));
+        leafletP.then(ok => { if (!ok) leafletP = null; });
+        return leafletP;
+    }
+    function mapSize(map, onShow) {
+        const el = map.getContainer();
+        const run = () => {
+            if (!el.isConnected || !el.offsetWidth || !el.offsetHeight || !map._mapPane) return;
+            map.invalidateSize({ pan: false });
+            if (onShow) onShow();
+        };
+        if (window.ResizeObserver) {
+            const ro = new ResizeObserver(() => requestAnimationFrame(run));
+            ro.observe(el);
+            map.on('unload', () => ro.disconnect());
+        }
+        requestAnimationFrame(run);
+        return run;
+    }
+    function mapTiles(url, opts) {
+        const layer = window.L.tileLayer(url, opts);
+        layer.on('tileerror', e => {
+            const t = e.tile, n = +(t.dataset.retry || 0);
+            if (n >= 2 || navigator.onLine === false) return;
+            t.dataset.retry = n + 1;
+            /* anderer Fragment-Teil = neuer Ladeversuch; Netz und Service Worker sehen dieselbe Adresse */
+            const src = t.src.split('#')[0];
+            setTimeout(() => { if (layer._map && t.isConnected) t.src = src + '#r' + (n + 1); }, 1500 * (n + 1));
+        });
+        return layer;
+    }
+
     /* Deutsche Fehlermeldungen für die häufigsten Fälle */
     function errorText(e) {
         const m = String(e && (e.message || e));
@@ -384,5 +436,6 @@
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
         appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, safeColor, safeUrl, copyText,
+        leaflet, mapSize, mapTiles,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

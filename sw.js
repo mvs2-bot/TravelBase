@@ -3,7 +3,7 @@
      hat sich eine Seite/Skript/CSS geändert, bekommen die offenen Seiten die Nachricht 'tb-update' („Neu laden“).
      Nicht gespeicherte Dateien kommen direkt vom Netz (offline: Übersicht als Ersatz für Seiten)
    - Bibliotheken/Schriften: aus dem Speicher
-   - Kartenkacheln: gespeichert (max. 500)
+   - Kartenkacheln: gespeichert (max. 500); ist der Speicher voll, kommt die Kachel trotzdem vom Netz
    - Supabase-Anfragen werden NICHT gespeichert (die App merkt sich die Daten selbst, pro Benutzer) */
 const P="travelbase-",V=P+"v125";
 const CORE=['./','index.html','reise/','manifest.json','shared/config.js','shared/travelbase.js','shared/overall-account.js','shared/profile.js','shared/ios-nav.js','shared/icons.js','shared/flags.css','shared/trip.css','shared/trip.js','shared/trip-mobile.js','shared/flights.js','shared/activities.js','shared/ideas.js','shared/planner.js','shared/planner-content.js','shared/budget.js','shared/packlist.js','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','icons/favicon-32.png'];
@@ -27,8 +27,10 @@ async function handle(r,s,ev){
   const c=await caches.open(V);
   const nav=r.mode==='navigate';
   const hit=await c.match(r,{ignoreSearch:nav});
-  const net=()=>fetch(s==='nf'?new Request(r,{cache:'no-cache'}):r).then(async res=>{if(res.ok||res.type==='opaque'){await c.put(r,res.clone());if(s==='tile')trim(c);}return res;});
-  if(s==='cf')return hit||net();
+    /* Speichern darf die Antwort nie verhindern (z. B. Speicher voll durch viele Kartenkacheln) */
+  const net=()=>fetch(s==='nf'?new Request(r,{cache:'no-cache'}):r).then(async res=>{if(res.ok||res.type==='opaque'){try{await c.put(r,res.clone());}catch(_){}if(s==='tile')trim(c).catch(()=>{});}return res;});
+  /* Bibliotheken: eine gespeicherte „opaque“-Antwort taugt nicht für Anfragen mit crossorigin/SRI (Leaflet, supabase-js) */
+  if(s==='cf')return hit&&!(hit.type==='opaque'&&r.mode==='cors')?hit:net();
   if(s==='nf'){
     if(hit){
       /* sofort aus dem Speicher; Netz im Hintergrund, bei geänderter Seite/Skript/CSS die Seiten benachrichtigen */
