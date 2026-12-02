@@ -25,12 +25,12 @@
     let TABS = ALL_TABS.filter(t => t[0] !== 'stops');
 
     /* Gruppen und Farben der Zeilen; unbekannte Bereiche (z. B. Tagespläne) landen bei „Reise“ */
-    /* Gruppen: Reise (Route · Karte · Ideenspeicher · Mögliche Aktivitäten · Ablauf/Tagespläne) · Buchungen (Unterkünfte · Flüge & Transporte)
+    /* Gruppen: Reise (Route · Karte · Ideenspeicher · Mögliche Aktivitäten · Ablauf/Tagespläne) · Buchungen (Unterkünfte · Flüge & Transporte · Sonstige Buchungen)
        · Organisation (To-Dos · Packliste · Budget) · Infos (Anwesenheit · Infos & mehr · Klima & Wetter); unbekannte Ids (Tagespläne) = Reise */
-    const GROUP = { mapview: 'trip', stops: 'trip', activities: 'trip', ideas: 'trip', route: 'trip', bookings: 'book', acc: 'book', flights: 'book', todos: 'org', pack: 'org', budget: 'org', cal: 'info', misc: 'info', climate: 'info' };
+    const GROUP = { mapview: 'trip', stops: 'trip', activities: 'trip', ideas: 'trip', route: 'trip', bookings: 'book', acc: 'book', flights: 'book', others: 'book', todos: 'org', pack: 'org', budget: 'org', cal: 'info', misc: 'info', climate: 'info' };
     /* Reihenfolge innerhalb der Gruppe (fehlt = 5, d. h. Tagespläne nach den Aktivitäten) */
-    const RANK = { stops: 0, route: 1, mapview: 2, ideas: 3, activities: 4, bookings: 1, acc: 1, flights: 2, todos: 1, pack: 2, budget: 3, cal: 1, misc: 2, climate: 3 };
-    const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', activities: '#ff9500', ideas: '#af52de', flights: '#e11d48', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
+    const RANK = { stops: 0, route: 1, mapview: 2, ideas: 3, activities: 4, bookings: 1, acc: 1, flights: 2, others: 3, todos: 1, pack: 2, budget: 3, cal: 1, misc: 2, climate: 3 };
+    const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', activities: '#ff9500', ideas: '#af52de', flights: '#e11d48', others: '#7c3aed', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
     const GROUPS = [['trip', 'Reise'], ['book', 'Buchungen'], ['org', 'Organisation'], ['info', 'Infos']];
     const PLAN_COLORS = ['#1f6fb2', '#7c3aed', '#0d9488', '#be185d'];
 

@@ -1058,6 +1058,10 @@ button.pl-stop-main:hover b { color: var(--p1); }
 .pl-d-body .pl-d-note { padding: 0; border-radius: 0; background: none; }
 .pl-tr-st { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: var(--fs-2xs); font-weight: 600; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap; vertical-align: 1px; }
 .pl-tr-st .ic { width: 11px; height: 11px; }
+/* „Gebucht von“: farbiger Punkt mit Initial der Person (Farbe aus persons, wie Karte und Budget) */
+.pl-by { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-left: 6px; border-radius: 50%; background: var(--c, var(--mute)); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; text-shadow: 0 0 2px rgba(0, 0, 0, .35); vertical-align: -4px; cursor: default; }
+.bk-tags .pl-by { margin-left: 0; }
+.flc-head .pl-by { margin-left: auto; }
 .pl-tr-st.ok { color: var(--ok); background: var(--ok-soft); }
 .pl-tr-st.warn { color: var(--warn); background: var(--warn-soft); }
 .pl-tr-st.mute { color: var(--mute); background: var(--well); }
@@ -1597,6 +1601,8 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
     .bk-sec > .bk-items { grid-column: 2; grid-row: 1 / span 3; min-width: 0; }
     .bk-sec > .bk-items > .bk-card:first-child, .bk-sec > .bk-items > .bk-missing:first-child { margin-top: 0; }
     .bk-sec > .note { grid-column: 1 / -1; }
+    /* Sonstige Buchungen: eine Liste ohne Etappen-Spalte */
+    .bk-sec.bk-flat { display: block; }
 }
 
 /* ---------- Budget & Kostensplit (shared/budget.js, #budget) ---------- */

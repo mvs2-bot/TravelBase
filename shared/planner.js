@@ -604,8 +604,8 @@
             });
     }
     /* Status eines eingetragenen Transports: gebucht (grün) / offen (orange, f.planned) / nur Info (grau, f.info) */
-    const trSt = f => !f ? '' : f.info ? `<span class="pl-tr-st mute">${ic('info')}Info</span>`
-        : `<span class="pl-tr-st ${f.planned ? 'warn' : 'ok'}">${ic(f.planned ? 'clock' : 'check')}${f.planned ? 'offen' : 'gebucht'}</span>`;
+    const trSt = f => !f ? '' : (f.info ? `<span class="pl-tr-st mute">${ic('info')}Info</span>`
+        : `<span class="pl-tr-st ${f.planned ? 'warn' : 'ok'}">${ic(f.planned ? 'clock' : 'check')}${f.planned ? 'offen' : 'gebucht'}</span>`) + byDot(f.by);
     /* Verkehrsmittel zwischen zwei Stopps: eingetragener Transport mit passenden Orten, sonst Schätzung */
     const MODE_IC = { flight: 'plane', train: 'train', ferry: 'ship', bus: 'bus', car: 'car', walk: 'walk' };
     const MODE_TXT = { flight: 'Flug', train: 'Zug', ferry: 'Fähre', bus: 'Bus', car: 'Auto', walk: 'Zu Fuß' };
@@ -820,6 +820,16 @@
     const persons = () => Array.isArray(raw().persons) ? raw().persons : [];
     /* Schlüssel einer Person: key (Vorlage) bzw. Name (Thailand, ältere Einträge) */
     const pkey = x => x.key || x.name;
+    /* „Gebucht von“ (by = Schlüssel einer Person aus persons) bei Unterkünften, Transporten und Sonstigen Buchungen:
+       Auswahl im Formular, farbiger Punkt mit Initial in den Übersichten (Farbe der Person wie auf Karte und im Budget) */
+    const byPerson = k => k ? persons().find(x => pkey(x) === k || x.name === k) : null;
+    function byDot(k) {
+        if (!k) return '';
+        const p = byPerson(k), name = String(p ? p.name || pkey(p) : k);
+        return `<span class="pl-by" style="--c:${esc(color(p && p.color, 'var(--mute)'))}" title="Gebucht von ${esc(name)}" role="img" aria-label="Gebucht von ${esc(name)}">${esc(name.trim().charAt(0).toUpperCase())}</span>`;
+    }
+    const byField = cur => persons().length ? field('Gebucht von', sel('by', cur || '', [['', '– keine Angabe –'], ...persons().map(x => [pkey(x), x.name || pkey(x)]), ...(cur && !byPerson(cur) ? [[cur, cur]] : [])])) : '';
+    const bySave = (f, o) => { if (f.elements.by) setOpt(o, 'by', val(f, 'by')); };
     /* Reisezeitraum (nur Admins): Beginn (und optional ein festes Ende). Die Vorlage kann das Setzen übernehmen
        (Vielleicht-Reise mit gewähltem Startdatum → H.setStart), sonst steht es in meta.start / meta.end. */
     /* gespeicherte UTC-Zeit → Wert für <input type="datetime-local"> (Ortszeit des Geräts) */
@@ -1600,7 +1610,7 @@
                 <div class="bk-row">
                     <span class="bk-ic">${ic('bed')}</span>
                     <div class="bk-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}
-                        <div class="bk-tags">${statusTag}${now ? `<span class="now-badge">${ic('pin')}Heute hier</span>` : ''}${cancel}</div></div>
+                        <div class="bk-tags">${statusTag}${byDot(s.by)}${now ? `<span class="now-badge">${ic('pin')}Heute hier</span>` : ''}${cancel}</div></div>
                     ${edit || details.trim() ? `<div class="bk-side">${edit ? `<div class="pl-acts">
                         <button type="button" data-pl="acc-edit" data-g="${esc(g.id)}" data-i="${i}" aria-label="Bearbeiten: ${esc(S.name(s))}">${ic('pencil')}</button>
                         ${drag ? `<button type="button" class="pl-handle" data-drag="acc" data-g="${esc(g.id)}" data-i="${i}" aria-label="Verschieben: ${esc(S.name(s))} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}</div>` : ''}
@@ -1735,6 +1745,7 @@
                     ${field('Status', sel('status', S.status(s), [['open', 'Noch offen'], ['booked', 'Gebucht'], ['none', 'Keine nötig (z. B. Nachtfahrt)']]))}
                     ${field('Buchungscode', inp('code', s.code, 'maxlength="80" autocomplete="off"'))}
                 </div>
+                ${byField(s.by)}
                 <div class="pl-row">
                     ${field('Kostenlos stornierbar bis', `<input type="date" name="cancel_until" value="${esc(s.cancel_until || '')}">`)}
                     <label class="pl-check"><input type="checkbox" name="cancel_checked"${s.cancel_checked ? ' checked' : ''}><span>Frist erledigt / geprüft (keine Warnung mehr)</span></label>
@@ -1790,7 +1801,7 @@
                     const newStatus = val(f, 'status');
                     if (o.status !== newStatus) delete o.statusText;
                     o.status = newStatus;
-                    setOpt(o, 'hotel', val(f, 'hotel')); setOpt(o, 'code', val(f, 'code'));
+                    setOpt(o, 'hotel', val(f, 'hotel')); setOpt(o, 'code', val(f, 'code')); bySave(f, o);
                     setOpt(o, 'cancel_until', val(f, 'cancel_until'));
                     if (f.elements.cancel_checked.checked) o.cancel_checked = true; else delete o.cancel_checked;
                     if (price) o.price = +price; else delete o.price;
@@ -1861,7 +1872,7 @@
                 ${sortable ? `<button type="button" class="pl-handle" data-drag="tr" data-i="${i}" aria-label="Verschieben (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}</div>` : '';
         listEl.innerHTML = shown.map(({ f, i }) => {
             const card = fc && fc.isCard(f);
-            const li = card ? fc.card(f, edit ? acts(i) : '') : `<li>
+            const li = card ? fc.card(f, edit ? acts(i) : '', byDot(f.by)) : `<li>
                     <div class="fl-date">${esc(f.date)}</div>
                     <div class="fl-route">${rich(f.route)}</div>
                     ${f.duration ? `<div class="fl-dur">${ic('clock')}${esc(f.duration)}</div>` : ''}
@@ -1915,6 +1926,7 @@
                     ${field('Buchungscode', inp('booking', f.booking, 'maxlength="80" autocomplete="off"'))}
                     ${field('Status', sel('planned', f.info ? '2' : f.planned ? '1' : '0', [['0', 'Gebucht'], ['1', 'Geplant / noch offen'], ['2', 'Nur zur Info (bucht jemand anderes)']]))}
                 </div>
+                ${byField(f.by)}
                 <div class="pl-row">
                     ${field('Preis', inp('price', f.price_value ?? '', 'inputmode="decimal"'))}
                     ${field('Währung', inp('currency', f.currency || '€', 'maxlength="4" class="pl-short"'))}
@@ -1953,8 +1965,118 @@
                     if (stv === '1') o.planned = true; else delete o.planned;
                     if (stv === '2') o.info = true; else delete o.info;
                     if (fm.elements.onMap.checked) delete o.noMap; else o.noMap = true;
+                    bySave(fm, o);
                     const F = raw().flights = raw().flights || [];
                     if (isNew) F.push(o); else if (legacy) F[idx] = o;
+                });
+            }
+        });
+    }
+    /* ---------- Sonstige Buchungen (others): Aktivitäten, Tickets, Touren, Restaurants … ----------
+       raw().others = [{ title, kind, date, time, place (Schlüssel der Etappe), status: booked|open, code, price, currency,
+                         cancel_until, url, note, by (gebucht von) }]; liegt im Abschnitt member wie flights */
+    const OTHER_KINDS = [['activity', 'Aktivität', 'sparkles'], ['ticket', 'Ticket / Eintritt', 'ticket'], ['tour', 'Tour / Ausflug', 'route'],
+        ['food', 'Restaurant', 'utensils'], ['car', 'Mietwagen', 'car'], ['other', 'Sonstiges', 'tag']];
+    const others = () => Array.isArray(raw().others) ? raw().others : [];
+    const okind = o => OTHER_KINDS.find(k => k[0] === o.kind) || OTHER_KINDS[OTHER_KINDS.length - 1];
+    const ostat = o => o.status === 'open' ? 'open' : 'booked';
+    let otherPane = null;
+    const otherFilter = { q: '', st: 'all' };
+    function otherCancel(o) {
+        if (ostat(o) !== 'booked' || !ISO.test(o.cancel_until || '') || o.cancel_checked || (ISO.test(o.date || '') && o.date < H.today)) return null;
+        const d = dn(o.cancel_until) - dn(H.today);
+        return { days: d, warn: d <= 7, text: d < 0 ? `Storno-Frist abgelaufen (${fmt(o.cancel_until)})` : d === 0 ? 'Kostenlos stornierbar nur noch heute' : `Kostenlos stornierbar bis ${fmt(o.cancel_until)}` };
+    }
+    function renderOthers(pane) {
+        pane = pane || otherPane;
+        if (!pane || !H) return;
+        otherPane = pane;
+        const edit = canEdit(), all = others(), P = places(), q = otherFilter.q.toLowerCase();
+        const shown = all.map((o, i) => ({ o, i }))
+            .filter(({ o }) => (otherFilter.st === 'all' || ostat(o) === otherFilter.st)
+                && (!q || [o.title, o.code, o.note, okind(o)[1], P[o.place] && P[o.place].name].join(' ').toLowerCase().includes(q)))
+            .sort((a, b) => (a.o.date || '9999').localeCompare(b.o.date || '9999') || (a.o.time || '').localeCompare(b.o.time || '') || a.i - b.i);
+        const booked = all.filter(o => ostat(o) === 'booked').length, open = all.length - booked;
+        const card = ({ o, i }) => {
+            const st = ostat(o), [, kl, kic] = okind(o), p = o.place && P[o.place], c = otherCancel(o);
+            const today = ISO.test(o.date || '') && o.date === H.today, link = url(o.url), price = money(o.price, o.currency);
+            const sub = [kl, ISO.test(o.date || '') ? label(o.date) : '', o.time, p ? p.name || o.place : ''].filter(Boolean).map(esc).join(' · ');
+            const details = `${link ? `<a class="pl-link" href="${esc(link)}" target="_blank" rel="noopener">${ic('external')}Buchung / Ticket ↗</a>` : ''}${o.note ? `<div class="pl-note">${rich(o.note)}</div>` : ''}`;
+            return `<article class="bk-card st-${st}${today ? ' acc-now' : ''}">
+                <div class="bk-row">
+                    <span class="bk-ic">${ic(kic)}</span>
+                    <div class="bk-txt"><b>${esc(o.title || kl)}</b>${sub ? `<small>${sub}</small>` : ''}
+                        <div class="bk-tags"><span class="pl-st ${STATUS[st][1]}">${STATUS[st][0]}</span>${byDot(o.by)}${today ? `<span class="now-badge">${ic('pin')}Heute</span>` : ''}${c ? `<span class="pl-cancel ${c.warn ? 'warn' : ''}${c.days < 0 ? ' late' : ''}">${ic(c.warn ? 'alert' : 'hourglass')}${esc(c.text)}</span>` : ''}</div></div>
+                    ${edit || details ? `<div class="bk-side">${edit ? `<div class="pl-acts"><button type="button" data-pl="ot-edit" data-i="${i}" aria-label="Bearbeiten: ${esc(o.title || kl)}">${ic('pencil')}</button></div>` : ''}
+                        ${details ? `<button type="button" class="bk-det" data-pl="acc-det" aria-expanded="false">Details${ic('chevronDown')}</button>` : ''}</div>` : ''}
+                </div>
+                ${o.code || price ? `<div class="bk-meta">${o.code ? `<span class="pl-code"><span>Buchung</span><code>${esc(o.code)}</code>${copyBtn(o.code, 'Buchungscode kopieren')}</span>` : ''}${price ? `<span class="pl-price">${esc(price)}</span>` : ''}</div>` : ''}
+                ${details ? `<div class="bk-more">${details}</div>` : ''}
+            </article>`;
+        };
+        pane.innerHTML = `<div class="box bk-box">
+            <div class="mh"><h2>${ic('ticket')}Sonstige Buchungen</h2>
+                ${all.length ? `<span class="pl-sum"><span class="pl-st ok">${booked} gebucht</span>${open ? `<span class="pl-st warn">${open} offen</span>` : ''}</span>` : ''}</div>
+            <p class="note">Gebuchte Aktivitäten, Tickets, Touren, Restaurants und alles, was nicht Unterkunft oder Transport ist.</p>
+            ${all.length > 4 ? `<div class="controls pl-filter">
+                <input type="search" class="q-input" data-pl-oq placeholder="Titel, Ort oder Buchungscode suchen …" value="${esc(otherFilter.q)}">
+                ${[['all', 'Alle'], ['booked', 'Gebucht'], ['open', 'Offen']].map(([k, l]) => `<button type="button" class="f${otherFilter.st === k ? ' on' : ''}" data-pl="ot-filter" data-st="${k}">${l}</button>`).join('')}
+            </div>` : ''}
+            ${edit ? `<div class="pl-toolbar"><button type="button" class="btn-action" data-pl="ot-add">${ic('plus')}Buchung hinzufügen</button></div>` : ''}
+        </div>
+        <div class="bk-list"><section class="bk-sec bk-flat"><div class="bk-items">${shown.map(card).join('') || `<p class="note">${all.length ? 'Keine Treffer.' : 'Noch keine sonstigen Buchungen eingetragen.'}</p>`}</div></section></div>`;
+        const qi = pane.querySelector('[data-pl-oq]');
+        if (qi) qi.oninput = () => { otherFilter.q = qi.value; const pos = qi.selectionStart; renderOthers(pane); const n = pane.querySelector('[data-pl-oq]'); n.focus(); n.setSelectionRange(pos, pos); };
+    }
+    function editOther(idx) {
+        if (!editable()) return;
+        const isNew = idx == null || idx < 0, o = isNew ? { kind: 'activity', status: 'booked' } : others()[idx];
+        if (!o) return;
+        const pl = stopList().filter(x => x.p), numbered = pl.filter(x => x.p.num != null), opts = numbered.length ? numbered : pl;
+        sheet({
+            title: isNew ? 'Neue Buchung' : 'Buchung bearbeiten', wide: true,
+            body: `<div class="pl-modes" role="radiogroup" aria-label="Art">${OTHER_KINDS.map(([k, l, icon]) => `<label class="pl-chip"><input type="radio" name="kind" value="${k}"${okind(o)[0] === k ? ' checked' : ''}><span>${ic(icon)}${l}</span></label>`).join('')}</div>
+                ${field('Titel', inp('title', o.title, 'maxlength="160" required placeholder="z. B. Machu-Picchu-Eintritt, Kochkurs, Schnorcheltour"'))}
+                <div class="pl-row">
+                    ${field('Datum', `<input type="date" name="date" value="${esc(o.date || '')}">`)}
+                    ${field('Uhrzeit', `<input type="time" name="time" value="${esc(/^\d{2}:\d{2}$/.test(o.time || '') ? o.time : '')}">`)}
+                </div>
+                ${opts.length ? field('Etappe / Ort', `<select name="place"><option value="">– keine –</option>${opts.map(({ k, p }) => `<option value="${esc(k)}"${k === o.place ? ' selected' : ''}>${p.num != null ? esc(labels().get(k) ?? p.num) + ' · ' : ''}${esc(p.name || k)}</option>`).join('')}</select>`) : ''}
+                <div class="pl-row">
+                    ${field('Status', sel('status', ostat(o), [['booked', 'Gebucht'], ['open', 'Noch offen']]))}
+                    ${field('Buchungscode', inp('code', o.code, 'maxlength="80" autocomplete="off"'))}
+                </div>
+                ${byField(o.by)}
+                <div class="pl-row">
+                    ${field('Preis', inp('price', o.price ?? '', 'inputmode="decimal" placeholder="z. B. 45"'))}
+                    ${field('Währung', inp('currency', o.currency || '€', 'maxlength="4" class="pl-short"'))}
+                </div>
+                <div class="pl-row">
+                    ${field('Kostenlos stornierbar bis', `<input type="date" name="cancel_until" value="${esc(o.cancel_until || '')}">`)}
+                    <label class="pl-check"><input type="checkbox" name="cancel_checked"${o.cancel_checked ? ' checked' : ''}><span>Frist erledigt / geprüft</span></label>
+                </div>
+                ${field('Link zur Buchung / zum Ticket', inp('url', o.url, 'type="url" maxlength="500" placeholder="https://…"'))}
+                ${field('Notiz', area('note', o.note, 'rows="3" maxlength="2000"'))}`,
+            extra: isNew ? '' : `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
+            onOpen: f => {
+                const del = f.querySelector('.pl-del');
+                if (del) del.onclick = () => { if (confirm(`„${o.title || 'Buchung'}“ löschen?`)) { dlg.close(); commit(['others'], () => raw().others.splice(idx, 1)); } };
+            },
+            done: f => {
+                const title = val(f, 'title'), price = val(f, 'price').replace(',', '.'), u = val(f, 'url');
+                if (!title) { alert('Bitte einen Titel angeben.'); return false; }
+                if (price && !isFinite(+price)) { alert('Bitte den Preis als Zahl eingeben.'); return false; }
+                if (u && !url(u)) { alert('Der Link muss mit https:// beginnen.'); return false; }
+                commit(['others'], () => {
+                    const x = isNew ? {} : o;
+                    x.title = title;
+                    x.kind = f.querySelector('[name=kind]:checked').value;
+                    x.status = val(f, 'status');
+                    ['date', 'time', 'place', 'code', 'cancel_until', 'url', 'note'].forEach(k => setOpt(x, k, val(f, k)));
+                    if (f.elements.cancel_checked.checked) x.cancel_checked = true; else delete x.cancel_checked;
+                    if (price) { x.price = +price; x.currency = val(f, 'currency') || '€'; } else { delete x.price; delete x.currency; }
+                    bySave(f, x);
+                    if (isNew) (raw().others = others().slice()).push(x);
                 });
             }
         });
@@ -2063,6 +2185,9 @@
             case 'leg-edit': return pickLeg(b.dataset.k, b.dataset.n);
             case 'tr-del': { const f = flights()[i]; if (f && editable() && confirm('Diesen Eintrag löschen?')) commit(['flights'], () => raw().flights.splice(i, 1)); return; }
             case 'tr-sort': return sortTransports();
+            case 'ot-add': return editOther(null);
+            case 'ot-edit': return editOther(i);
+            case 'ot-filter': otherFilter.st = b.dataset.st; return renderOthers();
             case 'tr-filter': { trFilter.mode = b.dataset.mode; const l = b.closest('.pl-trbar').nextElementSibling; return renderTransports(l); }
         }
     }, true);
@@ -2670,7 +2795,7 @@
         legs, legText, labels, legDays, ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
         saveKeys: (keys, mutate) => commit(keys, mutate),
         sheet: o => sheet(o), ui: { field, inp, area, sel: (n, v, o) => sel(n, v, o), val: (f, n) => val(f, n) },
-        renderTransports, routeTransports, renderInfos, renderLinks, enhanceLists, renderClimate, renderWorkdays, mountTodoTags, todoTags: () => todoTags(),
+        renderTransports, routeTransports, renderOthers, otherStats: () => { const a = others(); return { total: a.length, booked: a.filter(o => ostat(o) === 'booked').length }; }, renderInfos, renderLinks, enhanceLists, renderClimate, renderWorkdays, mountTodoTags, todoTags: () => todoTags(),
         stationStats: () => { const a = allStations(); return { total: a.length, booked: a.filter(s => S.status(s) === 'booked').length, open: a.filter(s => S.status(s) === 'open').length }; }
     };
 })();
