@@ -2336,7 +2336,8 @@
         if (!e || !e.target || !e.target.closest || e.target.closest('.row-edit, .sw-acts, a, button, [data-pl], input, select, textarea')) return;
         const row = e.target.closest('.card, tr.row');
         if (!row) return;
-        const blink = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 1300); };
+        /* erneutes Antippen startet neu; der Zeitgeber des vorigen Antippens darf die neue Animation nicht abschneiden */
+        const blink = (el, cls) => { clearTimeout(el._hintT); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el._hintT = setTimeout(() => el.classList.remove(cls), 1700); };
         if (row.classList.contains('ab-sw') && window.matchMedia('(max-width: 767.98px)').matches && !row.classList.contains('sw-open')) return blink(row, 'sw-hint');
         const b = row.querySelector('.row-edit, .ab-plan');
         if (b && b.offsetParent) blink(b, 'pl-blink');
