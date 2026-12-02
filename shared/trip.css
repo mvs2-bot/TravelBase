@@ -986,7 +986,10 @@ button.pl-stop-main:hover b { color: var(--p1); }
 .pl-tr-st { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: var(--fs-2xs); font-weight: 600; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap; vertical-align: 1px; }
 .pl-tr-st .ic { width: 11px; height: 11px; }
 /* „Gebucht von“: farbiger Punkt mit Initial der Person (Farbe aus persons, wie Karte und Budget) */
-.pl-by { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-left: 6px; border-radius: 50%; background: var(--c, var(--mute)); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; text-shadow: 0 0 2px rgba(0, 0, 0, .35); vertical-align: -4px; cursor: default; }
+.pl-by { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-left: 6px; border-radius: 50%; background: var(--c, var(--mute)); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; text-shadow: 0 0 2px rgba(0, 0, 0, .35); vertical-align: baseline; cursor: default; }
+/* neben dem Status im Fließtext (Etappen-Zeitstrahl, Route) mittig zur Pille; in Flex-Zeilen mittig */
+.pl-tr-st + .pl-by { margin-left: 4px; }
+.pl-d-tr .pl-by { align-self: center; margin-left: 0; }
 .bk-tags .pl-by { margin-left: 0; }
 .flc-head .pl-by { margin-left: auto; }
 .pl-tr-st.ok { color: var(--ok); background: var(--ok-soft); }
