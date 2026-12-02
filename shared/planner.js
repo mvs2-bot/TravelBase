@@ -2018,7 +2018,7 @@
         switch (a) {
             case 'stop-add': closeFab(); return editStop(null, b.dataset.at != null ? +b.dataset.at : null);
             case 'stop-open': return openStop(b.dataset.k);
-            case 'stop-acts': { const p = places()[b.dataset.k]; if (dlg) dlg.close(); return p && window.TBActivities && TBActivities.open(p.name, labels().get(b.dataset.k) ?? p.num ?? '', b); }
+            case 'stop-acts': { const p = places()[b.dataset.k]; if (dlg) dlg.close(); return p && window.TBActivities && TBActivities.open(p.name, labels().get(b.dataset.k) ?? p.num ?? '', b, { all: true }); }
             case 'fab': { const m = b.parentElement.querySelector('.pl-fab-menu'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); b.classList.toggle('on', !m.hidden); return; }
             case 'fab-tr': closeFab(); return editTransport(null);
             case 'go-stops': { const t = document.querySelector('.tabs .tab[data-t="stops"], .pop-btn[data-t="stops"]'); if (t) t.click(); return; }
