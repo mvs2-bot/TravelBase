@@ -10,6 +10,7 @@
     --p1: #1f6fb2; --p1-soft: #e6f0f9; --p1-line: #bcd6ee; --on-p1: #fff;
     --ok: #248a3d; --ok-soft: #e4f5e9; --warn: #8a5a00; --warn-soft: #fff4d6; --danger: #d70015; --danger-soft: #ffe6e8;
     --yellow: #ffcc00; --on-yellow: #3a2c00;
+    --grp-trip: var(--p1); --grp-book: #c2410c; --grp-org: var(--ok); --grp-info: #7c3aed; /* Gruppenfarben Seitenleiste/Menü */
     --accent: var(--p1); --border: var(--line); --card-hover: var(--hover);
     --radius: 18px; --radius-s: 12px; --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 14px rgba(0, 0, 0, .04);
     --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -26,6 +27,7 @@
     --p1: #6cb4f0; --p1-soft: #0d2436; --p1-line: #1f4a6e; --on-p1: #04213a;
     --ok: #30d158; --ok-soft: #0f2a17; --warn: #ffd60a; --warn-soft: #332a05; --danger: #ff6961; --danger-soft: #3a1412; --shadow: none;
     --yellow: #ffd60a; --on-yellow: #2a2200;
+    --grp-trip: var(--p1); --grp-book: #ff9f0a; --grp-org: var(--ok); --grp-info: #bf5af2;
     --scrim: rgba(0, 0, 0, .6); --shadow-lg: 0 12px 40px rgba(0, 0, 0, .7); --sheet: var(--card);
 }
 
@@ -1816,6 +1818,15 @@ h2 .pl-tags-btn { margin-left: 8px; }
 
 /* Gruppen wie in der Handy-Übersicht: Seitenleiste (.d-grp) und Menü (.pop-grp, Reihenfolge per CSS order aus trip-mobile.js) */
 .d-side .d-grp { font-size: var(--fs-xs); font-weight: 600; color: var(--mute); text-transform: none; padding: 12px 10px 4px; }
+/* Farbe je Gruppe: Punkt + Überschrift, Symbole und Akzentlinie links in der Gruppenfarbe */
+.d-sec[data-g="trip"], .pop-grp[data-g="trip"] { --gc: var(--grp-trip); } .d-sec[data-g="book"], .pop-grp[data-g="book"] { --gc: var(--grp-book); }
+.d-sec[data-g="org"], .pop-grp[data-g="org"] { --gc: var(--grp-org); } .d-sec[data-g="info"], .pop-grp[data-g="info"] { --gc: var(--grp-info); }
+.d-side .d-sec { position: relative; display: flex; flex-direction: column; gap: 1px; margin: 4px 0 2px; padding-left: 10px; }
+.d-side .d-sec::before { content: ""; position: absolute; left: 2px; top: 34px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--gc); opacity: .55; }
+.d-side .d-sec .d-grp, .popover-links .pop-grp { display: flex; align-items: center; gap: 7px; color: var(--gc, var(--mute)); font-weight: 700; }
+.d-side .d-sec .d-grp { padding: 12px 0 6px; }
+.d-side .d-sec .d-grp::before, .popover-links .pop-grp::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gc, var(--mute)); flex: none; }
+.d-side .d-sec button .ic { color: var(--gc); }
 .popover-links .pop-grp { font-size: var(--fs-xs); font-weight: 600; color: var(--mute); padding: 12px 14px 4px; background: var(--bg); }
 .popover-links .pop-grp[hidden], .popover-links .pop-route[hidden] { display: none; }
 
