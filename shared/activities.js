@@ -229,6 +229,8 @@
             panel.style.top = ((hd ? hd.getBoundingClientRect().bottom : 0) + 8) + 'px';
             panel.style.setProperty('--dx', (r.left - 8) + 'px');
         }
+        /* eigener Verlaufseintrag: Zurück (Geste/Taste) schließt nur das Fenster und bleibt in der Route (tbView bleibt erhalten) */
+        if (!(history.state && history.state.tbActModal)) history.pushState({ ...(history.state || {}), tbActModal: true }, '', location.href);
         modal.classList.add('open');
         renderAll();
         animate(false);
@@ -246,8 +248,10 @@
         modal.animate([{ backgroundColor: 'rgba(0,0,0,0)' }, { backgroundColor: 'rgba(0,0,0,.32)' }], { ...opt, direction: back ? 'reverse' : 'normal' });
         return panel.animate(back ? frames.reverse() : frames, opt).finished;
     }
-    async function close() {
+    async function close(fromPop) {
         if (!modal || !modal.classList.contains('open') || closing) return;
+        /* Schließen per Punkt/ESC/Wischen: den eigenen Verlaufseintrag zurücknehmen, popstate schließt dann */
+        if (fromPop !== true && history.state && history.state.tbActModal) { history.back(); return; }
         closing = true;
         try { await animate(true); } catch (e) {}
         modal.classList.remove('open');
@@ -314,7 +318,7 @@
         document.addEventListener('submit', onSubmit);
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal && modal.classList.contains('open')) { e.stopPropagation(); close(); } }, true);
         /* Zurück-Geste/-Taste (Android, Browser) schließt das Modal mit */
-        window.addEventListener('popstate', () => close());
+        window.addEventListener('popstate', () => close(true));
         window.TBActivities.ready = true;
         renderAll();
         load();

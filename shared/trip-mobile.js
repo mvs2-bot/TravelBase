@@ -282,7 +282,7 @@
         back.onclick = stepBack;
         header.insertBefore(back, header.firstElementChild);
         /* Browser-Zurück aus einem Bereich: wieder die Übersicht der Reise */
-        window.addEventListener('popstate', e => { if (mq.matches && !(e.state && e.state.tbView)) setHome(true); });
+        window.addEventListener('popstate', e => { if (document.querySelector('.act-modal.open')) return; /* Zurück schließt nur das Aktivitäten-/Ideen-Fenster */ if (mq.matches && !(e.state && e.state.tbView)) setHome(true); });
         /* Übersicht und Route direkt unter der Kopfzeile */
         home = document.createElement('section');
         home.id = 'tripHome'; home.className = 'm-home-view';
