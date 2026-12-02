@@ -2524,6 +2524,18 @@
             c.insertAdjacentHTML('beforeend', `<div class="sw-acts"><button type="button" class="sw-edit" data-pl="row-edit" ${d} aria-label="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-pl="row-del" ${d} aria-label="Löschen">${ic('trash')}</button></div>`);
         });
     }
+    /* Ablauf: Antippen eines Tages springt nicht mehr zur Karte, sondern zeigt, wo man bearbeitet.
+       Handy (Wisch-Karte): Inhalt rutscht kurz zweimal nach links, rechts blinkt der Bearbeiten-Streifen.
+       Sonst blinkt der Stift (.row-edit) bzw. bei leeren Etappen-Tagen der Knopf „Tag planen“. Ohne Schreibrecht passiert nichts. */
+    function hintEdit(e) {
+        if (!e || !e.target || !e.target.closest || e.target.closest('.row-edit, .sw-acts, a, button, [data-pl], input, select, textarea')) return;
+        const row = e.target.closest('.card, tr.row');
+        if (!row) return;
+        const blink = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 1300); };
+        if (row.classList.contains('ab-sw') && window.matchMedia('(max-width: 767.98px)').matches && !row.classList.contains('sw-open')) return blink(row, 'sw-hint');
+        const b = row.querySelector('.row-edit, .ab-plan');
+        if (b && b.offsetParent) blink(b, 'pl-blink');
+    }
     /* ---------- Region je Etappe (places[k].region, meist das Land) ----------
        Wird beim Stopp eingetragen oder, wenn leer, automatisch über Nominatim (zoom 3 = Land) ermittelt und mit regionAuto
        gespeichert (nur wer bearbeiten darf, max. 1 Anfrage/s). Der Ablauf (Vorlage und Thailand) zeigt die Region des Tages aus
@@ -2648,7 +2660,7 @@
     }
 
     window.TBPlanner = {
-        ablaufTitle, ablaufIdeas, ablaufHtml, ablaufNote, regionsOn, regionList, dayRegions, regionBadges,
+        ablaufTitle, ablaufIdeas, ablaufHtml, hintEdit, ablaufNote, regionsOn, regionList, dayRegions, regionBadges,
         init, ready: false, canEdit, editable,
         stopList, routeStops, totalKm, kmText, renderStops, mountStops,
         planToolbar, rowEditBtn, editRow, dayOptions, dayLabel, addToDay,

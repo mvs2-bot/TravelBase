@@ -1481,6 +1481,12 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
     #pack .sub-tabs .tab > span:first-child { display: none; }
 }
 
+/* Ablauf: Antippen eines Tages zeigt, wo man bearbeitet (TBPlanner.hintEdit) – Stift/„Tag planen“ blinkt, am Handy rutscht die Karte kurz und zeigt rechts den Bearbeiten-Streifen */
+@keyframes plBlink { 50% { background: var(--p1); color: var(--on-p1); box-shadow: 0 0 0 4px var(--p1-soft); } }
+.row-edit.pl-blink, .ab-plan.pl-blink { animation: plBlink .6s ease-in-out 2; }
+@keyframes swPeek { 45% { transform: translateX(-30px); } }
+@media (max-width: 767px) { .sw-row.sw-hint > * { animation: swPeek .6s ease-in-out 2; } }
+@media (prefers-reduced-motion: reduce) { .sw-row.sw-hint > * { animation: none; } .row-edit.pl-blink, .ab-plan.pl-blink { animation-iteration-count: 1; } }
 /* Ablauf: „+“ in Akzentfarbe; Karten am Handy per Wischen bearbeiten / löschen */
 .controls .pl-slot .btn-action[data-pl="row-add"] { background: var(--p1); color: var(--on-p1); border-color: var(--p1); }
 .controls .pl-slot .btn-action[data-pl="row-add"]:hover { background: var(--p1); filter: brightness(1.08); }

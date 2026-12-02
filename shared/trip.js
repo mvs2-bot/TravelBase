@@ -485,7 +485,8 @@
         }));
         tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
         cards.innerHTML = html.map(h => h.card).join('');
-        const pick = e => { if (e.target.closest('.row-edit, a, [data-pl]')) return; const v = e.target.closest('[data-v]'); if (v) return focusPlaces(v.dataset.v.split(',').filter(Boolean)); const el = e.target.closest('[data-i]'); if (el && p.rows[+el.dataset.i]) focusPlaces(p.rows[+el.dataset.i].focus); };
+        /* Antippen = Hinweis auf Bearbeiten (Stift blinkt bzw. am Handy der Wisch-Rand), kein Sprung zur Karte mehr */
+        const pick = e => PL && PL.hintEdit && PL.hintEdit(e);
         tbody.onclick = pick; cards.onclick = pick;
     }
 
