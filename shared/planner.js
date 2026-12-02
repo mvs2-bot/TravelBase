@@ -956,9 +956,9 @@
         const j = await r.json(), a = (j && j.address) || {};
         return a.city || a.town || a.village || a.municipality || a.county || (j && j.name) || (j && j.display_name ? String(j.display_name).split(',')[0] : '');
     }
-    /* Etappe anzeigen in: Unterkünfte (noStay), Route (noRoute), mögliche Aktivitäten (noActs); angehakt = anzeigen */
-    const SHOW_IN = [['noStay', 'Unterkünfte (aus = keine nötig, z. B. Flug, Nachtzug)'], ['noRoute', 'Route'], ['noActs', 'Mögliche Aktivitäten']];
-    const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || k !== 'noActs').map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${p[k] ? '' : ' checked'}><span>${l}</span></label>`).join('')}</fieldset>`;
+    /* Etappe anzeigen in: Unterkünfte (noStay), Route (noRoute), mögliche Aktivitäten (noActs), Ideenspeicher (noIdeas); angehakt = anzeigen */
+    const SHOW_IN = [['noStay', 'Unterkünfte (aus = keine nötig, z. B. Flug, Nachtzug)'], ['noRoute', 'Route'], ['noActs', 'Mögliche Aktivitäten'], ['noIdeas', 'Ideenspeicher']];
+    const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || (k !== 'noActs' && k !== 'noIdeas')).map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${p[k] ? '' : ' checked'}><span>${l}</span></label>`).join('')}</fieldset>`;
     const readShowIn = (f, o) => SHOW_IN.forEach(([k]) => { const c = f.elements[k]; if (c) { if (c.checked) delete o[k]; else o[k] = true; } });
     function editStop(k, at) {
         if (!editable()) return;
@@ -1015,7 +1015,7 @@
                 };
                 const pick = pickMap(f, cur, k);
                 /* Anreise/Abreise: Unterkunft und Aktivitäten standardmäßig aus */
-                if (f.elements.kind) f.elements.kind.onchange = () => { if (f.elements.kind.value) ['noStay', 'noActs'].forEach(n => { if (f.elements[n]) f.elements[n].checked = false; }); };
+                if (f.elements.kind) f.elements.kind.onchange = () => { if (f.elements.kind.value) ['noStay', 'noActs', 'noIdeas'].forEach(n => { if (f.elements[n]) f.elements[n].checked = false; }); };
                 wirePar(f);
                 find.onclick = run;
                 f.querySelectorAll('[data-again]').forEach(b => b.onclick = () => { dlg.close(); addAgain(b.dataset.again, at); });
