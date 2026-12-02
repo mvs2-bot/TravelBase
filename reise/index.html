@@ -15,21 +15,20 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="TravelBase">
+    <!-- Alle Skripte mit defer (Reihenfolge bleibt); budget.js/packlist.js lädt trip.js nur für Admins/Mitreisende nach -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
     <link rel="stylesheet" href="../shared/flags.css">
     <link rel="stylesheet" href="../shared/trip.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-    <script src="../shared/icons.js"></script>
-    <script src="../shared/config.js"></script>
-    <script src="../shared/travelbase.js"></script>
-    <script src="../shared/overall-account.js"></script>
-    <script src="../shared/trip-mobile.js"></script>
-    <script src="../shared/flights.js"></script>
-    <script src="../shared/planner.js"></script>
-    <script src="../shared/budget.js"></script>
-    <script src="../shared/packlist.js"></script>
-    <script src="../shared/profile.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+    <script src="../shared/icons.js" defer></script>
+    <script src="../shared/config.js" defer></script>
+    <script src="../shared/travelbase.js" defer></script>
+    <script src="../shared/overall-account.js" defer></script>
+    <script src="../shared/trip-mobile.js" defer></script>
+    <script src="../shared/flights.js" defer></script>
+    <script src="../shared/planner.js" defer></script>
+    <script src="../shared/profile.js" defer></script>
     <script src="../shared/ios-nav.js" defer></script>
 </head>
 <body class="tb-loading">
@@ -74,7 +73,7 @@
     </div>
 
     <div id="tbGate" class="box tb-gate"><h2><svg class="ic"><use href="#i-clock"></use></svg>Lade Reisedaten …</h2></div>
-    <div id="tbOffline" class="tb-banner" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den zuletzt geladenen Stand.</span></div>
+    <div id="tbOffline" class="tb-banner" role="status" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den zuletzt geladenen Stand.</span></div>
     <div id="tbLimited" class="tb-banner" hidden></div>
 
     <div id="mapview" class="pane">
@@ -181,5 +180,5 @@
     </div>
 
 </div>
-<script src="../shared/trip.js"></script>
+<script src="../shared/trip.js" defer></script>
 </body></html>

@@ -371,11 +371,43 @@
         document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.sw-acts button'); if (a) close(a.closest('.sw-row')); });
     })();
 
+    /* Barrierefreiheit für Overlays, die per Klasse „open“ erscheinen (Navigation, Aktivitäten-Fenster):
+       als Dialog auszeichnen, Fokus hinein, Escape schließt, beim Schließen Fokus zurück zum Auslöser */
+    function a11yOverlay(el, label, closeFn) {
+        if (!el || el.dataset.a11y) return;
+        el.dataset.a11y = '1';
+        el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+        if (label && !el.getAttribute('aria-label')) el.setAttribute('aria-label', label);
+        let back = null;
+        const onKey = e => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); closeFn(); } };
+        new MutationObserver(() => {
+            const open = el.classList.contains('open');
+            if (open && !back) {
+                back = document.activeElement;
+                document.addEventListener('keydown', onKey, true);
+                if (!el.contains(document.activeElement)) {
+                    const f = el.querySelector('button:not([disabled]), a[href], input, [tabindex]:not([tabindex="-1"])');
+                    if (f) f.focus({ preventScroll: true });
+                }
+            } else if (!open && back) {
+                document.removeEventListener('keydown', onKey, true);
+                const b = back; back = null;
+                if (b && b.isConnected && b.focus && !el.contains(b)) b.focus({ preventScroll: true });
+            }
+        }).observe(el, { attributes: true, attributeFilter: ['class'] });
+    }
+    function a11yInit() {
+        const nav = document.getElementById('navPopover');
+        a11yOverlay(nav, 'Navigation', () => nav.classList.remove('open'));
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', a11yInit); else a11yInit();
+
     window.TBTripMobile = {
         setData(d) { const tiles = Object.assign({}, data.tiles, d && d.tiles); data = Object.assign(data, d || {}, { tiles }); render(); },
         setTile(id, t) { data.tiles = Object.assign({}, data.tiles, { [id]: t }); render(); },
         /* die Seite hat selbst den Bereich gewechselt (z. B. Stopp → Karte) */
-        mark(id) { if (document.body.classList.contains('m-home') || document.body.classList.contains('m-route')) return; mark(id); }
+        mark(id) { if (document.body.classList.contains('m-home') || document.body.classList.contains('m-route')) return; mark(id); },
+        a11yOverlay
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

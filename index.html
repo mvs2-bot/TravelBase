@@ -49,6 +49,12 @@
     button, input { font: inherit; color: inherit; }
     button { cursor: pointer; }
     :focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; }
+    /* Weniger Bewegung (Systemeinstellung): Animationen, Übergänge und View Transitions praktisch aus */
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+        ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+        .load-view .spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+    }
     .wrap { max-width: 1080px; margin: 0 auto; }
     [hidden] { display: none !important; }
 
@@ -728,11 +734,23 @@
         if (TB.displayName) TB.displayName(session).then(n => { $('#userEmail').textContent = n; }).catch(() => {});
         const next = new URLSearchParams(location.search).get('next');
         if (next && /^[a-z0-9-]+\/?$/i.test(next)) { location.replace(tripUrl(next.replace(/\/$/, '').toLowerCase())); return; }
+        /* Sofort den gespeicherten Stand zeigen, Rolle und Reisen parallel vom Server holen und nur bei Abweichung neu zeichnen */
+        const uid = session.user.id, cList = TB.cacheGet('trips_' + uid), cRole = TB.cacheGet('approle_' + uid);
+        const setRole = r => {
+            APP_ADMIN = r === 'admin';
+            $('#adminActions').hidden = !APP_ADMIN; $('#deskNew').hidden = !APP_ADMIN;
+            $('#tabNew').hidden = !APP_ADMIN; document.body.classList.toggle('can-new', APP_ADMIN);
+        };
+        if (cList) { setRole(cRole); renderTrips({ list: cList, offline: false }); }
+        const roleP = TB.appRole ? TB.appRole().catch(() => cRole) : Promise.resolve(null);
         let res;
-        if (TB.appRole) APP_ADMIN = (await TB.appRole()) === 'admin';
-        $('#adminActions').hidden = !APP_ADMIN; $('#deskNew').hidden = !APP_ADMIN;
-        $('#tabNew').hidden = !APP_ADMIN; document.body.classList.toggle('can-new', APP_ADMIN);
-        try { res = await TB.myTrips(); } catch (e) { $('#tripList').innerHTML = `<div class="box">${esc(TB.errorText(e))}</div>`; return; }
+        try { res = await TB.myTrips(); } catch (e) { if (!cList) $('#tripList').innerHTML = `<div class="box">${esc(TB.errorText(e))}</div>`; return; }
+        const role = await roleP;
+        if (cList && role === cRole && JSON.stringify(res.list) === JSON.stringify(cList)) { show($('#offlineHint'), res.offline); return; }
+        setRole(role);
+        renderTrips(res);
+    }
+    function renderTrips(res) {
         show($('#offlineHint'), res.offline);
         show($('#backupBtn'), res.list.some(t => t.role === 'admin'));
         $('#profBackup').hidden = !res.list.some(t => t.role === 'admin');
