@@ -797,8 +797,10 @@
         /* ohne Tagesplan (Gäste) oder ohne Ortszuordnung in den Zeilen: die Orte nach Nummer */
         if (!route.length) route = placeStops;
         /* Etappen-Häkchen: places[k].noRoute blendet in der Route aus, noActs bei den möglichen Aktivitäten (erneute Besuche: der erste Besuch zählt für Aktivitäten) */
-        const flagOf = (x, f) => { const p = x.k && P[x.k]; if (!p) return false; return f === 'noActs' && p.same && P[p.same] ? !!P[p.same][f] : !!p[f]; };
+        const flagOf = (x, f) => { const p = x.k && P[x.k]; if (!p) return false; return (f === 'noActs' || f === 'noIdeas') && p.same && P[p.same] ? !!P[p.same][f] : !!p[f]; };
         const actRoute = route.concat(placeStops).map(x => flagOf(x, 'noActs') ? { ...x, hide: true } : x);
+        /* Ideenspeicher: eigenes Häkchen places[k].noIdeas */
+        const ideaRoute = route.concat(placeStops).map(x => flagOf(x, 'noIdeas') ? { ...x, hide: true } : x);
         route = route.filter(x => !flagOf(x, 'noRoute'));
         /* kurze Zusatzinfos unter den Kacheln */
         const tiles = {};
@@ -831,8 +833,8 @@
         const people = (DATA.persons || []).map(p => p.name).join(', ');
         TBTripMobile.setData({ flags: TRIP_FLAGS, past, maybe: TRIP_MAYBE, today, route, tiles, people });
         if (DATA.activities && canEdit()) {
-            /* Ideenspeicher: dieselben Orte wie die Aktivitäten (shared/ideas.js, bei Bedarf nachgeladen) */
-            const stops = actRoute;
+            /* Ideenspeicher: dieselben Orte wie die Aktivitäten, eigenes Häkchen noIdeas (shared/ideas.js, bei Bedarf nachgeladen) */
+            const stops = ideaRoute;
             const go = () => TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, stops });
             if (window.TBIdeas && TBIdeas.ready) TBIdeas.setStops(stops);
             else if (window.TBIdeas) go();

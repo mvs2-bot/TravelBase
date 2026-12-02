@@ -74,7 +74,8 @@
     /* Orte = Etappen; Orte mit gespeicherten Ideen, die nicht (mehr) dazugehören, bleiben darunter sichtbar */
     function buildPlaces() {
         const seen = new Set();
-        places = stopsIn.filter(s => s.name && !seen.has(s.name) && seen.add(s.name));
+        /* hide: Etappe mit „nicht im Ideenspeicher“ (places[k].noIdeas) – auch ihre gespeicherten Ideen bleiben ausgeblendet */
+        places = stopsIn.filter(s => s.name && !seen.has(s.name) && seen.add(s.name) && !s.hide);
         list.forEach(a => { if (a.location_name && !seen.has(a.location_name)) { seen.add(a.location_name); places.push({ name: a.location_name }); } });
     }
     function render() {
@@ -92,7 +93,8 @@
                 <div data-iloc="${esc(p.name)}">${body(p.name)}</div>
             </div>`).join('');
         /* Abschnitt im Aktivitäten-Fenster der Route */
-        document.querySelectorAll('.act-modal [data-iloc]').forEach(b => { b.innerHTML = `<h3 class="idea-sub">${ic('bulb')}Ideenspeicher</h3>` + body(b.dataset.iloc); });
+        const hidden = new Set(stopsIn.filter(x => x.hide).map(x => x.name));
+        document.querySelectorAll('.act-modal [data-iloc]').forEach(b => { b.innerHTML = hidden.has(b.dataset.iloc) ? '' : `<h3 class="idea-sub">${ic('bulb')}Ideenspeicher</h3>` + body(b.dataset.iloc); });
         if (pane) pane.querySelectorAll('[data-idea-filter]').forEach(b => b.onclick = () => { filter = b.dataset.ideaFilter; render(); });
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('ideas', { text: list.length ? `${list.length} ${list.length === 1 ? 'Idee' : 'Ideen'}` : 'Noch leer' });
     }

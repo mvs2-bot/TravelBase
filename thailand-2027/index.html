@@ -1036,7 +1036,7 @@
             /* Route = Etappen (gleiche Nummern und Farben wie im Bereich Etappen); ohne Etappen wie bisher aus den Unterkünften */
             const lab = PL ? PL.labels() : new Map(), dm = iso => `${iso.slice(8)}.${iso.slice(5, 7)}.`;
             /* Etappen-Häkchen: places[k].noRoute = nicht in der Route, noActs = nicht bei den möglichen Aktivitäten */
-            const PP = DATA.places || {}, flagOf = (k, f) => { const p = PP[k]; if (!p) return false; return f === 'noActs' && p.same && PP[p.same] ? !!PP[p.same][f] : !!p[f]; };
+            const PP = DATA.places || {}, flagOf = (k, f) => { const p = PP[k]; if (!p) return false; return (f === 'noActs' || f === 'noIdeas') && p.same && PP[p.same] ? !!PP[p.same][f] : !!p[f]; };
             const legAll = LG.on && LG.list.length ? LG.list.map(g => ({
                 k: g.k, num: lab.get(g.k) ?? g.p.num, name: g.p.name || g.k, color: thPlaceColor(g.k),
                 when: [g.from ? (g.n ? `${dm(g.from)}–${dm(g.to)}` : dm(g.from)) : '', g.n ? `${g.n} ${g.n === 1 ? 'Nacht' : 'Nächte'}` : 'Zwischenstopp'].filter(Boolean).join(' · '),
@@ -1072,8 +1072,9 @@
             if (window.TBActivities && TBActivities.ready && TBActivities.setStops) TBActivities.setStops(actStops);
             else if (window.TBActivities) TBActivities.init({ tripId: TRIP_ID, slug: TRIP_SLUG, stops: actStops });
             /* Ideenspeicher: dieselben Orte (shared/ideas.js); Gäste: Modul entfernt Menüpunkt und Bereich */
-            if (window.TBIdeas && TBIdeas.ready) TBIdeas.setStops(actStops);
-            else if (window.TBIdeas) TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, stops: actStops });
+            const ideaStops = legAll ? actStops.map((x, i) => ({ ...x, hide: flagOf(legAll[i].k, 'noIdeas') })) : actStops;
+            if (window.TBIdeas && TBIdeas.ready) TBIdeas.setStops(ideaStops);
+            else if (window.TBIdeas) TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, stops: ideaStops });
         }
 
         /* Live-Planung (shared/planner.js): Thailand speichert Tage unter "days" ({th, sl}) und Unterkünfte unter "stations" ({th, sl}) */

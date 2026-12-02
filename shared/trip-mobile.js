@@ -20,6 +20,8 @@
     const MAIN_HINT = 'Hier planst du die Reise';
     /* Etappen nur, wenn die Seite den Bereich hat */
     const hasStops = () => !!document.querySelector('.pop-btn[data-t="stops"]');
+    /* Transporte in der Route anzeigen (je Gerät, Vorgabe an) */
+    const trOn = () => { try { return localStorage.getItem('tb_route_tr') !== '0'; } catch (e) { return true; } };
     let TABS = ALL_TABS.filter(t => t[0] !== 'stops');
 
     /* Gruppen und Farben der Zeilen; unbekannte Bereiche (z. B. Tagespläne) landen bei „Reise“ */
@@ -153,16 +155,23 @@
         const datesOf = w => String(w || '').split(' · ').filter(x => !NRX.test(x.trim())).join(' · ');
         /* Nummern öffnen die möglichen Aktivitäten des Orts (shared/activities.js), sobald geladen */
         const act = window.TBActivities && TBActivities.ready;
+        /* eingetragene Transporte zwischen den Stationen (TBPlanner.routeTransports), ein-/ausblendbar über den Knopf oben rechts */
+        const trAll = window.TBPlanner && TBPlanner.ready && TBPlanner.routeTransports ? TBPlanner.routeTransports() : [];
+        const trAt = new Map(), idx = new Map(stops.map((s, i) => [s.k, i]));
+        trAll.forEach(t => { const k = t.keys.find(x => idx.has(x)), i = k == null ? -1 : idx.get(k); if (!trAt.has(i)) trAt.set(i, []); trAt.get(i).push(t); });
+        const trRows = i => trOn() ? (trAt.get(i) || []).map(t => `<div class="m-stop m-tr"><i>${ic(t.icon)}</i><div><b><span class="m-nm">${esc(t.title)}</span></b><small>${esc(t.when)}${t.status}</small></div></div>`).join('') : '';
         if (routeList) routeList.innerHTML = stops.length ? `<div class="box m-route">
-                <h2>${ic('pin')}Route · ${stops.length} Stationen</h2>
+                <div class="mh"><h2>${ic('pin')}Route · ${stops.length} Stationen</h2>${trAll.length ? `<button type="button" class="m-tr-tg${trOn() ? ' on' : ''}" data-m-tr aria-pressed="${trOn()}" title="Eingetragene Transporte ein- oder ausblenden">${ic('plane')}</button>` : ''}</div>
                 ${hasStops() ? `<p class="note m-src">${ic('sparkles')}Aus den Etappen – Änderungen dort eintragen.</p>` : ''}
-                <div class="m-tl">${stops.map(s => `<div class="m-stop${s.now ? ' now' : ''}" style="--c:${esc(s.color || 'var(--p1)')}">${act
+                <div class="m-tl">${trRows(-1)}${stops.map((s, si) => `<div class="m-stop${s.now ? ' now' : ''}" style="--c:${esc(s.color || 'var(--p1)')}">${act
                     ? `<button type="button" class="m-num" data-loc="${esc(s.name)}" data-num="${esc(s.num ?? '')}" aria-label="Mögliche Aktivitäten: ${esc(s.name)}" title="Mögliche Aktivitäten">${esc(s.num ?? '')}</button>`
                     : `<i>${esc(s.num ?? '')}</i>`}
                     <div><b><span class="m-nm">${esc(s.name)}</span>${nightsOf(s.when) ? `<span class="m-n">${esc(nightsOf(s.when))}</span>` : ''}${s.now ? ` <span class="m-now">${s.label || 'Jetzt'}</span>` : ''}</b>
-                    ${datesOf(s.when) ? `<small>${esc(datesOf(s.when))}</small>` : ''}</div></div>`).join('')}</div>
+                    ${datesOf(s.when) ? `<small>${esc(datesOf(s.when))}</small>` : ''}</div></div>${trRows(si)}`).join('')}</div>
             </div>` : `<div class="box m-route"><h2>${ic('pin')}Route</h2><p class="note">Für diese Reise sind noch keine Stationen hinterlegt.</p></div>`;
         if (routeView) routeView.querySelectorAll('.m-num').forEach(b => b.onclick = () => TBActivities.open(b.dataset.loc, b.dataset.num, b));
+        const tg = routeList && routeList.querySelector('[data-m-tr]');
+        if (tg) tg.onclick = () => { try { localStorage.setItem('tb_route_tr', trOn() ? '0' : '1'); } catch (e) {} render(); };
         if (sideBuild) sideBuild();
     }
 
