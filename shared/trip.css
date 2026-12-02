@@ -718,6 +718,11 @@ body:has(.pl-dragging) { user-select: none; -webkit-user-select: none; }
 .pl-noroute p { margin: 4px auto 14px; max-width: 34ch; font-size: var(--fs-s); color: var(--mute); }
 .pl-noroute .btn-action { min-height: 40px; }
 .pl-acts { display: flex; gap: 2px; flex: 0 0 auto; }
+/* Glühbirne je Etappe: öffnet „Mögliche Aktivitäten & Ideenspeicher“ (Schalter .pl-acts-tg, body.pl-noacts) */
+.pl-bulb { flex: 0 0 auto; border: 0; background: none; color: var(--mute); width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; padding: 0; cursor: pointer; }
+.pl-bulb:hover { background: var(--p1-soft); color: var(--p1); }
+.pl-bulb .ic { width: 18px; height: 18px; }
+.pl-noacts .pl-bulb { display: none; }
 /* Etappen: Nächte je Stopp (− / +), Summe als Ring */
 /* schmal (Handy): Stepper in eine zweite Zeile unter den Ortsnamen */
 @media (max-width: 599.98px) {
@@ -975,8 +980,8 @@ ul.fl-list li.pl-empty::before { content: none; }
 .pl-ins:hover { color: var(--p1); border-color: var(--p1-line); }
 .pl-ins .ic { width: 16px; height: 16px; }
 .pl-ins-sp { flex: 0 0 34px; }
-.mh button.pl-ins-tg, .mh button.pl-legs-tg, .mh button.pl-drag-tg { color: var(--mute); padding: 6px 9px; }
-.mh button.pl-ins-tg.on, .mh button.pl-legs-tg.on, .mh button.pl-drag-tg.on { color: var(--p1); background: var(--p1-soft); }
+.mh button.pl-ins-tg, .mh button.pl-legs-tg, .mh button.pl-drag-tg, .mh button.pl-acts-tg { color: var(--mute); padding: 6px 9px; }
+.mh button.pl-ins-tg.on, .mh button.pl-legs-tg.on, .mh button.pl-drag-tg.on, .mh button.pl-acts-tg.on { color: var(--p1); background: var(--p1-soft); }
 /* Ziehgriffe ausgeblendet (Schalter .pl-drag-tg): Ziehen in den Etappen gesperrt */
 .pl-nodrag .pl-tl .pl-handle[data-drag="stops"] { display: none; }
 .pl-nodrag .pl-tl .pl-acts:not(:has(> :not(.pl-handle))) { display: none; }

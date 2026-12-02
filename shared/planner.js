@@ -447,6 +447,18 @@
         document.querySelectorAll('.pl-legs-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-nolegs', !on);
     }
+    /* Glühbirnen je Etappe (Fenster „Mögliche Aktivitäten & Ideenspeicher“ wie in der Route) ein-/ausblenden (je Gerät gemerkt) */
+    const ACTS_KEY = 'tb_stops_acts';
+    const actsOn = () => { try { return localStorage.getItem(ACTS_KEY) !== '0'; } catch (e) { return true; } };
+    const actsReady = () => !!(window.TBActivities && TBActivities.ready);
+    function toggleActs() {
+        const on = !actsOn();
+        try { localStorage.setItem(ACTS_KEY, on ? '1' : '0'); } catch (e) {}
+        document.querySelectorAll('.pl-acts-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+        document.body.classList.toggle('pl-noacts', !on);
+    }
+    /* activities.js wird nachgeladen: sobald es bereit ist, die Etappen mit Glühbirnen neu zeichnen */
+    document.addEventListener('tb:activities', () => { const el = document.getElementById('stopPanel'); if (el && !el.querySelector('.pl-acts-tg') && actsReady()) renderStops(el); });
     /* Ziehgriffe der Etappen ein-/ausblenden (je Gerät gemerkt); aus = Ziehen gesperrt, damit Scrollen am Handy nichts verschiebt.
        Vorgabe: am Touch-Gerät aus, mit Maus an */
     const DRAG_KEY = 'tb_stops_drag';
@@ -476,6 +488,7 @@
         document.body.classList.toggle('pl-noins', !insOn());
         document.body.classList.toggle('pl-nodrag', !dragOn());
         document.body.classList.toggle('pl-nolegs', !legsOn());
+        document.body.classList.toggle('pl-noacts', !actsOn());
         if (!el) return;
         P = P || places();
         const l = stopList(P), rs = routeStops(P), edit = canEdit(), L = legs(P), m = H.meta() || {};
@@ -539,7 +552,7 @@
         };
         const nums = l.filter(x => x.p.num != null), lab = labels(P);
         el.innerHTML = `<div class="mh"><h2>${ic('route')}Etappen<small class="pl-count">${l.length || ''}</small></h2>
-                <span class="pl-head-acts">${drag ? `<button type="button" class="pl-drag-tg${dragOn() ? ' on' : ''}" data-pl="drag-toggle" aria-pressed="${dragOn()}" title="Griffe zum Verschieben der Etappen ein- oder ausblenden">${ic('grip')}</button>` : ''}<button type="button" class="pl-legs-tg${legsOn() ? ' on' : ''}" data-pl="legs-toggle" aria-pressed="${legsOn()}" title="Wege (Verkehrsmittel, km, Zeit) zwischen den Etappen ein- oder ausblenden">${ic('car')}</button>${edit ? `<button type="button" class="pl-ins-tg${insOn() ? ' on' : ''}" data-pl="ins-toggle" aria-pressed="${insOn()}" title="„+“ zwischen den Etappen ein- oder ausblenden">${ic('plus')}</button>` : ''}${H.role === 'admin' ? `<button type="button" data-pl="people" title="Reisende und ihre Farben">${ic('users')}${persons().length ? `<span class="pl-people">${persons().map(x => `<i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>`).join('')}</span>` : 'Reisende'}</button>` : ''}</span></div>
+                <span class="pl-head-acts">${drag ? `<button type="button" class="pl-drag-tg${dragOn() ? ' on' : ''}" data-pl="drag-toggle" aria-pressed="${dragOn()}" title="Griffe zum Verschieben der Etappen ein- oder ausblenden">${ic('grip')}</button>` : ''}<button type="button" class="pl-legs-tg${legsOn() ? ' on' : ''}" data-pl="legs-toggle" aria-pressed="${legsOn()}" title="Wege (Verkehrsmittel, km, Zeit) zwischen den Etappen ein- oder ausblenden">${ic('car')}</button>${actsReady() ? `<button type="button" class="pl-acts-tg${actsOn() ? ' on' : ''}" data-pl="acts-toggle" aria-pressed="${actsOn()}" title="Glühbirnen (Mögliche Aktivitäten & Ideenspeicher je Etappe) ein- oder ausblenden">${ic('bulb')}</button>` : ''}${edit ? `<button type="button" class="pl-ins-tg${insOn() ? ' on' : ''}" data-pl="ins-toggle" aria-pressed="${insOn()}" title="„+“ zwischen den Etappen ein- oder ausblenden">${ic('plus')}</button>` : ''}${H.role === 'admin' ? `<button type="button" data-pl="people" title="Reisende und ihre Farben">${ic('users')}${persons().length ? `<span class="pl-people">${persons().map(x => `<i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>`).join('')}</span>` : 'Reisende'}</button>` : ''}</span></div>
             ${!L.on && edit && nums.length && !(m.end && H.today && m.end < H.today) ? `<p class="note pl-hint">${ic('calendar')}Tipp: Mit − / + bei jedem Stopp die Nächte planen – Daten, Unterkünfte und Tagesplan richten sich danach.</p>` : ''}
             ${l.length ? `<ol class="pl-tl">
                 <li class="pl-tl-row">${H.role === 'admin' && edit ? `<button type="button" class="pl-tl-start" data-pl="trip-dates" title="Reisebeginn ändern"><span class="pl-tl-ic home">${ic('home')}</span><div><b>Reise beginnt</b><small>${esc(dayLong(m.start) || 'Datum offen – antippen')}${ic('pencil')}</small></div></button>` : `<span class="pl-tl-ic home">${ic('home')}</span><div><b>Reise beginnt</b><small>${esc(dayLong(m.start) || 'Datum offen')}</small></div>`}${pill}</li>
@@ -553,6 +566,7 @@
                         <b>${esc(p.name || k)}${p.same ? `<span class="pl-again-tag">${ic('refresh')}<span class="pl-again-txt">erneut</span></span>` : ''}${ic('chevronRight')}</b>
                         ${whenX ? `<small>${esc(whenX)}</small>` : ''}
                     </button>
+                    ${actsReady() ? `<button type="button" class="pl-bulb" data-pl="stop-acts" data-k="${esc(k)}" aria-label="Mögliche Aktivitäten & Ideen: ${esc(p.name || k)}" title="Mögliche Aktivitäten & Ideenspeicher">${ic('bulb')}</button>` : ''}
                     ${p.num != null ? stepper(k, p) : ''}
                     ${drag ? `<div class="pl-acts"><button type="button" class="pl-handle" data-drag="stops" data-k="${esc(k)}" aria-label="Verschieben: ${esc(p.name || k)} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button></div>` : ''}
                 </li>${trs(i)}${gap(i + 1, k, l[i + 1] && l[i + 1].k)}`;
@@ -2022,6 +2036,7 @@
             case 'people': return editPeople();
             case 'ins-toggle': return toggleIns();
             case 'legs-toggle': return toggleLegs();
+            case 'acts-toggle': return toggleActs();
             case 'drag-toggle': return toggleDrag();
             case 'trdrag-toggle': return trToggle(TR_DRAG_KEY, !trDragOn(), '.pl-trdrag-tg', 'pl-notrdrag');
             case 'trview-toggle': return trToggle(TR_VIEW_KEY, !trCompact(), '.pl-trview-tg', 'pl-trcompact');
