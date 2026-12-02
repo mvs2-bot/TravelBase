@@ -254,10 +254,9 @@
         clearCacheKey('trips_');
         return r;
     }
-    /* Adresse einer Reise relativ zur Übersicht: alle Reisen laufen über die eine Seite reise/?r=<slug>,
-       nur Reisen mit eigener Seite (OWN_PAGE) über ihren Ordner. Alte Ordner-Links leiten weiter. */
-    const OWN_PAGE = ['thailand-2027'];
-    const tripUrl = (slug, hash = '') => (OWN_PAGE.includes(slug) ? encodeURIComponent(slug) + '/' : 'reise/?r=' + encodeURIComponent(slug)) + hash;
+    /* Adresse einer Reise relativ zur Übersicht: alle Reisen laufen über die eine Seite reise/?r=<slug>
+       (alte Ordner-Links /TravelBase/<slug>/ leitet 404.html weiter) */
+    const tripUrl = (slug, hash = '') => 'reise/?r=' + encodeURIComponent(slug) + hash;
     const inviteMember = (tripId, email, role) => rpc('travelbase_invite_member', { p_trip: tripId, p_email: email, p_role: role });
     /* Kennzahlen je Reise (Stopps, Unterkünfte, Storno-Fristen); ohne die RPC (SQL noch nicht eingespielt) → leer */
     async function tripSummaries() {

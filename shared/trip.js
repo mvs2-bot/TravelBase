@@ -66,7 +66,7 @@
     let LEG_END = false;
     function derive() {
         DATA = clone(RAW);
-        /* Jede Reise hat für Admins/Mitreisende alle Bereiche wie Thailand: To-Dos und mögliche Aktivitäten auch ohne Eintrag in den Daten */
+        /* Jede Reise hat für Admins/Mitreisende alle Bereiche: To-Dos und mögliche Aktivitäten auch ohne Eintrag in den Daten */
         if (canEdit()) {
             if (!DATA.todos) DATA.todos = { tags: [{ label: 'Allgemein' }], defaults: [] };
             if (DATA.activities == null) DATA.activities = true;
@@ -179,7 +179,7 @@
         if (DATA.places && window.TBPlanner && TBPlanner.mountStops && (Object.keys(DATA.places).length || canEdit())) s.push({ id: 'stops', icon: ic('route'), label: 'Etappen', tab: true });
         if (DATA.places) s.push({ id: 'mapview', icon: ic('map'), label: 'Karte', tab: true });
         (DATA.plans || []).forEach(p => s.push({ id: p.id, icon: ic('calendar'), label: p.tabLabel || 'Tagesplan', tab: true }));
-        /* Unterkünfte (eigener Bereich wie bei Thailand): wenn Daten da sind (Array oder Gruppen wie { th: [], sl: [] })
+        /* Unterkünfte (eigener Bereich): wenn Daten da sind (Array oder Gruppen wie { th: [], sl: [] })
            oder man sie anlegen darf und die Reise einen Ablauf oder Etappen hat (Gäste bekommen keine) */
         const st = DATA.stations, stN = Array.isArray(st) ? st.length : st && typeof st === 'object' ? Object.values(st).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0) : 0;
         /* abgeschlossene Reisen: leere Bereiche zum Anlegen (Unterkünfte, Transporte) nicht mehr anbieten */
@@ -188,7 +188,7 @@
         /* Anwesenheit: alte Reisen mit calendar; sonst automatisch, sobald Etappen Nächte und Reisende haben */
         const legsOn = Object.values(DATA.places || {}).some(p => p && p.num != null && p.nights != null);
         if ((DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
-        // Mögliche Aktivitäten (Reihenfolge wie Thailand: nach Anwesenheit); eingeschaltet über "activities": true (shared/activities.js)
+        // Mögliche Aktivitäten (Reihenfolge nach Anwesenheit); eingeschaltet über "activities": true (shared/activities.js)
         if (DATA.activities) s.push({ id: 'activities', icon: ic('sparkles'), label: 'Mögliche Aktivitäten' });
         /* Ideenspeicher je Ort (shared/ideas.js): nur Admins und Mitreisende, Gäste nie */
         if (DATA.activities && canEdit()) s.push({ id: 'ideas', icon: ic('bulb'), label: 'Ideenspeicher' });
@@ -229,6 +229,8 @@
     function switchTab(id) {
         /* alter Link #bookings (Buchungen) öffnet die Unterkünfte */
         if (id === 'bookings') id = SECTIONS.some(s => s.id === 'acc') ? 'acc' : 'flights';
+        /* alte Thailand-Links (#thailand / #srilanka) öffnen den Ablauf */
+        if ((id === 'thailand' || id === 'srilanka') && !SECTIONS.some(s => s.id === id)) id = 'ablauf';
         if (!SECTIONS.some(s => s.id === id)) id = SECTIONS[0].id;
         CURRENT = id;
         document.querySelectorAll('.tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.t === id));
@@ -411,7 +413,7 @@
         return '';
     }
     const isToday = r => r.from && TODAY >= r.from && TODAY <= (r.to || r.from);
-    /* Untertitel: gespeicherte Notiz, sonst Zeitraum (+ Farbhinweis) wie in Thailand */
+    /* Untertitel: gespeicherte Notiz, sonst Zeitraum (+ Farbhinweis) */
     const planNote = p => p.note || (window.TBPlanner && TBPlanner.ready && TBPlanner.ablaufNote ? TBPlanner.ablaufNote([...(p.rows || []).map(r => r.from), ...(p === (DATA.plans || [])[0] ? TBPlanner.legDays().map(v => v.iso) : [])]) : '');
     function renderPlanPanes() {
         const PL = window.TBPlanner;
@@ -476,7 +478,7 @@
         rows.forEach(r => { while (vi < virt.length && r.from && virt[vi].v.iso < r.from) items.push(virt[vi++]); items.push({ r }); });
         while (vi < virt.length) items.push(virt[vi++]);
         const canAdd = PL && PL.ready && PL.canEdit();
-        /* Markup gemeinsam mit Thailand (TBPlanner.ablaufHtml) */
+        /* Markup aus TBPlanner.ablaufHtml */
         const shown = new Set(), names = keys => (keys || []).map(k => (DATA.places[k] || {}).name);
         const html = items.map(x => PL.ablaufHtml(x.v ? {
             virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
@@ -810,7 +812,7 @@
         const tiles = {};
         if (DATA.places) tiles.mapview = { text: `${Object.values(P).filter(p => !(p && p.same && P[p.same])).length} Orte` };
         /* Zeilen können mehrere Tage umfassen („Tag 33–38“) */
-        /* erster Ablauf: dazu die Etappen-Tage ohne Eintrag (wie in der Liste und in Thailand) */
+        /* erster Ablauf: dazu die Etappen-Tage ohne Eintrag (wie in der Liste) */
         const PLd = window.TBPlanner && TBPlanner.ready && TBPlanner.legDays ? TBPlanner : null;
         plans.forEach((p, i) => {
             let n = p.rows.reduce((n, r) => n + (r.from && r.to ? dayNum(r.to) - dayNum(r.from) + 1 : 1), 0);
@@ -907,7 +909,7 @@
             /* Admins wählen, wer eine Packliste hat (packPeople, fehlt = alle Reisenden) */
             shown: () => RAW.packPeople, setShown: list => TBPlanner.saveKeys(['packPeople'], () => { RAW.packPeople = list; }) });
     }
-    /* budget.js / packlist.js nur für Admins und Mitreisende nachladen (die Seite bindet sie nicht mehr fest ein) */
+    /* budget.js / packlist.js / planner-content.js nur für Admins und Mitreisende nachladen (die Seite bindet sie nicht fest ein) */
     function ensureBudget() {
         if (!canEdit()) return Promise.resolve();
         const add = (have, src) => have ? Promise.resolve() : new Promise(res => {
@@ -915,7 +917,8 @@
             sc.src = src; sc.onload = sc.onerror = () => res();
             document.head.appendChild(sc);
         });
-        return Promise.all([add(window.TBBudget, '../shared/budget.js'), add(window.TBPack, '../shared/packlist.js')]);
+        return Promise.all([add(window.TBBudget, '../shared/budget.js'), add(window.TBPack, '../shared/packlist.js'),
+            add(window.TBPlanner && TBPlanner.renderInfos, '../shared/planner-content.js')]);
     }
     function renderAcc() {
         const pane = $('#acc');

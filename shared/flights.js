@@ -1,4 +1,4 @@
-/* TravelBase – Flug- und Transportkarten (Thailand-Seite und Reise-Vorlage)
+/* TravelBase – Flug- und Transportkarten (Reiseseite)
    Ein Flug in den Reisedaten (Abschnitt "flights") kann strukturiert angelegt werden:
      {
        "label":   "Hinflug",                                         Art des Flugs
