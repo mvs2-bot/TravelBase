@@ -900,7 +900,7 @@
             /* Admins wählen, wer eine Packliste hat (packPeople, fehlt = alle Reisenden) */
             shown: () => RAW.packPeople, setShown: list => TBPlanner.saveKeys(['packPeople'], () => { RAW.packPeople = list; }) });
     }
-    /* Ältere Reise-Seite aus dem Cache ohne budget.js / packlist.js: bei Bedarf nachladen */
+    /* budget.js / packlist.js nur für Admins und Mitreisende nachladen (die Seite bindet sie nicht mehr fest ein) */
     function ensureBudget() {
         if (!canEdit()) return Promise.resolve();
         const add = (have, src) => have ? Promise.resolve() : new Promise(res => {
@@ -990,6 +990,8 @@
         if (!await load()) return;
         document.body.classList.remove('tb-loading');
         gate('');
+        /* Server-Stand im Hintergrund prüfen (Start aus dem Speicher, Rückkehr in die App) → Hinweis „Neu laden“ */
+        if (TB.watchTrip) TB.watchTrip(TRIP_SLUG, () => (RES && RES.sections) || []);
         const m = DATA.meta || {};
         if (!DATA.plans && m.detailsFor) {
             $('#tbLimited').hidden = false;

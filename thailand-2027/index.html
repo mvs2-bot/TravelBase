@@ -104,7 +104,7 @@
 
         <!-- TravelBase: Lade- & Hinweisbereich -->
         <div id="tbGate" class="box tb-gate"><h2><svg class="ic"><use href="#i-clock"></use></svg>Lade Reisedaten …</h2></div>
-        <div id="tbOffline" class="tb-banner" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den zuletzt geladenen Stand.</span></div>
+        <div id="tbOffline" class="tb-banner" role="status" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den zuletzt geladenen Stand.</span></div>
         <div id="tbGuest" class="tb-banner" hidden><svg class="ic"><use href="#i-eye"></use></svg><span>Du siehst die Route und den Zeitraum. Weitere Details sind nur für Mitreisende sichtbar.</span></div>
 
         <!-- Sektion 1: Interaktive Karte -->
@@ -970,6 +970,8 @@
             document.body.classList.remove('tb-loading');
             gate('');
             safe(applyTexts);
+            /* Server-Stand im Hintergrund prüfen (Start aus dem Speicher, Rückkehr in die App) → Hinweis „Neu laden“ */
+            if (TB.watchTrip) TB.watchTrip(TRIP_SLUG, () => (RES && RES.sections) || []);
             if (ROLE === 'guest') {
                 /* Gast: nur Countdown & Karte */
                 document.body.classList.add('tb-guest');

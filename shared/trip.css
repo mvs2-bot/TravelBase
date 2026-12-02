@@ -40,6 +40,11 @@ a { color: var(--p1); }
 ::selection { background: color-mix(in srgb, var(--p1) 28%, transparent); color: var(--ink); }
 .wrap { max-width: 1280px; margin: 0 auto; }
 :focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; }
+/* Weniger Bewegung (Systemeinstellung): Animationen, Übergänge und View Transitions praktisch aus */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
 [hidden] { display: none !important; }
 
 /* ==========================================================================
