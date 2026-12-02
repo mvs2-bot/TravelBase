@@ -1555,6 +1555,14 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
 .m-stop small { font-size: var(--fs-xs); margin-top: 1px; font-variant-numeric: tabular-nums; }
 .m-stop.now > div { padding: 3px 8px; margin: -3px 0 -3px -6px; }
 .m-route h2 { margin-bottom: 4px; }
+/* Route: eingetragene Transporte zwischen den Stationen (Schalter .m-tr-tg oben rechts) */
+.m-route .mh { margin-bottom: 4px; }
+.mh button.m-tr-tg { color: var(--mute); padding: 6px 9px; }
+.mh button.m-tr-tg.on { color: var(--p1); background: var(--p1-soft); }
+.m-stop.m-tr > i { background: var(--card); color: var(--mute); box-shadow: 0 0 0 3px var(--card), inset 0 0 0 1.5px var(--line); }
+.m-stop.m-tr > i .ic { width: 14px; height: 14px; }
+.m-stop.m-tr b { font-weight: 500; font-size: var(--fs-s); color: var(--text); }
+.m-stop.m-tr small .pl-tr-st { margin-left: 6px; }
 /* Route auch am Tablet/Desktop (Seitenleiste oder Menü „Route“) */
 @media (min-width: 768px) {
     body.m-route .pane, body.m-route #planPanes { display: none !important; }

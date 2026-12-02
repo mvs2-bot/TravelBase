@@ -569,6 +569,24 @@
                 </div><button type="button" class="pl-fab" data-pl="fab" aria-label="Hinzufügen" aria-expanded="false">${ic('plus')}</button></div>` : ''}`;
         if (detailK && dlg && dlg.open) renderDetail();
     }
+    /* Eingetragene Transporte für die Route am Handy (trip-mobile.js): Platz wie im Zeitstrahl der Etappen (trPos).
+       keys = Stopp-Schlüssel davor (nächster zuerst); leer = vor dem ersten Stopp. Nur mit Etappen-Nächten und Reisebeginn. */
+    function routeTransports() {
+        const P = places(), l = stopList(P), L = legs(P);
+        if (!L.on || !L.start) return [];
+        const lg = new Map(L.list.map(g => [g.k, g]));
+        return flights().filter(f => f && f.from && f.to && ISO.test(f.from.date || ''))
+            .sort((a, b) => (a.from.date + (a.from.time || '')).localeCompare(b.from.date + (b.from.time || '')))
+            .map(f => {
+                const pos = trPos(f, l, lg), [, lab, icon] = MODES.find(x => x[0] === (f.mode || 'flight')) || MODES[0];
+                const toD = f.to.date && f.to.date !== f.from.date ? fmt(f.to.date) : '';
+                return {
+                    keys: l.slice(0, pos + 1).map(x => x.k).reverse(), icon, status: trSt(f),
+                    title: `${lab} · ${[f.from.code || f.from.city, f.to.code || f.to.city].filter(Boolean).join(' → ')}`,
+                    when: [fmt(f.from.date), f.from.time, toD || f.to.time ? `– ${[toD, f.to.time].filter(Boolean).join(' ')}` : '', Array.isArray(f.who) && f.who.length ? '· ' + f.who.join(', ') : ''].filter(Boolean).join(' ')
+                };
+            });
+    }
     /* Status eines eingetragenen Transports: gebucht (grün) / offen (orange, f.planned) / nur Info (grau, f.info) */
     const trSt = f => !f ? '' : f.info ? `<span class="pl-tr-st mute">${ic('info')}Info</span>`
         : `<span class="pl-tr-st ${f.planned ? 'warn' : 'ok'}">${ic(f.planned ? 'clock' : 'check')}${f.planned ? 'offen' : 'gebucht'}</span>`;
@@ -2623,7 +2641,7 @@
         legs, legText, labels, legDays, ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
         saveKeys: (keys, mutate) => commit(keys, mutate),
         sheet: o => sheet(o), ui: { field, inp, area, sel: (n, v, o) => sel(n, v, o), val: (f, n) => val(f, n) },
-        renderTransports, renderInfos, renderLinks, enhanceLists, renderClimate, renderWorkdays, mountTodoTags, todoTags: () => todoTags(),
+        renderTransports, routeTransports, renderInfos, renderLinks, enhanceLists, renderClimate, renderWorkdays, mountTodoTags, todoTags: () => todoTags(),
         stationStats: () => { const a = allStations(); return { total: a.length, booked: a.filter(s => S.status(s) === 'booked').length, open: a.filter(s => S.status(s) === 'open').length }; }
     };
 })();
