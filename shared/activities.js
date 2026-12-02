@@ -191,7 +191,8 @@
     const ideasOn = () => !!(window.TBIdeas && TBIdeas.ready);
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     let origin = null, from0 = null, closing = false;
-    function open(name, num, from) {
+    /* o.all: alle Abschnitte zeigen, unabhängig von „Anzeigen bei“ der Etappe (Glühbirne im Etappenplaner) */
+    function open(name, num, from, o) {
         if (!modal) {
             modal = document.createElement('div');
             modal.className = 'act-modal';
@@ -217,6 +218,7 @@
         modal.querySelector('[data-loc]').dataset.loc = p.name;
         /* Ideenspeicher (shared/ideas.js) als zweiter Abschnitt darunter */
         const il = modal.querySelector('[data-iloc]');
+        modal.dataset.all = o && o.all ? '1' : '';
         il.dataset.iloc = p.name; il.innerHTML = '';
         if (ideasOn()) TBIdeas.refresh();
         editing = null;
