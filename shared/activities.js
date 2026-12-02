@@ -220,7 +220,8 @@
         il.dataset.iloc = p.name; il.innerHTML = '';
         if (ideasOn()) TBIdeas.refresh();
         editing = null;
-        origin = from || null;
+        /* Ursprung nur, wenn sichtbar (z. B. nicht im gerade geschlossenen Etappen-Sheet) */
+        origin = from && from.getBoundingClientRect().width ? from : null;
         panel.removeAttribute('style');
         from0 = null;
         if (origin) {
