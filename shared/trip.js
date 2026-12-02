@@ -56,9 +56,12 @@
         return true;
     }
 
+    /* Name des Tagesplan-Bereichs: für alle Reisen gleich; nur bei mehreren Abläufen gelten die gespeicherten Namen (zur Unterscheidung) */
+    const ABLAUF = 'Möglicher Ablauf';
+    const planName = (p, short) => (DATA.plans || []).length > 1 ? (short ? p.tabLabel || p.title : p.title) || ABLAUF : ABLAUF;
     function newPlan() {
         RAW.plans = RAW.plans || [];
-        const p = { id: 'ablauf', title: 'Möglicher Ablauf', tabLabel: 'Möglicher Ablauf', rows: [] };
+        const p = { id: 'ablauf', title: ABLAUF, tabLabel: ABLAUF, rows: [] };
         RAW.plans.push(p);
         return p;
     }
@@ -178,7 +181,7 @@
         /* Etappen ganz oben: dort wird die Reise geplant (Inhalt aus shared/planner.js) */
         if (DATA.places && window.TBPlanner && TBPlanner.mountStops && (Object.keys(DATA.places).length || canEdit())) s.push({ id: 'stops', icon: ic('route'), label: 'Etappen', tab: true });
         if (DATA.places) s.push({ id: 'mapview', icon: ic('map'), label: 'Karte', tab: true });
-        (DATA.plans || []).forEach(p => s.push({ id: p.id, icon: ic('calendar'), label: p.tabLabel || 'Tagesplan', tab: true }));
+        (DATA.plans || []).forEach(p => s.push({ id: p.id, icon: ic('calendar'), label: planName(p, true), tab: true }));
         /* Unterkünfte (eigener Bereich): wenn Daten da sind (Array oder Gruppen wie { th: [], sl: [] })
            oder man sie anlegen darf und die Reise einen Ablauf oder Etappen hat (Gäste bekommen keine) */
         const st = DATA.stations, stN = Array.isArray(st) ? st.length : st && typeof st === 'object' ? Object.values(st).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0) : 0;
@@ -421,7 +424,7 @@
             <div id="${esc(p.id)}" class="pane">
                 <div class="box">
                     <div class="mh plan-head">
-                        <h2>${PL && PL.ablaufTitle ? PL.ablaufTitle(p.title) : esc(p.title)}</h2>
+                        <h2>${PL && PL.ablaufTitle ? PL.ablaufTitle(planName(p)) : esc(planName(p))}</h2>
                         ${planNote(p) ? `<p class="note" style="margin-bottom:0">${esc(planNote(p))}</p>` : ''}
                     </div>
                     ${PL && PL.ready ? PL.planToolbar(p.id) : ''}
