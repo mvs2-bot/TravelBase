@@ -89,37 +89,116 @@
 
     const SECTION_ORDER = { guest: 0, member: 1, admin: 2 };
 
+    /* Reise vom Server holen: eine RPC (travelbase_load_trip, supabase-core); fehlt sie noch in der Datenbank,
+       wie früher in drei Schritten (Reise → Rolle → Bereiche). null = keine Reise / kein Zugriff */
+    let oneCall = true;
+    async function fetchTrip(slug) {
+        if (oneCall) {
+            const { data, error } = await withTimeout(sb.rpc('travelbase_load_trip', { p_slug: slug }), 12000);
+            if (!error) return data ? { trip: data.trip, role: data.role, secs: data.sections || [] } : null;
+            if (!/PGRST202|could not find the function/i.test(String(error.code) + ' ' + error.message)) throw error;
+            oneCall = false;
+        }
+        const trip = check(await withTimeout(sb.from('travelbase_trips').select('id, slug, title, flags, start_date, end_date, tentative').eq('slug', slug).maybeSingle(), 12000));
+        if (!trip) return null;
+        const [role, secsRes] = await withTimeout(Promise.all([sb.rpc('travelbase_trip_role', { p_trip: trip.id }), sb.from('travelbase_trip_sections').select('key, min_role, updated_at, data').eq('trip_id', trip.id)]), 12000);
+        return { trip, role: check(role), secs: check(secsRes) };
+    }
+    async function freshTrip(slug, session) {
+        const [r, name] = await Promise.all([fetchTrip(slug), displayName(session)]);
+        if (!r) return { denied: true };
+        const secs = r.secs.slice().sort((a, b) => (SECTION_ORDER[a.key] ?? 9) - (SECTION_ORDER[b.key] ?? 9));
+        const result = {
+            trip: r.trip, role: r.role || 'guest',
+            data: Object.assign({}, ...secs.map(s => s.data)),
+            /* Wo welcher Schlüssel liegt (für das Speichern einzelner Bereiche, siehe saveSection) */
+            sections: secs.map(s => ({ key: s.key, min_role: s.min_role, updated_at: s.updated_at, keys: Object.keys(s.data || {}) })),
+            user: { email: session.user.email, name }, userId: session.user.id, savedAt: Date.now()
+        };
+        cacheSet('trip_' + slug, result);
+        TB.lastSync = new Date();
+        return result;
+    }
+    /* Laufende Hintergrund-Aktualisierung je Reise (nach dem Start aus dem Speicher), siehe watchTrip */
+    const pending = {};
+
     /* Inhalte einer Reise laden. Rückgabe:
        null            → nicht angemeldet
        { denied:true } → angemeldet, aber kein Mitglied dieser Reise
-       { trip, role, data, user, offline } → OK (data = alle Abschnitte, die die Rolle sehen darf) */
+       { trip, role, data, user, offline, stale } → OK (data = alle Abschnitte, die die Rolle sehen darf)
+       Gibt es einen gespeicherten Stand und antwortet der Server nicht binnen FAST ms, kommt sofort der
+       gespeicherte Stand (stale: true); der Server-Stand landet im Hintergrund im Speicher und watchTrip
+       meldet „Neue Änderungen“, falls er abweicht. */
+    const FAST = 1500;
     async function loadTrip(slug) {
         const cached = cacheGet('trip_' + slug);
         const session = await getSession();
         if (!session) return (cached && !navigator.onLine) ? { ...cached, offline: true } : null;
-        if (cached && cached.userId !== session.user.id) clearCache();
-        try {
-            const trip = check(await withTimeout(sb.from('travelbase_trips').select('id, slug, title, flags, start_date, end_date, tentative').eq('slug', slug).maybeSingle(), 12000));
-            if (!trip) return { denied: true };
-            const myRole = check(await withTimeout(sb.rpc('travelbase_trip_role', { p_trip: trip.id }), 10000));
-            const [secsRes, name] = await withTimeout(Promise.all([sb.from('travelbase_trip_sections').select('key, min_role, updated_at, data').eq('trip_id', trip.id), displayName(session)]), 12000);
-            const secs = check(secsRes);
-            secs.sort((a, b) => (SECTION_ORDER[a.key] ?? 9) - (SECTION_ORDER[b.key] ?? 9));
-            const result = {
-                trip, role: myRole || 'guest',
-                data: Object.assign({}, ...secs.map(s => s.data)),
-                /* Wo welcher Schlüssel liegt (für das Speichern einzelner Bereiche, siehe saveSection) */
-                sections: secs.map(s => ({ key: s.key, min_role: s.min_role, updated_at: s.updated_at, keys: Object.keys(s.data || {}) })),
-                user: { email: session.user.email, name }, userId: session.user.id, savedAt: Date.now()
-            };
-            cacheSet('trip_' + slug, result);
-            TB.lastSync = new Date();
-            return { ...result, offline: false };
-        } catch (e) {
-            if (cached && cached.userId === session.user.id && isNetErr(e)) return { ...cached, offline: true };
-            throw e;
+        const mine = cached && cached.userId === session.user.id;
+        if (cached && !mine) clearCache();
+        const net = freshTrip(slug, session);
+        if (mine) {
+            const quick = await Promise.race([net.then(r => ({ r }), e => ({ e })), new Promise(r => setTimeout(() => r(null), navigator.onLine ? FAST : 0))]);
+            if (!quick) {
+                pending[slug] = net.catch(() => null);
+                return { ...cached, offline: !navigator.onLine, stale: true };
+            }
+            if (quick.e) {
+                if (isNetErr(quick.e)) return { ...cached, offline: true };
+                throw quick.e;
+            }
+            return quick.r.denied ? quick.r : { ...quick.r, offline: false };
         }
+        const r = await net;
+        return r.denied ? r : { ...r, offline: false };
     }
+
+    /* Hat der Server einen neueren Stand als die angezeigten Bereiche? (eigene Speicherungen ziehen updated_at in
+       sections mit; ein älterer Server-Stand, z. B. abgefragt vor dem eigenen Speichern, zählt nicht) */
+    const newer = (srv, mine) => (srv || []).some(s => {
+        const m = (mine || []).find(x => x.key === s.key);
+        return !m || Date.parse(s.updated_at || 0) > Date.parse(m.updated_at || 0);
+    });
+    /* Reiseseite beobachten: nach dem Start aus dem Speicher und beim Zurückkommen in die App (nach > 30 s)
+       den Server-Stand holen; weicht er von den angezeigten Bereichen ab, Hinweis „Neu laden“ zeigen.
+       sections() liefert die aktuell angezeigten Bereiche (RES.sections, von planner.js beim Speichern aktualisiert). */
+    function watchTrip(slug, sections) {
+        let hiddenAt = 0, busy = false;
+        const compare = r => { if (r && !r.denied && newer(r.sections, sections())) notifyUpdate('Neue Änderungen an dieser Reise'); };
+        if (pending[slug]) pending[slug].then(compare);
+        document.addEventListener('visibilitychange', async () => {
+            if (document.hidden) { hiddenAt = Date.now(); return; }
+            if (busy || !hiddenAt || Date.now() - hiddenAt < 30000 || !navigator.onLine) return;
+            busy = true;
+            try { const s = await getSession(); if (s) compare(await freshTrip(slug, s)); } catch (e) {} finally { busy = false; }
+        });
+    }
+
+    /* Kleiner Hinweis unten mit „Neu laden“ (neue Daten bzw. neue App-Version); erscheint nur einmal */
+    function notifyUpdate(text) {
+        if (document.getElementById('tbUpdate')) return;
+        if (!document.getElementById('tbUpdateCss')) {
+            const st = document.createElement('style'); st.id = 'tbUpdateCss';
+            st.textContent = '.tb-update{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:10003;display:flex;align-items:center;gap:10px;max-width:calc(100% - 20px);padding:8px 8px 8px 16px;border-radius:999px;background:var(--ink);color:var(--bg);font:600 var(--fs-s,14px)/1.3 var(--font,system-ui);box-shadow:var(--shadow-lg,var(--shadow))}'
+                + '.tb-update button{border:0;border-radius:999px;padding:7px 14px;font:inherit;cursor:pointer;background:var(--p1);color:var(--on-p1,#fff)}.tb-update .tb-update-x{background:transparent;color:inherit;padding:7px 9px;opacity:.7;display:inline-flex}.tb-update .ic{width:16px;height:16px}'
+                + '@media (max-width:767px){.tb-update{bottom:calc(96px + env(safe-area-inset-bottom,0px))}}';
+            document.head.appendChild(st);
+        }
+        const el = document.createElement('div');
+        el.id = 'tbUpdate'; el.className = 'tb-update'; el.setAttribute('role', 'status');
+        el.innerHTML = '<span></span><button type="button" class="tb-update-go">Neu laden</button><button type="button" class="tb-update-x" aria-label="Hinweis schließen">' + (window.tbIcon ? tbIcon('x') : '×') + '</button>';
+        el.firstChild.textContent = text;
+        el.querySelector('.tb-update-go').onclick = () => location.reload();
+        el.querySelector('.tb-update-x').onclick = () => el.remove();
+        document.body.appendChild(el);
+    }
+    /* Service Worker meldet eine neue Version der App-Dateien (sw.js lädt sie im Hintergrund) */
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data && e.data.type === 'tb-update') notifyUpdate('Neue Version von TravelBase');
+    });
+    if ('serviceWorker' in navigator) window.addEventListener('load', () => setTimeout(() => {
+        const c = navigator.serviceWorker.controller; if (c) c.postMessage({ type: 'tb-check' });
+    }, 3000));
 
     /* ---------- Live-Planung: Reisen anlegen, Bereiche speichern ---------- */
 
@@ -318,6 +397,6 @@
     }
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, publicFlags, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
-        appRole, saveSection, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, safeColor, safeUrl, copyText,
+        appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, safeColor, safeUrl, copyText,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();
