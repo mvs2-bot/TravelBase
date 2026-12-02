@@ -23,8 +23,8 @@
     let TABS = ALL_TABS.filter(t => t[0] !== 'stops');
 
     /* Gruppen und Farben der Zeilen; unbekannte Bereiche (z. B. Tagespläne) landen bei „Reise“ */
-    const GROUP = { mapview: 'trip', stops: 'trip', bookings: 'trip', acc: 'trip', activities: 'trip', route: 'trip', flights: 'org', cal: 'org', todos: 'org', budget: 'org', pack: 'org', climate: 'info', misc: 'info' };
-    const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', activities: '#ff9500', flights: '#e11d48', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
+    const GROUP = { mapview: 'trip', stops: 'trip', bookings: 'trip', acc: 'trip', activities: 'trip', ideas: 'trip', route: 'trip', flights: 'org', cal: 'org', todos: 'org', budget: 'org', pack: 'org', climate: 'info', misc: 'info' };
+    const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', activities: '#ff9500', ideas: '#af52de', flights: '#e11d48', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
     const GROUPS = [['trip', 'Reise'], ['org', 'Organisation'], ['info', 'Infos']];
     const PLAN_COLORS = ['#1f6fb2', '#7c3aed', '#0d9488', '#be185d'];
 

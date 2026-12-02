@@ -190,6 +190,8 @@
         if ((DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
         // Mögliche Aktivitäten (Reihenfolge wie Thailand: nach Anwesenheit); eingeschaltet über "activities": true (shared/activities.js)
         if (DATA.activities) s.push({ id: 'activities', icon: ic('sparkles'), label: 'Mögliche Aktivitäten' });
+        /* Ideenspeicher je Ort (shared/ideas.js): nur Admins und Mitreisende, Gäste nie */
+        if (DATA.activities && canEdit()) s.push({ id: 'ideas', icon: ic('bulb'), label: 'Ideenspeicher' });
         // To-Dos als eigener Bereich; eine ältere Seite aus dem Cache ohne #todos zeigt sie weiter unter „Infos & mehr“
         const todoPane = DATA.todos && !!$('#todos');
         if (todoPane) s.push({ id: 'todos', icon: ic('checkCircle'), label: 'To-Dos' });
@@ -205,6 +207,7 @@
     function renderNav() {
         SECTIONS = sections();
         if (DATA.activities && !$('#activities')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="activities" class="pane"></div>');
+        if (SECTIONS.some(x => x.id === 'ideas') && !$('#ideas')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="ideas" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'acc') && !$('#acc')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="acc" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'pack') && !$('#pack')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="pack" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'budget') && !$('#budget')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="budget" class="pane"></div>');
@@ -827,6 +830,14 @@
         if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} Hinweise` };
         const people = (DATA.persons || []).map(p => p.name).join(', ');
         TBTripMobile.setData({ flags: TRIP_FLAGS, past, maybe: TRIP_MAYBE, today, route, tiles, people });
+        if (DATA.activities && canEdit()) {
+            /* Ideenspeicher: dieselben Orte wie die Aktivitäten (shared/ideas.js, bei Bedarf nachgeladen) */
+            const stops = actRoute;
+            const go = () => TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, stops });
+            if (window.TBIdeas && TBIdeas.ready) TBIdeas.setStops(stops);
+            else if (window.TBIdeas) go();
+            else if (!document.querySelector('script[src$="shared/ideas.js"]')) { const sc = document.createElement('script'); sc.src = '../shared/ideas.js'; sc.onload = go; document.head.appendChild(sc); }
+        }
         if (DATA.activities) {
             /* Aktivitäten: Orte der Route, dazu alle nummerierten Stopps, die (noch) in keiner Zeile stehen */
             const stops = actRoute;

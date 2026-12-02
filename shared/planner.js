@@ -1038,7 +1038,7 @@
                     /* erneute Besuche führen Name und Koordinaten des Orts mit */
                     Object.values(P).forEach(x => { if (x.same === key) Object.assign(x, { name: o.name, lat: o.lat, lng: o.lng }); });
                     renumber();
-                }, renamed ? ['stations', ...(TH() ? [H.planKey] : [])] : []).then(ok => { if (ok && renamed && window.TBActivities && TBActivities.renameLocation) TBActivities.renameLocation(oldName, name); });
+                }, renamed ? ['stations', ...(TH() ? [H.planKey] : [])] : []).then(ok => { if (ok && renamed) { if (window.TBActivities && TBActivities.renameLocation) TBActivities.renameLocation(oldName, name); if (window.TBIdeas && TBIdeas.renameLocation) TBIdeas.renameLocation(oldName, name); } });
             }
         });
     }
