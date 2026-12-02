@@ -6,6 +6,7 @@
      persons()  → [{ key, name, color }]   Reisende (aus den Etappen); Schlüssel landen in paid_by / split_with
      stations() → [Unterkunft, …]          flach; genutzt: price, currency, hotel|name|title, checkin|from, status
      flights()  → [Transport, …]            genutzt: price_value, currency, label, from/to (code, city, date), mode, planned, info
+     others()   → [Sonstige Buchung, …]     genutzt: price, currency, title, kind, date, status (optional)
      main() → [Schlüssel] | undefined, setMain(list)   Hauptpersonen (Daten budgetMain, fehlt = alle; nur Admins ändern):
               nur sie bekommen eine große Karte mit Kategorien, alle anderen stehen eingeklappt unter „Weitere Personen“
    }
@@ -14,7 +15,7 @@
    [{ person, amount: 12.5 }] (individuell, leere Beträge teilen sich den Rest); optional je Eintrag paid: true/false.
    Bezahlung (mode): „offen“ (is_planned, kein paid_by) · „ausgelegt“ (paid_by = eine Person hat alles bezahlt, die anderen
    schulden ihr ihren Anteil, bis sie zurückgezahlt haben: paid: true) · „jeder selbst“ (paid-Flags je Beteiligtem, is_planned bis alle bezahlt haben, keine Schulden).
-   linked_ref = "st:…" / "fl:…" für übernommene Unterkünfte/Transporte (je Reise eindeutig).
+   linked_ref = "st:…" / "fl:…" / "ot:…" für übernommene Unterkünfte/Transporte/Sonstige Buchungen (je Reise eindeutig).
    Ausgleichs-Bilanz: nur ausgelegte Ausgaben mit Beteiligten. TBBudget.refresh() nach Änderungen an Reisenden/Unterkünften. */
 (function () {
     'use strict';
@@ -217,7 +218,7 @@
         const acts = r => `<button class="icon-act sw-edit" type="button" data-bd="edit" data-id="${esc(r.id)}" aria-label="Bearbeiten" title="Bearbeiten"${canW ? '' : ' disabled'}>${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-bd="del" data-id="${esc(r.id)}" aria-label="Löschen" title="Löschen"${canW ? '' : ' disabled'}>${ic('trash')}</button>`;
         const tableHtml = `<div class="tw bd-table"><table><thead><tr>${th('date', 'Datum')}${th('title', 'Ausgabe')}${th('cat', 'Kategorie')}${th('eur', 'Betrag', 'num')}<th>Beteiligt</th>${th('paid', 'Bezahlt von')}${th('status', 'Status')}<th></th></tr></thead><tbody>${list.map(r => `<tr class="bd-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}" data-bd="edit" data-id="${esc(r.id)}">
                 <td>${esc(fmtD(r.expense_date)) || '–'}</td>
-                <td><b>${esc(strip(r.title))}</b>${r.linked_ref ? `<span class="bd-link" title="Aus ${r.linked_ref.startsWith('st:') ? 'Unterkünften' : 'Transporten'} übernommen">${ic('link')}</span>` : ''}${r.note ? `<small class="bd-note">${esc(r.note)}</small>` : ''}</td>
+                <td><b>${esc(strip(r.title))}</b>${r.linked_ref ? `<span class="bd-link" title="Aus ${r.linked_ref.startsWith('st:') ? 'Unterkünften' : r.linked_ref.startsWith('ot:') ? 'Sonstigen Buchungen' : 'Transporten'} übernommen">${ic('link')}</span>` : ''}${r.note ? `<small class="bd-note">${esc(r.note)}</small>` : ''}</td>
                 <td><span class="bd-catpill">${ic((CAT[r.category] || CAT.visa_other).i)}${esc((CAT[r.category] || CAT.visa_other).l)}</span></td>
                 <td class="num"><b>${esc(money(eur(r)))}</b>${orig(r)}</td>
                 <td>${dots(r)}</td>
@@ -234,7 +235,7 @@
         root.innerHTML = `
             <div class="box bd-head">
                 <div class="mh"><h2>${ic('wallet')}Budget &amp; Kostensplit</h2>
-                    <div class="bd-head-acts"><button type="button" data-bd="sync"${canW ? '' : ' disabled'}>${ic('download')}<span>Kosten aus Unterkünften &amp; Flügen übernehmen</span></button></div></div>
+                    <div class="bd-head-acts"><button type="button" data-bd="sync"${canW ? '' : ' disabled'}>${ic('download')}<span>Kosten aus Buchungen übernehmen</span></button></div></div>
                 ${state === 'offline' ? `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>` : ''}
                 <div class="bd-kpis">
                     <div class="bd-kpi main"><small>Gesamt</small><b>${esc(money(tot))}</b></div>
@@ -255,7 +256,7 @@
                     ${ps.length ? `<select data-bd="fperson" aria-label="Person filtern">${opts(filt.person, [...ps.filter(p => isMain(p.key)), ...ps.filter(p => !isMain(p.key))].map(p => [p.key, p.name || p.key]), 'Alle Personen')}</select>` : ''}
                     ${filtered ? `<button type="button" class="link-inline" data-bd="reset">Filter zurücksetzen</button>` : ''}
                 </div>
-                ${list.length ? tableHtml + cardsHtml : `<p class="note">${rows.length ? 'Keine Ausgaben für diesen Filter.' : 'Noch keine Ausgaben. Lege die erste mit „+ Ausgabe“ an oder übernimm die Preise aus Unterkünften und Transporten.'}</p>`}
+                ${list.length ? tableHtml + cardsHtml : `<p class="note">${rows.length ? 'Keine Ausgaben für diesen Filter.' : 'Noch keine Ausgaben. Lege die erste mit „+ Ausgabe“ an oder übernimm die Preise aus Unterkünften, Transporten und Sonstigen Buchungen.'}</p>`}
             </div>`;
     }
     function tile(tot) {
@@ -423,6 +424,13 @@
             out.push({ linked_ref: 'fl:' + refKey(`${a.code || a.city}|${b.code || b.city}|${d}|${fl.label || ''}`), title: [strip(fl.label), route].filter(Boolean).join(' · ') || 'Transport',
                 category: !fl.mode || fl.mode === 'flight' ? 'flights' : 'transport', amount: r2(price), currency: curCode(fl.currency), expense_date: d || null, is_planned: !!fl.planned });
         });
+        /* Sonstige Buchungen: Art → Budget-Kategorie */
+        const OCAT = { activity: 'activities', ticket: 'activities', tour: 'activities', food: 'food', car: 'transport' };
+        ((H.others && H.others()) || []).forEach(o => {
+            const price = num(o && o.price); if (!o || !(price > 0)) return;
+            const title = strip(o.title) || 'Buchung', d = ISO.test(o.date || '') ? o.date : '';
+            out.push({ linked_ref: 'ot:' + refKey(`${title}|${d}`), title, category: OCAT[o.kind] || 'visa_other', amount: r2(price), currency: curCode(o.currency), expense_date: d || null, is_planned: o.status === 'open' });
+        });
         const have = new Set(rows.map(r => r.linked_ref).filter(Boolean)), seen = new Set();
         const all = out.filter(c => !seen.has(c.linked_ref) && seen.add(c.linked_ref));
         return { fresh: all.filter(c => !have.has(c.linked_ref)), known: all.filter(c => have.has(c.linked_ref)).length };
@@ -431,11 +439,11 @@
         const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
         if (!PL || !editable()) return;
         const { fresh, known } = candidates();
-        if (!fresh.length) { alert(known ? `Alle ${known} Preise aus Unterkünften und Transporten sind schon im Budget.` : 'Bei den Unterkünften und Transporten sind noch keine Preise eingetragen (Feld „Preis“).'); return; }
+        if (!fresh.length) { alert(known ? `Alle ${known} Preise aus Unterkünften, Transporten und Sonstigen Buchungen sind schon im Budget.` : 'Bei den Unterkünften, Transporten und Sonstigen Buchungen sind noch keine Preise eingetragen (Feld „Preis“).'); return; }
         const curs = [...new Set(fresh.map(c => c.currency).filter(c => c !== 'EUR'))];
         PL.sheet({
             title: 'Kosten übernehmen', submit: `${fresh.length} übernehmen`,
-            body: `<p class="note">Diese Preise stehen bei Unterkünften und Transporten und sind noch nicht im Budget${known ? ` (${known} schon übernommen)` : ''}. Danach sind noch keine Beteiligten ausgewählt; das trägst du je Ausgabe nach (orange markiert).</p>
+            body: `<p class="note">Diese Preise stehen bei Unterkünften, Transporten und Sonstigen Buchungen und sind noch nicht im Budget${known ? ` (${known} schon übernommen)` : ''}. Danach sind noch keine Beteiligten ausgewählt; das trägst du je Ausgabe nach (orange markiert).</p>
                 <fieldset class="pl-who bd-sync"><legend>Übernehmen</legend>${fresh.map((c, i) => `<label class="pl-check bd-sync-row"><input type="checkbox" name="c${i}" checked><span>${ic(CAT[c.category].i)}<b>${esc(c.title)}</b><small>${esc([fmtD(c.expense_date), c.is_planned ? 'geplant' : 'bezahlt'].filter(Boolean).join(' · '))}</small><em>${esc(money(c.amount, c.currency))}</em></span></label>`).join('')}</fieldset>
                 ${curs.map(c => PL.ui.field(`Kurs: 1 ${esc(c)} = … EUR`, PL.ui.inp('rate_' + c, lastRate(c) ? String(lastRate(c)).replace('.', ',') : '', 'inputmode="decimal" required'))).join('')}`,
             done: async f => {

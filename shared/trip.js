@@ -200,6 +200,8 @@
         if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Budget & Kosten' });
         if ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
         if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
+        /* Sonstige Buchungen (Aktivitäten, Tickets …, shared/planner.js): nur Admins und Mitreisende, Daten im Abschnitt member */
+        if (canEdit() && window.TBPlanner && TBPlanner.renderOthers) s.push({ id: 'others', icon: ic('ticket'), label: 'Sonstige Buchungen' });
         if (DATA.climate || (ROLE === 'admin' && PLR())) s.push({ id: 'climate', icon: ic('cloudSun'), label: 'Klima & Wetter' });
         return s;
     }
@@ -211,6 +213,7 @@
         if (SECTIONS.some(x => x.id === 'acc') && !$('#acc')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="acc" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'pack') && !$('#pack')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="pack" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'budget') && !$('#budget')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="budget" class="pane"></div>');
+        if (SECTIONS.some(x => x.id === 'others') && !$('#others')) $('#flights').insertAdjacentHTML('afterend', '<div id="others" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'stops') && !$('#stops')) $('#mapview').insertAdjacentHTML('afterend', '<div id="stops" class="pane"></div>');
         const tabs = SECTIONS.filter(s => s.tab);
         $('#tabs').style.setProperty('--tab-count', tabs.length + 1);
@@ -820,6 +823,10 @@
         });
         if ((DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} Personen` };
         if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
+        if (window.TBPlanner && TBPlanner.ready && TBPlanner.otherStats && SECTIONS.some(x => x.id === 'others')) {
+            const o = TBPlanner.otherStats();
+            tiles.others = { text: o.total ? `${o.booked}/${o.total} gebucht` : 'Noch leer' };
+        }
         if (window.TBPlanner && TBPlanner.ready && SECTIONS.some(x => x.id === 'acc')) {
             const st = TBPlanner.stationStats(), w = TBPlanner.warnings().length;
             tiles.acc = { text: w ? `${w}× Storno-Frist!` : st.total ? `${st.booked}/${st.total} gebucht` : 'Noch leer' };
@@ -891,7 +898,7 @@
     function initBudget() {
         if (!window.TBBudget || !canEdit() || !RES) return;
         const stations = () => Array.isArray(RAW.stations) ? RAW.stations : RAW.stations && typeof RAW.stations === 'object' ? Object.values(RAW.stations).filter(Array.isArray).flat() : [];
-        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [],
+        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [], others: () => RAW.others || [],
             /* Hauptpersonen im Budget (budgetMain, fehlt = alle) */
             main: () => RAW.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { RAW.budgetMain = list; }) });
     }
@@ -913,6 +920,7 @@
     function renderAcc() {
         const pane = $('#acc');
         if (pane && window.TBPlanner && TBPlanner.ready && SECTIONS.some(x => x.id === 'acc')) TBPlanner.renderAcc(pane);
+        if ($('#others') && window.TBPlanner && TBPlanner.ready && TBPlanner.renderOthers && SECTIONS.some(x => x.id === 'others')) TBPlanner.renderOthers($('#others'));
         renderCancelBanner();
     }
     /* Hinweis oben in der Reise: Storno-Fristen in den nächsten 7 Tagen oder abgelaufen */

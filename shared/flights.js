@@ -18,6 +18,7 @@
        "mode":    "flight" | "train" | "ferry" | "bus" | "car"                 Transportmittel (Standard: Flug)
        "booking": "ABC123",                                                    Buchungscode (mit Kopier-Knopf)
        "price_value": 89.5, "currency": "€"                                    Preis als Zahl
+       "by":      "a"                                                          gebucht von (Schlüssel aus persons) → farbiger Punkt
    Fehlende Angaben werden einfach weggelassen (z. B. Uhrzeiten bei noch nicht gebuchten Flügen).
    Ältere Einträge (date/route/details/price als Text) zeigt die Seite weiter wie bisher an.
    Im JS: tbFlights.isCard(f) → strukturiert?  tbFlights.card(f) → <li>…</li> als Text */
@@ -52,8 +53,9 @@
     const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
     const money = (v, cur) => v == null || v === '' || !isFinite(+v) ? '' : (+v).toLocaleString('de-DE', { minimumFractionDigits: +v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ' + (cur || '€');
 
-    /* tail: optionale Knöpfe (Bearbeiten, Verschieben) rechts in der Fußzeile, nach dem Flugstatus */
-    function card(f, tail) {
+    /* tail: optionale Knöpfe (Bearbeiten, Verschieben) rechts in der Fußzeile, nach dem Flugstatus;
+       mark: optionaler Punkt „gebucht von“ (planner.js) vor dem Status oben rechts */
+    function card(f, tail, mark) {
         const mode = MODE[f.mode] ? f.mode : 'flight', [modeLabel, modeIcon] = MODE[mode];
         const stops = list(f.stops);
         /* bei geplanten Flügen ohne bekannte Stopps nicht „Direkt“ behaupten */
@@ -69,7 +71,7 @@
             <li class="flc flc-${mode} ${f.info ? 'is-info' : f.planned ? 'is-planned' : 'is-booked'}">
                 <div class="flc-head">
                     <span class="flc-day">${f.mode ? `<span class="flc-mode">${ic(modeIcon)}${modeLabel}</span>` : ic('calendar')}${head}</span>
-                    ${f.info ? '<span class="flc-tag mute">Info</span>' : f.planned ? '<span class="flc-tag">Geplant</span>' : '<span class="flc-tag ok">Gebucht</span>'}
+                    ${mark || ''}${f.info ? '<span class="flc-tag mute">Info</span>' : f.planned ? '<span class="flc-tag">Geplant</span>' : '<span class="flc-tag ok">Gebucht</span>'}
                 </div>
                 <div class="flc-route">
                     ${end(f.from, 'from')}

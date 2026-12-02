@@ -90,6 +90,7 @@
                     <button data-t="budget" class="pop-btn"><span><svg class="ic"><use href="#i-wallet"></use></svg></span>Budget &amp; Kosten</button>
                     <button data-t="misc" class="pop-btn"><span><svg class="ic"><use href="#i-info"></use></svg></span>Infos &amp; mehr</button>
                     <button data-t="flights" class="pop-btn"><span><svg class="ic"><use href="#i-plane"></use></svg></span>Flüge &amp; Transporte</button>
+                    <button data-t="others" class="pop-btn"><span><svg class="ic"><use href="#i-ticket"></use></svg></span>Sonstige Buchungen</button>
                     <button data-t="climate" class="pop-btn"><span><svg class="ic"><use href="#i-cloudSun"></use></svg></span>Klima &amp; Wetter</button>
                 </div>
                 <div class="tb-account">
@@ -267,6 +268,9 @@
                 <ul class="fl-list" id="flightList" style="margin-top:10px"></ul>
             </div>
         </div>
+
+        <!-- Sonstige Buchungen: Aktivitäten, Tickets, Touren … (Inhalt aus shared/planner.js, wie in der Vorlage) -->
+        <div id="others" class="pane"></div>
 
         <!-- Budget & Kostensplit (Inhalt aus shared/budget.js) -->
         <div id="budget" class="pane"></div>
@@ -461,6 +465,11 @@
                         <div class="fl-details">${f.details}${f.status ? ` (<a href="${f.status}" target="_blank" rel="noopener" class="fl-link">Flugstatus prüfen ↗</a>)` : ''}</div>
                         <div class="fl-price">${f.price}</div>
                     </li>`).join('');
+        }
+
+        /* Sonstige Buchungen (shared/planner.js, wie in der Vorlage) */
+        function renderOthers() {
+            if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderOthers) TBPlanner.renderOthers($('#others'));
         }
 
         /* Links & Quick Tools: ohne gespeicherte Liste (links) die beiden Länder als Vorgabe; Admins ändern sie per „+“ / Stift */
@@ -990,6 +999,7 @@
             safe(renderPresenceTH);
             safe(renderAccommodations);
             safe(renderFlights);
+            safe(renderOthers);
             safe(renderInfos);
             safe(renderLinks);
             safe(renderFilters);
@@ -1057,6 +1067,7 @@
                 acc: { text: `${st.length} Stationen` }, mapview: { text: `${Object.values(DATA.places || {}).filter(p => !(p && p.same && (DATA.places || {})[p.same])).length} Orte` }
             };
             if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
+            if (window.TBPlanner && TBPlanner.ready && TBPlanner.otherStats) { const o = TBPlanner.otherStats(); tiles.others = { text: o.total ? `${o.booked}/${o.total} gebucht` : 'Noch leer' }; }
             if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} Hinweise` };
             /* Kacheln wie in der Vorlage (trip.js) */
             if (persons.length) tiles.cal = { text: `${persons.length} Personen` };
@@ -1118,7 +1129,7 @@
         function initBudget() {
             if (!window.TBBudget || !RES || (ROLE !== 'admin' && ROLE !== 'member')) return;
             TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [],
-                stations: () => [...((DATA.stations || {}).th || []), ...((DATA.stations || {}).sl || [])], flights: () => DATA.flights || [],
+                stations: () => [...((DATA.stations || {}).th || []), ...((DATA.stations || {}).sl || [])], flights: () => DATA.flights || [], others: () => DATA.others || [],
                 main: () => DATA.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { DATA.budgetMain = list; }) });
         }
         /* Hinweis oben: Storno-Fristen in den nächsten 7 Tagen oder abgelaufen */
@@ -1148,6 +1159,7 @@
             safe(calculateWorkDays);
             safe(renderAccommodations);
             safe(renderFlights);
+            safe(renderOthers);
             safe(renderTableAndCards);
             safe(renderClimate);
             safe(fillTodoTags);
