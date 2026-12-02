@@ -744,11 +744,18 @@
         if (hdr) document.documentElement.style.setProperty('--hdr-h', hdr.offsetHeight + 'px');
         if (!SM) {
             const map = L.map(box.firstElementChild, { zoomControl: true, attributionControl: true });
-            L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(map);
+            osmTiles().addTo(map);
             SM = { map, layer: L.layerGroup().addTo(map), fitted: false, pts: [], marks: {} };
-            new ResizeObserver(() => { if (!box.offsetWidth) return; map.invalidateSize(); if (!SM.fitted) fitSide(); }).observe(box);
+            /* Größe/Start-Ausschnitt einheitlich über TB.mapSize (ResizeObserver) */
+            if (window.TB && TB.mapSize) TB.mapSize(map, () => { if (!SM.fitted) fitSide(); });
+            else new ResizeObserver(() => { if (!box.offsetWidth) return; map.invalidateSize(); if (!SM.fitted) fitSide(); }).observe(box);
         }
         drawSide(P || places());
+    }
+    /* Kacheln für die kleinen Karten (Etappen, Ortsauswahl); TB.mapTiles lädt fehlgeschlagene Kacheln neu */
+    function osmTiles() {
+        const url = 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', o = { maxZoom: 18, attribution: '&copy; OpenStreetMap' };
+        return window.TB && TB.mapTiles ? TB.mapTiles(url, o) : L.tileLayer(url, o);
     }
     function fitSide() {
         if (!SM || !SM.pts.length || !SM.map.getContainer().offsetWidth) return;
@@ -943,7 +950,8 @@
         if (!box || !window.L) return none;
         const pts = Object.entries(places()).filter(([x, p]) => x !== k && valid(p) && !p.same).map(([, p]) => [+p.lat, +p.lng]);
         const map = L.map(box, { zoomControl: true, attributionControl: true });
-        L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(map);
+        osmTiles().addTo(map);
+        if (window.TB && TB.mapSize) TB.mapSize(map);
         pts.forEach(q => L.circleMarker(q, { radius: 4, color: '#8e8e93', fillOpacity: .7, weight: 1 }).addTo(map));
         let mk = null;
         const set = (lat, lng, fly) => {

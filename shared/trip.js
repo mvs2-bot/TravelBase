@@ -242,7 +242,7 @@
         if (location.hash !== '#' + id) history.replaceState(null, '', location.pathname + location.search + '#' + id);
         window.scrollTo(0, 0);
         if (window.TBTripMobile && TBTripMobile.mark) TBTripMobile.mark(id);
-        if (id === 'mapview' && map) setTimeout(() => { map.invalidateSize(); fitStartView(); }, 50);
+        if (id === 'mapview' && sizeMap) requestAnimationFrame(sizeMap);
     }
     /* ohne Hash startet die Seite weiter auf der Karte (Etappen stehen nur oben im Menü) */
     function tabFromHash() { switchTab(location.hash.replace('#', '') || (SECTIONS.some(s => s.id === 'mapview') ? 'mapview' : SECTIONS[0].id)); }
@@ -300,8 +300,28 @@
         });
         return n > 0;
     }
+    /* Karte: Leaflet fehlt (CDN nicht erreichbar) → von jsDelivr nachladen; Etappen-Liste erscheint auch ohne Karte.
+       Größe/Start-Ausschnitt regelt TB.mapSize (ResizeObserver) – egal ob die Karte im Bereich Karte, in der Route
+       (PC, umgehängt) oder im Vollbild sichtbar wird. */
+    let sizeMap = null;
+    function startMap() {
+        const load = window.TB && TB.leaflet ? TB.leaflet() : Promise.resolve(false);
+        if (window.L && window.L.map) { initMap(); load.then(() => sizeMap && sizeMap()); return; }  /* Normalfall; fehlt nur das CSS, lädt TB.leaflet es nach */
+        renderStopPanel();
+        mapNote(ic('clock') + 'Karte wird geladen …');
+        load.then(ok => {
+            if (!ok) { mapNote(`${ic('wifiOff')}Karte konnte nicht geladen werden. <button type="button" class="link-inline" id="mapRetry">Erneut versuchen</button>`); const b = $('#mapRetry'); if (b) b.onclick = () => safe(startMap); return; }
+            if (!map) safe(initMap);
+        });
+    }
+    function mapNote(html) {
+        const el = $('#map');
+        if (!el || map) return;
+        el.innerHTML = html ? `<div class="map-note">${html}</div>` : '';
+    }
     function initMap() {
-        const layer = (url, attr, maxZoom = 15) => L.tileLayer(url, { maxZoom, attribution: attr });
+        const tiles = (window.TB && TB.mapTiles) || ((url, o) => L.tileLayer(url, o));
+        const layer = (url, attr, maxZoom = 15) => tiles(url, { maxZoom, attribution: attr });
         const baseLayers = {
             '🇩🇪 OSM Deutsch (Deutsch / Landessprache)': layer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (Deutscher Stil)'),
             '🌏 OSM Standard (NUR Landessprache)': layer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap', 18),
@@ -310,7 +330,9 @@
             '⛰ OpenTopoMap (Gelände)': layer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', '&copy; OpenTopoMap', 17)
         };
         const first = DATA.mapLayer && baseLayers[DATA.mapLayer] ? DATA.mapLayer : Object.keys(baseLayers)[0];
+        mapNote('');
         map = L.map('map', { layers: [baseLayers[first]] });
+        sizeMap = window.TB && TB.mapSize ? TB.mapSize(map, fitStartView) : null;
         L.control.layers(baseLayers, null, { collapsed: true, position: 'topright' }).addTo(map);
 
         const P = DATA.places || {};
@@ -357,10 +379,11 @@
         }
         ALL_POINTS = all;
         renderStopPanel();
+        fitStartView();
     }
     /* Karte nach Änderungen neu aufbauen, Ausschnitt bleibt */
     function rebuildMap() {
-        if (!map) return initMap();
+        if (!map) return window.L && window.L.map ? initMap() : renderStopPanel();
         const view = fitted ? { c: map.getCenter(), z: map.getZoom() } : null;
         map.remove(); map = null; markers = {};
         initMap();
@@ -993,7 +1016,7 @@
         document.querySelectorAll('.theme-toggle').forEach(b => b.onclick = e => { e.stopPropagation(); applyTheme(document.documentElement.getAttribute('data-theme') !== 'dark', true); });
         $('#closePopover').onclick = () => $('#navPopover').classList.remove('open');
         $('#navPopover').onclick = e => { if (e.target === $('#navPopover')) $('#navPopover').classList.remove('open'); };
-        $('#fs').onclick = () => { const f = $('#mapBox').classList.toggle('full'); $('#fs').innerHTML = f ? ic('shrink') + 'Verkleinern' : ic('expand') + 'Vollbild'; setTimeout(() => map && map.invalidateSize(), 200); };
+        $('#fs').onclick = () => { const f = $('#mapBox').classList.toggle('full'); $('#fs').innerHTML = f ? ic('shrink') + 'Verkleinern' : ic('expand') + 'Vollbild'; if (sizeMap) setTimeout(sizeMap, 200); };
         document.addEventListener('keydown', e => {
             if (e.key !== 'Escape') return;
             if ($('#mapBox').classList.contains('full')) $('#fs').click();
@@ -1017,7 +1040,7 @@
         safe(renderHeader);
         safe(renderNav);
         safe(renderPlanPanes);
-        safe(initMap);
+        safe(startMap);
         safe(renderCal);
         safe(renderMisc);
         safe(renderAcc);
