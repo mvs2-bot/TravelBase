@@ -695,7 +695,9 @@
     /* Datums-Helfer */
     const todayISO = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
     const dayNum = iso => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5);
-    const fmtDate = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '';
+    /* Datum immer mit Wochentag in Klammern: „14.04.2027 (So)“ */
+    const wdOf = iso => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(iso.slice(0, 10) + 'T12:00:00Z').getUTCDay()];
+    const fmtDate = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)} (${wdOf(iso)})` : '';
     function tripStatus(t) {
         if (!t.start_date) return { text: 'Datum offen', cls: 'status', past: false };
         const now = dayNum(todayISO), s = dayNum(t.start_date), e = t.end_date ? dayNum(t.end_date) : s;
@@ -813,7 +815,7 @@
 
     /* ---------- Neue Reise, Varianten, Kennzahlen (Live-Planung) ---------- */
     let APP_ADMIN = false, TRIPS = [], ARCH_OPEN = false;
-    const fmtDM = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : '';
+    const fmtDM = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}. (${wdOf(iso)})` : '';
     document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
     /* Kennung aus dem Titel: „Japan Rundreise 2028“ → japan-rundreise-2028 */
     const slugify = t => String(t || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
@@ -1047,7 +1049,7 @@
             return `<div class="cmp-wrap"><table class="cmp"><thead><tr><th>Variante</th><th>Dauer</th><th>Stopps</th><th>Unterkünfte</th><th>Storno</th></tr></thead><tbody>${g.map(t => {
                 const r = by[t.id] || {}, n = nights(t), stays = (r.stays_booked || 0) + (r.stays_open || 0) + (r.stays_missing || 0);
                 return `<tr><td><a href="${tripUrl(t.slug)}">${esc(t.title)}</a>${t.tentative ? ' <span class="chip maybe">Vielleicht</span>' : ''}</td>
-                    <td data-l="Dauer"><b>${n ? n + ' Tage' : '–'}</b>${t.start_date ? `<br><small>${fmtDM(t.start_date)}–${fmtDM(t.end_date || t.start_date)}</small>` : ''}</td>
+                    <td data-l="Dauer"><b>${n ? n + ' Tage' : '–'}</b>${t.start_date ? `<br><small>${fmtDM(t.start_date)} – ${fmtDM(t.end_date || t.start_date)}</small>` : ''}</td>
                     <td data-l="Stopps"><b>${r.stops ?? '–'}</b></td>
                     <td data-l="Unterkünfte"><b>${stays ? `${r.stays_booked} gebucht · ${r.stays_open} offen${r.stays_missing ? ` · ${r.stays_missing} fehlt` : ''}` : '–'}</b></td>
                     <td data-l="Storno">${r.next_cancel ? `${r.cancel_warn ? '<b style="color:var(--danger)">' : '<b>'}bis ${fmtDM(r.next_cancel)}</b>` : '–'}</td></tr>`;

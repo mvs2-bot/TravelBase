@@ -34,9 +34,11 @@
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const dn = iso => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5);
     const isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
-    const fmt = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : '';
-    const fmtY = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '';
-    const label = iso => ISO.test(iso || '') ? `${fmt(iso)} (${WD[new Date(iso + 'T12:00:00Z').getUTCDay()]})` : '';
+    /* Datumsanzeige überall mit Wochentag in Klammern: „14.04. (So)“ bzw. „14.04.2027 (So)“ */
+    const wdOf = iso => WD[new Date(iso + 'T12:00:00Z').getUTCDay()];
+    const fmt = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}. (${wdOf(iso)})` : '';
+    const fmtY = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)} (${wdOf(iso)})` : '';
+    const label = fmt;
     const uid = () => Math.random().toString(36).slice(2, 10);
     const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
     const ORDER = { guest: 0, member: 1, admin: 2 };
@@ -518,7 +520,7 @@
         /* Reiseende: fester Zeitraum, sonst die Summe der Nächte */
         const end = m.end && !(H.legEnd && H.legEnd()) ? m.end : L.end;
         const drag = edit && l.length > 1 && !byDate(P);
-        const dayLong = iso => ISO.test(iso || '') ? `${WD[new Date(iso + 'T12:00:00Z').getUTCDay()]}. ${fmtY(iso)}` : '';
+        const dayLong = fmtY;
         /* Pille „Nächte geplant“ wie bei Polarsteps (oben rechts neben „Reise beginnt“) */
         const pct = goal ? Math.min(100, Math.round(L.total / goal * 100)) : 100;
         const pill = L.on ? `<span class="pl-npill${goal && L.total > goal ? ' over' : ''}" title="${goal && L.total > goal ? `${L.total - goal} mehr als der Reisezeitraum` : goal && L.total < goal ? `noch ${goal - L.total} offen` : ''}">
@@ -1172,7 +1174,7 @@
             ${p && plansOf().length > 1 ? `<button type="button" class="btn-action" data-pl="plan-name" data-plan="${esc(planId)}">${ic('pencil')}Umbenennen</button>` : ''}
             ${byLegs && p && !p.legs ? `<button type="button" class="btn-action ok" data-pl="days-legs" data-plan="${esc(planId)}">${ic('wand')}Tage aus den Etappen anlegen (${L.total + 1} Tage)</button>` : ''}
             ${byLegs && p && p.legs ? `<span class="note pl-legs-on">${ic('route')}Folgt den Etappen – Nächte bei den Stopps ändern</span>` : ''}
-            ${gen ? `<button type="button" class="btn-action ok" data-pl="days-gen" data-plan="${esc(planId)}">${ic('wand')}${dn(m.end) - dn(m.start) + 1} leere Tage anlegen (${fmt(m.start)}–${fmt(m.end)})</button>` : ''}
+            ${gen ? `<button type="button" class="btn-action ok" data-pl="days-gen" data-plan="${esc(planId)}">${ic('wand')}${dn(m.end) - dn(m.start) + 1} leere Tage anlegen: ${fmt(m.start)} – ${fmt(m.end)}</button>` : ''}
             ${p && !p.rows.length && !gen && !(L.on && L.start) ? `<span class="note">Noch keine Tage. Tipp: Mit Start- und Enddatum der Reise lassen sich alle Tage auf einmal anlegen.</span>` : ''}
         </div>`;
     }
@@ -1408,7 +1410,7 @@
         let h = `<div class="cr hd"><div>Tag</div>${ps.map(p => `<div style="color:${esc(p.color)}">${esc(p.name)}</div>`).join('')}</div>`;
         for (let d = 0; d < n; d++) {
             const iso = isoOf(d0 + d), wd = new Date((d0 + d) * 864e5).getUTCDay();
-            h += `<div class="cr${wd === 0 || wd === 6 ? ' we' : ''}${iso === today ? ' today' : ''}"><div class="cd">Tag ${d + 1}<small>${'So Mo Di Mi Do Fr Sa'.split(' ')[wd]} ${fmt(iso)}</small></div>`
+            h += `<div class="cr${wd === 0 || wd === 6 ? ' we' : ''}${iso === today ? ' today' : ''}"><div class="cd">Tag ${d + 1}<small>${fmt(iso)}</small></div>`
                 + ps.map(p => `<div class="cc">${cell(p, iso)}</div>`).join('') + '</div>';
         }
         body.innerHTML = h;
@@ -1545,7 +1547,7 @@
         const ci = S.cin(s);
         if (ISO.test(ci) && ci < H.today) return null;
         const d = dn(cu) - dn(H.today);
-        return { days: d, warn: d <= 7, text: d < 0 ? `Storno-Frist abgelaufen (${fmt(cu)})` : d === 0 ? 'Kostenlos stornierbar nur noch heute' : `Kostenlos stornierbar bis ${fmt(cu)} · noch ${d} ${d === 1 ? 'Tag' : 'Tage'}` };
+        return { days: d, warn: d <= 7, text: d < 0 ? `Storno-Frist abgelaufen am ${fmt(cu)}` : d === 0 ? 'Kostenlos stornierbar nur noch heute' : `Kostenlos stornierbar bis ${fmt(cu)} · noch ${d} ${d === 1 ? 'Tag' : 'Tage'}` };
     }
     function warnings() {
         return allStations().map(s => ({ s, c: cancelInfo(s) })).filter(x => x.c && x.c.warn).map(x => ({ name: S.name(x.s), until: x.s.cancel_until, days: x.c.days, text: x.c.text }));
@@ -1672,7 +1674,7 @@
             ${totalN ? `<div class="bk-prog big${bookedN >= totalN ? ' done' : ''}"><span><b>${bookedN} / ${totalN}</b> Nächte gebucht</span><i style="--pct:${Math.round(bookedN / totalN * 100)}"></i></div>` : ''}
             ${edit && legN0 ? `<div class="tb-banner pl-gap">${ic('info')}<span>${legN0 === 1 ? 'Eine Unterkunft hat' : `${legN0} Unterkünfte haben`} noch alte Buchungsangaben aus dem Import, die man nicht bearbeiten kann.</span><button type="button" class="btn-action" data-pl="acc-legacy">In Notizen übernehmen</button></div>` : ''}
             ${warn.length ? `<div class="tb-banner pl-warn">${ic('alert')}<span><b>Storno-Fristen-Wächter:</b> ${warn.map(w => `${esc(w.name)} – ${esc(w.text)}`).join(' · ')}</span></div>` : ''}
-            ${gp.length && !legSecs ? `<div class="tb-banner pl-gap">${ic('bed')}<span><b>Nächte ohne Unterkunft:</b> ${gp.map(x => `${fmt(x.from)}–${fmt(x.to)} (${nightsTxt(x.nights)})`).join(' · ')}</span></div>` : ''}
+            ${gp.length && !legSecs ? `<div class="tb-banner pl-gap">${ic('bed')}<span><b>Nächte ohne Unterkunft:</b> ${gp.map(x => `${fmt(x.from)} – ${fmt(x.to)}, ${nightsTxt(x.nights)}`).join(' · ')}</span></div>` : ''}
             ${all.length > 4 || missN ? `<div class="controls pl-filter">
                 <input type="search" class="q-input" data-pl-q placeholder="Unterkunft, Adresse oder Buchungscode suchen …" value="${esc(accFilter.q)}">
                 ${[['all', 'Alle'], ['booked', 'Gebucht'], ['open', 'Offen'], ...(missN ? [['missing', `Fehlt (${missN})`]] : [])].map(([k, l]) => `<button type="button" class="f${accFilter.st === k ? ' on' : ''}" data-pl="acc-filter" data-st="${k}">${l}</button>`).join('')}
@@ -1721,7 +1723,7 @@
         /* neue Unterkunft mit Etappen: zuerst die Etappe wählen (Pflicht), bis dahin ist der Rest ausgegraut */
         const pick = hasStops && isNew && !curStop;
         /* Hinweis zum Zeitraum der Etappe; Datum darf innerhalb frei gewählt werden (Teil der Nächte, Überlappungen erlaubt) */
-        const legNote = g2 => g2 ? `${ic('route')}Etappe ${esc(g2.p.name || g2.k)}: ${esc(fmt(g2.from))} – ${esc(fmt(g2.to))} (${g2.n} ${nightsWord(g2.n)}). Vorgabe ist die ganze Etappe; für einen Teil der Nächte die Daten innerhalb ändern – mehrere Unterkünfte gleichzeitig sind möglich.` : '';
+        const legNote = g2 => g2 ? `${ic('route')}Etappe ${esc(g2.p.name || g2.k)}: ${esc(fmt(g2.from))} – ${esc(fmt(g2.to))}, ${g2.n} ${nightsWord(g2.n)}. Vorgabe ist die ganze Etappe; für einen Teil der Nächte die Daten innerhalb ändern – mehrere Unterkünfte gleichzeitig sind möglich.` : '';
         const lim = g2 => g2 ? ` min="${esc(g2.from)}" max="${esc(g2.to)}"` : '';
         sheet({
             title: isNew ? 'Neue Unterkunft' : 'Unterkunft bearbeiten', wide: true,
@@ -1977,7 +1979,7 @@
     function otherCancel(o) {
         if (ostat(o) !== 'booked' || !ISO.test(o.cancel_until || '') || o.cancel_checked || (ISO.test(o.date || '') && o.date < H.today)) return null;
         const d = dn(o.cancel_until) - dn(H.today);
-        return { days: d, warn: d <= 7, text: d < 0 ? `Storno-Frist abgelaufen (${fmt(o.cancel_until)})` : d === 0 ? 'Kostenlos stornierbar nur noch heute' : `Kostenlos stornierbar bis ${fmt(o.cancel_until)}` };
+        return { days: d, warn: d <= 7, text: d < 0 ? `Storno-Frist abgelaufen am ${fmt(o.cancel_until)}` : d === 0 ? 'Kostenlos stornierbar nur noch heute' : `Kostenlos stornierbar bis ${fmt(o.cancel_until)}` };
     }
     function renderOthers(pane) {
         pane = pane || otherPane;
@@ -2470,7 +2472,7 @@
     function ablaufNote(isos, label) {
         const ds = (isos || []).filter(x => ISO.test(x || '')).sort();
         const hasPs = H && persons().length;
-        return [ds.length ? `${fmt(ds[0])} – ${fmt(ds[ds.length - 1])}${ds[ds.length - 1].slice(0, 4)}` : '', label || '', hasPs ? 'Farben = wer dabei ist' : ''].filter(Boolean).join(' · ');
+        return [ds.length ? `${fmt(ds[0])} – ${fmtY(ds[ds.length - 1])}` : '', label || '', hasPs ? 'Farben = wer dabei ist' : ''].filter(Boolean).join(' · ');
     }
 
     window.TBPlanner = {

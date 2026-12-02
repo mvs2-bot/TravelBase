@@ -29,8 +29,8 @@
     const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const ISO = /^\d{4}-\d{2}-\d{2}$/;
     const utc = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
-    const fmtDate = iso => ISO.test(iso || '') ? `${DAYS[new Date(utc(iso)).getUTCDay()]}, ${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : esc(iso || '');
-    const fmtShort = iso => ISO.test(iso || '') ? `${DAYS[new Date(utc(iso)).getUTCDay()]} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : esc(iso || '');
+    const fmtDate = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)} (${DAYS[new Date(utc(iso)).getUTCDay()]})` : esc(iso || '');
+    const fmtShort = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}. (${DAYS[new Date(utc(iso)).getUTCDay()]})` : esc(iso || '');
     const dayDiff = (a, b) => ISO.test(a || '') && ISO.test(b || '') ? Math.round((utc(b) - utc(a)) / 864e5) : 0;
     const list = v => Array.isArray(v) ? v : (v ? [v] : []);
 

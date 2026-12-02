@@ -47,7 +47,8 @@
     const money = (v, cur = 'EUR') => { try { return new Intl.NumberFormat('de-DE', { style: 'currency', currency: cur }).format(v || 0); } catch (e) { return `${(+v || 0).toFixed(2)} ${cur}`; } };
     /* Zahl aus deutscher oder englischer Eingabe: „1.234,50“, „1234,5“, „0.026“ */
     const num = s => { let v = String(s ?? '').trim().replace(/[\s\u00a0]/g, ''); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return v === '' ? null : isFinite(+v) ? +v : NaN; };
-    const fmtD = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(2, 4)}` : '';
+    const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    const fmtD = iso => ISO.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(2, 4)} (${WD[new Date(iso + 'T12:00:00Z').getUTCDay()]})` : '';
     const curCode = c => { const s = String(c || '').trim().toUpperCase(); return /^[A-Z]{3}$/.test(s) ? s : SYM[s] || 'EUR'; };
     /* Anteil je Person in EUR */
     function shares(r) {
