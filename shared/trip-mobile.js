@@ -205,7 +205,7 @@
                 const main = btnOf('stops');
                 side.innerHTML = `<a class="d-side-home" href="../">${ic('chevronLeft')}Alle Reisen</a>${title ? `<div class="d-side-t">${esc(title)}</div>` : ''}`
                     + (main ? `<button type="button" class="d-main" data-t="stops">${(main.querySelector('span') || {}).innerHTML || ''}<span><b>${esc(txt(main))}</b><small>${esc(MAIN_HINT)}</small></span></button>` : '')
-                    + GROUPS.map(([g, name]) => { const L = items.filter(i => i.group === g && i.id !== 'stops' && (i.id === 'route' || btnOf(i.id))); return L.length ? `<div class="d-grp">${name}</div>` + L.map(one).join('') : ''; }).join('');
+                    + GROUPS.map(([g, name]) => { const L = items.filter(i => i.group === g && i.id !== 'stops' && (i.id === 'route' || btnOf(i.id))); return L.length ? `<div class="d-sec" data-g="${g}"><div class="d-grp">${name}</div>` + L.map(one).join('') + '</div>' : ''; }).join('');
             }
             const inRoute = document.body.classList.contains('m-route');
             if (inRoute && !hasRoute()) document.body.classList.remove('m-route');
