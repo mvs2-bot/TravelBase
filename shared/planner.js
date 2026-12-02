@@ -1,4 +1,4 @@
-/* TravelBase – Live-Planung (Vorlage und Thailand)
+/* TravelBase – Live-Planung der Reiseseite (shared/trip.js)
    Bearbeiten direkt in der Oberfläche, gespeichert in travelbase_trip_sections über die RPC travelbase_save_trip_section
    (TB.saveSection). Jede Änderung ersetzt ganze Schlüssel der obersten Ebene (places, plans/days, stations, flights);
    ein Konfliktschutz über updated_at verhindert, dass sich zwei Geräte gegenseitig überschreiben.
@@ -17,8 +17,7 @@
      host = { tripId, slug, role, offline, raw, sections, today,
               meta()          → { start, end } (abgeleitet, ISO),
               plans()         → [{ id, title, rows }] – rows sind die Original-Arrays in raw,
-              planKey         'plans' (Vorlage) | 'days' (Thailand),
-              rowFormat       'template' | 'thailand',
+              planKey         'plans',
               stationGroups() → [{ id, label, list }] – Original-Arrays in raw.stations,
               newPlan()       optional: legt einen leeren Ablauf in raw an und gibt ihn zurück,
               refresh(keys)   Seite aus raw neu zeichnen,
@@ -818,7 +817,7 @@
     /* ---------- Reisende: Name + Farbe; färben Punkte auf Karte, Etappen und Route (wie die Südamerika-Reise) ---------- */
     const PALETTE = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#64748b'];
     const persons = () => Array.isArray(raw().persons) ? raw().persons : [];
-    /* Schlüssel einer Person: key (Vorlage) bzw. Name (Thailand, ältere Einträge) */
+    /* Schlüssel einer Person: key, bei älteren Einträgen der Name */
     const pkey = x => x.key || x.name;
     /* „Gebucht von“ (by = Schlüssel einer Person aus persons) bei Unterkünften, Transporten und Sonstigen Buchungen:
        Auswahl im Formular, farbiger Punkt mit Initial in den Übersichten (Farbe der Person wie auf Karte und im Budget) */
@@ -917,14 +916,13 @@
         const keys = [...new Set(['places', ...(sync.length ? [H.planKey] : []), ...more])];
         return commit(keys, () => { mutate(); sync.forEach(p => syncPlan(p)); }).then(ok => { if (ok) setTimeout(fillRegions, 500); return ok; });
     }
-    /* Ort umbenannt: Unterkünfte (Thailand: focus über den Namen) und Thailand-Tage (locName) zeigen danach auf den Schlüssel bzw. neuen Namen,
+    /* Ort umbenannt: Unterkünfte, die nur über den Namen zugeordnet waren, zeigen danach auf den Schlüssel,
        damit die Zuordnung zur Etappe bleibt; mögliche Aktivitäten (über den Ortsnamen verknüpft) ziehen mit */
     function renameRefs(key, oldName, name) {
         allStations().forEach(st => {
             if (st.focus === oldName) st.focus = key;
-            if (!st.place && !st.focus && S.name(st) === oldName) { if (TH()) st.focus = key; else st.place = key; }
+            if (!st.place && !st.focus && S.name(st) === oldName) st.place = key;
         });
-        if (TH()) plansOf().forEach(pl => pl.rows.forEach(r => { if (r.locName === oldName) r.locName = name; }));
     }
     function moveStop(k, j) {
         const l = stopList(), i = l.findIndex(x => x.k === k);
@@ -1082,7 +1080,7 @@
                     /* erneute Besuche führen Name und Koordinaten des Orts mit */
                     Object.values(P).forEach(x => { if (x.same === key) Object.assign(x, { name: o.name, lat: o.lat, lng: o.lng }); });
                     renumber();
-                }, renamed ? ['stations', ...(TH() ? [H.planKey] : [])] : []).then(ok => { if (ok && renamed) { if (window.TBActivities && TBActivities.renameLocation) TBActivities.renameLocation(oldName, name); if (window.TBIdeas && TBIdeas.renameLocation) TBIdeas.renameLocation(oldName, name); } });
+                }, renamed ? ['stations'] : []).then(ok => { if (ok && renamed) { if (window.TBActivities && TBActivities.renameLocation) TBActivities.renameLocation(oldName, name); if (window.TBIdeas && TBIdeas.renameLocation) TBIdeas.renameLocation(oldName, name); } });
             }
         });
     }
@@ -1144,12 +1142,11 @@
     /* ---------- Ablauf (Tagesplan) ---------- */
     const plansOf = () => H.plans() || [];
     const planById = id => plansOf().find(p => p.id === id);
-    const TH = () => H.rowFormat === 'thailand';
     /* Felder einer Zeile unabhängig vom Format lesen/schreiben */
     const R = {
-        from: r => r.from || r.rawDate || '',
+        from: r => r.from || '',
         title: r => r.title || '',
-        focus: r => TH() ? [placeKeyByName(r.locName)].filter(Boolean) : (r.focus || [])
+        focus: r => r.focus || []
     };
     function placeKeyByName(name) { const e = Object.entries(places()).find(([, p]) => p.name === name); return e ? e[0] : (places()[name] ? name : null); }
     function ensureIds(rows) { rows.forEach(r => { if (!r._id) r._id = uid(); }); }
@@ -1158,11 +1155,11 @@
     function planToolbar(planId) {
         if (!canEdit()) return '';
         const p = planById(planId), m = H.meta() || {};
-        const L = legs(), byLegs = !TH() && L.on && L.start;
+        const L = legs(), byLegs = L.on && L.start;
         const gen = p && !p.rows.length && m.start && m.end && !(L.on && L.start);
         return `<div class="pl-toolbar">
             <button type="button" class="btn-action" data-pl="row-add" data-plan="${esc(planId)}">${ic('plus')}Tag hinzufügen</button>
-            ${p && !TH() && plansOf().length > 1 ? `<button type="button" class="btn-action" data-pl="plan-name" data-plan="${esc(planId)}">${ic('pencil')}Umbenennen</button>` : ''}
+            ${p && plansOf().length > 1 ? `<button type="button" class="btn-action" data-pl="plan-name" data-plan="${esc(planId)}">${ic('pencil')}Umbenennen</button>` : ''}
             ${byLegs && p && !p.legs ? `<button type="button" class="btn-action ok" data-pl="days-legs" data-plan="${esc(planId)}">${ic('wand')}Tage aus den Etappen anlegen (${L.total + 1} Tage)</button>` : ''}
             ${byLegs && p && p.legs ? `<span class="note pl-legs-on">${ic('route')}Folgt den Etappen – Nächte bei den Stopps ändern</span>` : ''}
             ${gen ? `<button type="button" class="btn-action ok" data-pl="days-gen" data-plan="${esc(planId)}">${ic('wand')}${dn(m.end) - dn(m.start) + 1} leere Tage anlegen (${fmt(m.start)}–${fmt(m.end)})</button>` : ''}
@@ -1173,8 +1170,8 @@
     const rowEditBtn = (planId, i) => canEdit() ? `<button type="button" class="row-edit" data-pl="row-edit" data-plan="${esc(planId)}" data-i="${i}" aria-label="Tag bearbeiten" title="Bearbeiten">${ic('pencil')}</button>` : '';
 
     /* Tagesplan nach Etappen: ein Tag je Datum mit den Orten des Tages (Ankunft, Aufenthalt, Abreise).
-       Inhalte vorhandener Tage bleiben; leere Tage außerhalb der Reise fallen weg. Nur Vorlage (Thailand hat eigene Tage je Land). */
-    const legPlans = () => TH() ? [] : plansOf().filter(p => p.legs);
+       Inhalte vorhandener Tage bleiben; leere Tage außerhalb der Reise fallen weg. */
+    const legPlans = () => plansOf().filter(p => p.legs);
     function syncPlan(p) {
         const L = legs();
         if (!L.on || !L.start) return;
@@ -1212,8 +1209,7 @@
         commit([H.planKey], () => {
             for (let i = 0; i < n; i++) {
                 const iso = isoOf(dn(m.start) + i);
-                p.rows.push(TH() ? { _id: uid(), day: `Tag ${i + 1}`, date: label(iso), rawDate: iso, title: '', details: '', transport: '', hotel: '' }
-                    : { _id: uid(), day: `Tag ${i + 1}`, from: iso, date: label(iso), title: '' });
+                p.rows.push({ _id: uid(), day: `Tag ${i + 1}`, from: iso, date: label(iso), title: '' });
             }
         });
     }
@@ -1237,7 +1233,7 @@
             body: `${stopOpts.length ? field('Etappe / Ort auf der Karte', `<select name="stop"><option value="">– kein Ort –</option>${stopOpts.map(({ k, p: x }) => { const g = LL.list.find(y => y.k === k); return `<option value="${esc(k)}"${k === curK ? ' selected' : ''}>${esc(LB.get(k) ?? x.num ?? '')}${x.num != null ? ' · ' : ''}${esc(x.name || k)}${g && g.from ? ` · ${esc(legShort(g))}` : ''}</option>`; }).join('')}</select>`) : ''}
                 <div class="pl-row">
                     ${field('Datum', `<input type="date" name="from" value="${esc(R.from(r))}">`)}
-                    ${TH() ? '' : field('bis (optional)', `<input type="date" name="to" value="${esc(r.to || '')}">`)}
+                    ${field('bis (optional)', `<input type="date" name="to" value="${esc(r.to || '')}">`)}
                     ${field('Tag', inp('day', isNew ? r.day || `Tag ${n + 1}` : r.day, 'maxlength="40" class="pl-short"'))}
                 </div>
                 ${field('Ort & Aktivität', inp('title', R.title(r), 'maxlength="200" placeholder="z. B. Ankunft in Kyoto, Abendspaziergang Gion"'))}
@@ -1287,25 +1283,17 @@
                 /* Ort: Auswahl der Etappe; in der Vorlage bleiben weitere gespeicherte Orte erhalten, wenn die Auswahl gleich bleibt */
                 const sk = f.elements.stop ? val(f, 'stop') : '';
                 const focus = !f.elements.stop ? [...foc] : !sk ? [] : sk === curK && foc.has(sk) ? [...foc] : [sk];
-                /* Thailand: neuer Tag landet im Teil (Thailand / Sri Lanka), zu dem das Datum gehört */
-                if (isNew && from && H.planFor) { const q = planById(H.planFor(from)); if (q) p = q; }
                 commit([H.planKey], () => {
                     const o = isNew ? { _id: uid(), ...(preset ? r : {}) } : r;
                     o.day = val(f, 'day');
                     if (o.title !== val(f, 'title')) delete o.auto;
                     o.title = val(f, 'title');
                     setOpt(o, 'details', val(f, 'details')); setOpt(o, 'transport', val(f, 'transport')); setOpt(o, 'hotel', val(f, 'hotel'));
-                    if (TH()) {
-                        if (from) { o.rawDate = from; o.date = label(from); } else delete o.rawDate;
-                        if (focus[0]) o.locName = (places()[focus[0]] || {}).name || focus[0];
-                        ['details', 'transport', 'hotel'].forEach(k => { if (o[k] == null) o[k] = ''; });
-                    } else {
-                        const oldAuto = !o.date || o.date === label(o.from) || /^\d{2}\.\d{2}\. \(\w\w\)( – .*)?$/.test(o.date);
-                        setOpt(o, 'from', from); setOpt(o, 'to', to && to !== from ? to : '');
-                        if (from && oldAuto) o.date = label(from) + (o.to ? ' – ' + label(o.to) : '');
-                        if (!from && oldAuto) delete o.date;
-                        if (focus.length) o.focus = focus; else delete o.focus;
-                    }
+                    const oldAuto = !o.date || o.date === label(o.from) || /^\d{2}\.\d{2}\. \(\w\w\)( – .*)?$/.test(o.date);
+                    setOpt(o, 'from', from); setOpt(o, 'to', to && to !== from ? to : '');
+                    if (from && oldAuto) o.date = label(from) + (o.to ? ' – ' + label(o.to) : '');
+                    if (!from && oldAuto) delete o.date;
+                    if (focus.length) o.focus = focus; else delete o.focus;
                     if (isNew) { const d0 = R.from(o), at = ISO.test(d0) ? p.rows.findIndex(x => ISO.test(R.from(x)) && R.from(x) > d0) : -1; p.rows.splice(at < 0 ? p.rows.length : at, 0, o); }
                 });
             }
@@ -1326,11 +1314,10 @@
     /* neuer Tag aus einem Etappen-Tag (Datum, Orte, Titel) */
     function presetRow(v) {
         const keys = v.keys || [], name = placeNames(keys);
-        return TH() ? { day: `Tag ${v.day}`, rawDate: v.iso, date: label(v.iso), title: name, locName: keys.length ? (places()[keys[keys.length - 1]] || {}).name : '' }
-            : { day: `Tag ${v.day}`, from: v.iso, title: name, focus: keys };
+        return { day: `Tag ${v.day}`, from: v.iso, title: name, focus: keys };
     }
     /* Ablauf als eine Liste: gespeicherte Tage aller Abläufe nach Datum, dazwischen Etappen-Tage ohne Eintrag (virtual).
-       planFor(iso) wählt den Ablauf für neue Tage (Thailand: Thailand / Sri Lanka) */
+       planFor(iso) wählt den Ablauf für neue Tage */
     function ablauf(planIds) {
         const ps = plansOf().filter(p => !planIds || planIds.includes(p.id));
         const items = [];
@@ -1345,14 +1332,13 @@
     }
     function planFor(iso, ps) {
         ps = ps || plansOf();
-        if (H.planFor) { const id = H.planFor(iso); if (id) return id; }
         /* der Ablauf, dessen Zeitraum das Datum enthält, sonst der letzte, der davor beginnt, sonst der erste */
         const rng = ps.map(p => { const ds = p.rows.map(R.from).filter(x => ISO.test(x)).sort(); return { id: p.id, a: ds[0], b: ds[ds.length - 1] }; });
         const hit = rng.find(x => x.a && x.a <= iso && iso <= x.b) || rng.filter(x => x.a && x.a <= iso).pop() || rng[0];
         return hit ? hit.id : (ps[0] || {}).id || '';
     }
     /* Reisezeitraum je Person = derselbe Zeitraum wie im Anwesenheitskalender (presence(): erster bis letzter Tag inkl.
-       An-/Abreise und eingetragener Transporte). Gilt für „Reisezeiträume & Dauer“ in Vorlage und Thailand;
+       An-/Abreise und eingetragener Transporte). Gilt für „Reisezeiträume & Dauer“;
        alte persons.start/end/home werden dann nicht mehr verwendet (stimmen nach Klonen/Verschieben oft nicht). */
     function personRanges() {
         const out = new Map();
@@ -1391,7 +1377,7 @@
             return { key, name: x.name || key, color: color(x.color, 'var(--p1)'), start: isos[0], end: isos[isos.length - 1], days };
         }).filter(Boolean);
     }
-    /* Anwesenheitskalender (Vorlage und Thailand): Monatsansicht + Tabelle; Zahl = Tag der eigenen Reise.
+    /* Anwesenheitskalender: Monatsansicht + Tabelle; Zahl = Tag der eigenen Reise.
        Text unter der Überschrift für beide Seiten gleich (o.note) */
     const PRESENCE_NOTE = `Aus den Etappen und den Reisenden je Etappe. Zahl = Tag der eigenen Reise. Gestrichelt ${ic('plane')} = Reisetag (An- oder Abreise, eingetragener Transport).`;
     function renderPresence(o) {
@@ -1463,20 +1449,19 @@
         if (!r && /^@\d{4}-\d\d-\d\d$/.test(rid || '')) {
             const iso = rid.slice(1);
             r = p.rows.find(x => R.from(x) === iso);
-            if (!r) { const v = legDays().find(x => x.iso === iso) || { iso, day: '', keys: [] }; fresh = { _id: uid(), ...presetRow(v) }; if (TH()) ['details', 'transport', 'hotel'].forEach(k => { if (fresh[k] == null) fresh[k] = ''; }); r = fresh; }
+            if (!r) { const v = legDays().find(x => x.iso === iso) || { iso, day: '', keys: [] }; fresh = { _id: uid(), ...presetRow(v) }; r = fresh; }
         }
         if (!r) return false;
         ensureIds(p.rows);
         const ok = await commit([H.planKey], () => {
             if (fresh) { const at = p.rows.findIndex(x => ISO.test(R.from(x)) && R.from(x) > R.from(fresh)); p.rows.splice(at < 0 ? p.rows.length : at, 0, fresh); }
-            if (TH()) r.details = (r.details ? r.details + '\n' : '') + '• ' + text;
-            else { r.extra = (r.extra || []).filter(x => x !== text); r.extra.push(text); }
+            r.extra = (r.extra || []).filter(x => x !== text); r.extra.push(text);
         });
         return ok ? `${p.id}:${r._id}` : false;
     }
 
     /* ---------- Unterkünfte ---------- */
-    /* Unterkunft ↔ Etappe: über place (Vorlage), focus (Thailand) oder gleichen Ortsnamen */
+    /* Unterkunft ↔ Etappe: über place (ältere: focus) oder gleichen Ortsnamen */
     /* robust: Schlüssel (place/focus) zuerst; sonst Name – bei mehreren Besuchen der, dessen Etappe das Check-in-Datum enthält;
        sonst der längste Stopp-Name, mit dem der Text beginnt (z. B. „Bangkok Stadtzentrum“ → „Bangkok“ nach Umbenennen) */
     function stayKey(s) {
@@ -1575,7 +1560,7 @@
     let accFilter = { q: '', st: 'all' };
     let accPane = null;
     /* Unterkünfte wie bei Polarsteps/Stippl: je Etappe ein Abschnitt „Aufenthalt in …“ mit „x/y Nächte gebucht“,
-       darin kompakte Karten; was zu keiner Etappe gehört, steht darunter (nach Gruppen, z. B. Thailand/Sri Lanka) */
+       darin kompakte Karten; was zu keiner Etappe gehört, steht darunter (nach Gruppen) */
     function renderAcc(pane) {
         pane = pane || accPane;
         if (!pane) return;
@@ -1715,7 +1700,7 @@
         if (!g && H.ensureStations) g = H.ensureStations();
         if (!g) return;
         const isNew = idx == null || idx < 0;
-        const s = isNew ? (legKey && places()[legKey] ? (TH() ? { title: places()[legKey].name, focus: places()[legKey].name } : { name: places()[legKey].name, place: legKey }) : {}) : g.list[idx];
+        const s = isNew ? (legKey && places()[legKey] ? { name: places()[legKey].name, place: legKey } : {}) : g.list[idx];
         const t = S.transfer(s);
         const lg = legFor(s);
         const pl = stopList();
@@ -1792,12 +1777,12 @@
                 const own = !!lgS && ISO.test(cin) && ISO.test(cout) && (cin !== lgS.from || cout !== lgS.to);
                 if (price && !isFinite(+price)) { alert('Bitte den Preis als Zahl eingeben.'); return false; }
                 commit(['stations'], () => {
-                    const o = isNew ? (TH() ? { title: '', from: '', to: '' } : {}) : s;
+                    const o = isNew ? {} : s;
                     setAlias(o, 'name', 'title', name);
                     setAlias(o, 'checkin', 'from', cin);
                     setAlias(o, 'checkout', 'to', cout);
-                    if (cin && cout && (TH() || 'nights' in o)) o.nights = dn(cout) - dn(cin);
-                    if (cin && cout && (TH() || 'period' in o)) o.period = `${fmt(cin)} – ${fmt(cout)}`;
+                    if (cin && cout && 'nights' in o) o.nights = dn(cout) - dn(cin);
+                    if (cin && cout && 'period' in o) o.period = `${fmt(cin)} – ${fmt(cout)}`;
                     const newStatus = val(f, 'status');
                     if (o.status !== newStatus) delete o.statusText;
                     o.status = newStatus;
@@ -1815,10 +1800,7 @@
                     /* Etappe als Schlüssel speichern (bleibt beim Umbenennen des Orts erhalten) */
                     if (own) o.ownDates = true; else delete o.ownDates;
                     const sk = f.elements.stop ? sk0 : (placeKeyByName(name) || '');
-                    if (!TH()) { if (sk) o.place = sk; else delete o.place; }
-                    else if (sk) o.focus = sk;
-                    else if (isNew || !o.focus || places()[o.focus]) o.focus = name;
-                    if (TH() && isNew) { if (!o.transfer) o.transfer = { time: '', text: '' }; if (!o.hotel) o.hotel = ''; }
+                    if (sk) o.place = sk; else delete o.place;
                     if (isNew) {
                         /* nach Datum einsortieren */
                         const at = cin ? g.list.findIndex(x => ISO.test(S.cin(x)) && S.cin(x) > cin) : -1;
@@ -2355,7 +2337,7 @@
         });
     }
     /* ---------- Links & Quick Tools (links: [{ label, url }]) – Admins: „+“ in der Überschrift, Stift je Link ----------
-       Ohne gespeicherte Liste zeigt die Seite ihre Vorgabe (defs, z. B. Thailand); die erste Änderung übernimmt sie in die Daten. */
+       Ohne gespeicherte Liste zeigt die Seite ihre Vorgabe (defs); die erste Änderung übernimmt sie in die Daten. */
     const QT = /\/QuickTools\//i;
     let LINK_DEFS = [];
     const linkList = () => Array.isArray(raw().links) ? raw().links : LINK_DEFS;
@@ -2444,7 +2426,7 @@
     }
 
     /* ---------- Klima & Wetter (climate: { title, note, rows: [[Ort, Zeitraum, Tag/Nacht, Sonne, Niederschlag, Wasser, Wetter]] }) ----------
-       Thailand speichert nur das Array der Zeilen; beim ersten Ändern wird daraus ein Objekt. Bearbeiten nur Admins. */
+       Ältere Reisen speichern nur das Array der Zeilen; beim ersten Ändern wird daraus ein Objekt. Bearbeiten nur Admins. */
     const CLIM = [['Region / Ort', 'z. B. Cusco'], ['Zeitraum', 'z. B. April'], ['Tag / Nacht', 'z. B. 20°C / 4°C'], ['Sonnenstunden', 'z. B. 7 Std. / Tag'],
         ['Niederschlag', 'z. B. 5 Tage (ca. 40 mm)'], ['Wassertemperatur', 'z. B. – (Binnenland)'], ['Wetter / Bedingungen', '']];
     const climObj = () => { const c = raw().climate; return Array.isArray(c) ? { rows: c } : c && typeof c === 'object' ? c : { rows: [] }; };
@@ -2513,10 +2495,10 @@
         });
     }
 
-    /* ---------- Arbeitstage bis zur Reise (Vorlage und Thailand) ----------
+    /* ---------- Arbeitstage bis zur Reise ----------
        workdays.list = [{ person: <Schlüssel>, region: 'bayern' | 'wien' | '', vacation: n }]: Werktage (Mo–Fr) ab heute bis zum Tag vor dem
        eigenen Reisebeginn (Etappen bzw. persons.start), minus gesetzliche Feiertage (aus dem Jahr berechnet) und Urlaubstage.
-       Ältere Formen: { people: { region: person }, vacation: { region: n } } (Thailand, Vorgabe über H.wdDefault) und
+       Ältere Form: { people: { region: person }, vacation: { region: n } } und
        { until, regions: [{ label, color, holidays }] } (feste Liste, wird nur angezeigt, bis ein Admin die Arbeitstage neu einrichtet). */
     const WD_REG = [['bayern', 'Bayern'], ['wien', 'Wien / Österreich'], ['', 'nur Wochenenden']];
     const WD_HOL = {
@@ -2543,12 +2525,12 @@
     }
     const wdData = () => raw().workdays && typeof raw().workdays === 'object' ? raw().workdays : null;
     const wdLegacy = wd => !!wd && !Array.isArray(wd.list) && Array.isArray(wd.regions);
-    /* Zeilen im neuen Format (auch aus der Thailand-Form gelesen) */
+    /* Zeilen im neuen Format (auch aus der älteren Form gelesen) */
     function wdRows() {
         const wd = wdData();
         if (!wd || wdLegacy(wd)) return [];
         if (Array.isArray(wd.list)) return wd.list.filter(r => r && r.person);
-        const vac = wd.vacation || {}, people = wd.people && typeof wd.people === 'object' ? Object.entries(wd.people) : (H.wdDefault || []);
+        const vac = wd.vacation || {}, people = wd.people && typeof wd.people === 'object' ? Object.entries(wd.people) : [];
         return people.map(([region, person]) => ({ person: String(person).toLowerCase(), region, vacation: +vac[region] || 0 }));
     }
     const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2665,7 +2647,7 @@
     }
     /* ---------- Region je Etappe (places[k].region, meist das Land) ----------
        Wird beim Stopp eingetragen oder, wenn leer, automatisch über Nominatim (zoom 3 = Land) ermittelt und mit regionAuto
-       gespeichert (nur wer bearbeiten darf, max. 1 Anfrage/s). Der Ablauf (Vorlage und Thailand) zeigt die Region des Tages aus
+       gespeichert (nur wer bearbeiten darf, max. 1 Anfrage/s). Der Ablauf zeigt die Region des Tages aus
        seinen Etappen; Filter-Chips = Regionen in Reihenfolge der Route. Ohne Regionen an den Etappen gelten die alten Daten. */
     const REG_PAL = ['#0e7490', '#15803d', '#b45309', '#7c3aed', '#be123c', '#0369a1', '#4d7c0f', '#a21caf'];
     const baseKey = k => { const P = places(); return P[k] && P[k].same && P[P[k].same] ? P[k].same : k; };
@@ -2724,7 +2706,7 @@
         setTimeout(swipeCards, 0);
     }
 
-    /* ---------- Möglicher Ablauf: gemeinsames Markup für Vorlage (trip.js) und Thailand ----------
+    /* ---------- Möglicher Ablauf: gemeinsames Markup (trip.js) ----------
        Die Seiten liefern je Tag ein normalisiertes Objekt, Zeile (Tabelle ab 768 px) und Karte (Handy) entstehen hier,
        damit beide Ansichten nicht mehr auseinanderlaufen.
        o = { attrs, today, dn, dnCls, dnStyle, date, who (HTML), regions (HTML), title, details, ideas (HTML), transport: [], hotel, edit (HTML) }

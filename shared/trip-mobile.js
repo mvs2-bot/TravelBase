@@ -7,7 +7,7 @@
    - unten eine schwebende Leiste: Start (diese Übersicht) · Karte · Etappen (falls vorhanden) · Route · Infos; aktive Seite als Pille.
      Bereiche, die man von Start aus öffnet, zählen zu „Start“
    Am Desktop ändert sich nichts (alles hängt an der Media Query in trip.css).
-   Funktioniert mit jeder Reise-Seite, die .pop-btn[data-t] und .pane hat (Vorlage und Thailand).
+   Funktioniert mit jeder Reise-Seite, die .pop-btn[data-t] und .pane hat.
    „Heute“, Route und Zahlen liefert die Seite über TBTripMobile.setData()/setTile(). */
 (function () {
     'use strict';

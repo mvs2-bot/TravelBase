@@ -1,9 +1,9 @@
-/* TravelBase – Packliste & Gewicht (Bereich #pack der Reise-Vorlage) + Helfer für Thailand
+/* TravelBase – Packliste & Gewicht (Bereich #pack der Reise-Vorlage)
    Tabelle travelbase_packlist_items (eine Zeile je Gegenstand und Person, nur admin/member).
    TBPack.mount(host) baut die ganze Packliste in <div id="pack" class="pane">:
      host = { tripId, slug, role, persons() → [{ key, name, color }],     (Reisende aus den Etappen; ohne Reisende eine Liste „gemeinsam“)
               shown() → [Schlüssel] | undefined, setShown(list) }      (Admins: Knopf „Personen“ – wer eine Packliste hat, Daten packPeople)
-   Funktionen (auch von thailand-2027 genutzt):
+   Weitere Funktionen:
      TBPack.loadLimits(tripId)            → { person: { Packort: Gramm } } | null (Tabelle fehlt) – Cache für offline
      TBPack.limitsSheet({ tripId, person, label, limits, onDone(limits) })   Gepäcklimit je Packort einstellen (kg)
      TBPack.limitBars(used, limits)       → HTML: Fortschritt je Packort (grün, ab 90 % gelb, darüber rot + Warnung)

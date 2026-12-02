@@ -1,4 +1,4 @@
-/* TravelBase – Budget & Kostensplit (Bereich #budget, Vorlage und Thailand)
+/* TravelBase – Budget & Kostensplit (Bereich #budget)
    TBBudget.init(host) baut den Bereich in <div id="budget" class="pane"> und lädt die Ausgaben (Tabelle travelbase_expenses,
    nur admin/member – Gäste sehen den Bereich nicht, RLS sperrt sie zusätzlich).
    host = {

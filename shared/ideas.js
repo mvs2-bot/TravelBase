@@ -158,7 +158,7 @@
     function init(o) {
         if (tripId || !o || !o.tripId || !window.TB || !TB.sb) return;
         if (o.role !== 'admin' && o.role !== 'member') {
-            /* Gäste: kein Ideenspeicher (Menüpunkt der festen Thailand-Seite entfernen) */
+            /* Gäste: kein Ideenspeicher (Menüpunkt entfernen) */
             document.querySelectorAll('.pop-btn[data-t="ideas"], #ideas').forEach(x => x.remove());
             return;
         }
