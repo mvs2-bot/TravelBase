@@ -1,6 +1,6 @@
 /* TravelBase – Reise-Seite am Handy (< 768 px)
    - Start ist eine Übersicht der Reise wie in den iPhone-Einstellungen: oben Status und „Heute“,
-     darunter gruppierte Listen (Reise · Organisation · Infos) mit der wichtigsten Zahl rechts
+     darunter gruppierte Listen (Reise · Buchungen · Organisation · Infos) mit der wichtigsten Zahl rechts
    - jede Zeile öffnet den Bereich wie bisher; „Route“ öffnet den Zeitstrahl der Stationen,
      dort öffnet die Nummer eines Orts seine möglichen Aktivitäten (shared/activities.js)
    - oben links führt „‹“ einen Schritt zurück (Bereich → Übersicht der Reise → Alle Reisen), ebenso Wischgeste/App-Leiste
@@ -25,9 +25,13 @@
     let TABS = ALL_TABS.filter(t => t[0] !== 'stops');
 
     /* Gruppen und Farben der Zeilen; unbekannte Bereiche (z. B. Tagespläne) landen bei „Reise“ */
-    const GROUP = { mapview: 'trip', stops: 'trip', bookings: 'trip', acc: 'trip', activities: 'trip', ideas: 'trip', route: 'trip', flights: 'org', cal: 'org', todos: 'org', budget: 'org', pack: 'org', climate: 'info', misc: 'info' };
+    /* Gruppen: Reise (Route · Karte · Ideenspeicher · Mögliche Aktivitäten · Ablauf/Tagespläne) · Buchungen (Unterkünfte · Flüge & Transporte)
+       · Organisation (To-Dos · Packliste · Budget) · Infos (Anwesenheit · Infos & mehr · Klima & Wetter); unbekannte Ids (Tagespläne) = Reise */
+    const GROUP = { mapview: 'trip', stops: 'trip', activities: 'trip', ideas: 'trip', route: 'trip', bookings: 'book', acc: 'book', flights: 'book', todos: 'org', pack: 'org', budget: 'org', cal: 'info', misc: 'info', climate: 'info' };
+    /* Reihenfolge innerhalb der Gruppe (fehlt = 5, d. h. Tagespläne nach den Aktivitäten) */
+    const RANK = { stops: 0, route: 1, mapview: 2, ideas: 3, activities: 4, bookings: 1, acc: 1, flights: 2, todos: 1, pack: 2, budget: 3, cal: 1, misc: 2, climate: 3 };
     const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', activities: '#ff9500', ideas: '#af52de', flights: '#e11d48', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
-    const GROUPS = [['trip', 'Reise'], ['org', 'Organisation'], ['info', 'Infos']];
+    const GROUPS = [['trip', 'Reise'], ['book', 'Buchungen'], ['org', 'Organisation'], ['info', 'Infos']];
     const PLAN_COLORS = ['#1f6fb2', '#7c3aed', '#0d9488', '#be185d'];
 
     /* Offene Ansicht pro Reise merken: Neuladen bleibt dort, ein neuer Aufruf startet auf der Übersicht */
@@ -98,11 +102,13 @@
             const known = id in GROUP;
             const svg = span && span.querySelector('svg') ? span.innerHTML : ic('calendar');
             items.push({ id, label, group: known ? GROUP[id] : 'trip', color: COLOR[id] || PLAN_COLORS[plan++ % PLAN_COLORS.length], icon: svg, value: ((data.tiles || {})[id] || {}).text });
-            /* Route direkt nach der Karte (die Etappen stehen hervorgehoben darüber) */
+            /* Route (Reihenfolge danach über RANK) */
             if (id === 'mapview' && (data.route || []).length) items.push({ id: 'route', label: 'Route', group: 'trip', color: COLOR.route, icon: ic('pin'), value: `${data.route.length} Stationen` });
         });
         if ((data.route || []).length && !items.some(i => i.id === 'route')) items.push({ id: 'route', label: 'Route', group: 'trip', color: COLOR.route, icon: ic('pin'), value: `${data.route.length} Stationen` });
-        return items;
+        /* feste Reihenfolge: Gruppe, dann RANK; gleiche Stufe (mehrere Tagespläne) behält die Seiten-Reihenfolge */
+        const gi = g => GROUPS.findIndex(x => x[0] === g), rk = i => RANK[i.id] ?? 5;
+        return items.map((it, n) => ({ it, n })).sort((a, b) => gi(a.it.group) - gi(b.it.group) || rk(a.it) - rk(b.it) || a.n - b.n).map(x => x.it);
     }
 
     function buildBar() {
@@ -146,7 +152,7 @@
                 <span class="m-main-t"><b>${esc(main.label)}</b><small>${esc(MAIN_HINT)} – Route, Unterkünfte, Ablauf und Anwesenheit ergeben sich daraus</small>${main.value ? `<span class="m-main-v">${esc(main.value)}</span>` : ''}</span>
                 ${ic('chevronRight')}
             </button>` : ''}
-            ${list('trip', 'Reise')}${list('org', 'Organisation')}${list('info', 'Infos')}`;
+            ${GROUPS.map(([g, name]) => list(g, name)).join('')}`;
         home.querySelectorAll('[data-open]').forEach(b => b.onclick = () => open(b.dataset.open));
         const stops = data.route || [];
         /* „05.01.–08.01. · 3 Nächte“: Nächte als Chip direkt am Namen, Zeitraum darunter */
