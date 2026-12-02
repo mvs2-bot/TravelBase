@@ -909,7 +909,7 @@
             /* Admins wählen, wer eine Packliste hat (packPeople, fehlt = alle Reisenden) */
             shown: () => RAW.packPeople, setShown: list => TBPlanner.saveKeys(['packPeople'], () => { RAW.packPeople = list; }) });
     }
-    /* budget.js / packlist.js nur für Admins und Mitreisende nachladen (die Seite bindet sie nicht mehr fest ein) */
+    /* budget.js / packlist.js / planner-content.js nur für Admins und Mitreisende nachladen (die Seite bindet sie nicht fest ein) */
     function ensureBudget() {
         if (!canEdit()) return Promise.resolve();
         const add = (have, src) => have ? Promise.resolve() : new Promise(res => {
@@ -917,7 +917,8 @@
             sc.src = src; sc.onload = sc.onerror = () => res();
             document.head.appendChild(sc);
         });
-        return Promise.all([add(window.TBBudget, '../shared/budget.js'), add(window.TBPack, '../shared/packlist.js')]);
+        return Promise.all([add(window.TBBudget, '../shared/budget.js'), add(window.TBPack, '../shared/packlist.js'),
+            add(window.TBPlanner && TBPlanner.renderInfos, '../shared/planner-content.js')]);
     }
     function renderAcc() {
         const pane = $('#acc');
