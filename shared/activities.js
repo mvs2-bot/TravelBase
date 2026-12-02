@@ -4,6 +4,7 @@
    - Verknüpfung über trip_id + location_name, damit doppelte Routen-Stopps (z. B. 2× Antigua) dieselben Aktivitäten teilen
    Seite und Modal zeichnen aus derselben Liste, Änderungen erscheinen sofort in beiden.
    Aufruf: TBActivities.init({ tripId, slug, stops: [{ num, name, color }] }), danach TBActivities.open(name, num, punktElement).
+   Im Modal steht darunter der Ideenspeicher des Orts (shared/ideas.js, Element [data-iloc]), sobald TBIdeas geladen ist.
    Ideen-Board (Live-Planung): Kategorien (tags), Abhaken (done) und „In Ablauf übernehmen“ (planned_day = "<planId>:<Zeilen-ID>",
    der Titel landet als Pille im Tag; braucht shared/planner.js). Ohne die neuen Spalten (SQL noch nicht eingespielt)
    läuft die Liste wie bisher, nur ohne diese Extras. TBActivities.setStops(stops) aktualisiert die Orte nach Änderungen. */
@@ -101,7 +102,7 @@
             </div>`).join('');
         if (modal && modal.classList.contains('open')) {
             const box = modal.querySelector('[data-loc]');
-            box.innerHTML = body(box.dataset.loc);
+            box.innerHTML = (ideasOn() ? `<h3 class="act-sub">${ic('sparkles')}Mögliche Aktivitäten</h3>` : '') + body(box.dataset.loc);
         }
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('activities', { text: `${list.length} ${list.length === 1 ? 'Aktivität' : 'Aktivitäten'}` });
         if (pane) {
@@ -187,6 +188,7 @@
     /* Expanding Modal: wächst aus dem angetippten Routen-Punkt heraus und fällt beim Schließen dorthin zurück.
        Derselbe Punkt sitzt im Modal immer auf gleicher Höhe direkt unter der Kopfleiste, in der Spalte der Routen-Punkte,
        und schließt es wieder (ebenso ESC und Klick daneben). Ohne Ursprungs-Punkt öffnet es mittig. */
+    const ideasOn = () => !!(window.TBIdeas && TBIdeas.ready);
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     let origin = null, from0 = null, closing = false;
     function open(name, num, from) {
@@ -195,7 +197,7 @@
             modal.className = 'act-modal';
             modal.innerHTML = `<div class="act-panel" role="dialog" aria-modal="true" aria-labelledby="actModalTitle">
                 <div class="act-head"><button type="button" class="act-dot" aria-label="Schließen"></button><h2 id="actModalTitle"></h2></div>
-                <div data-loc=""></div></div>`;
+                <div data-loc=""></div><div data-iloc=""></div></div>`;
             modal.onclick = e => { if (e.target === modal || e.target.closest('.act-dot')) close(); };
             /* seitlich wischen (links oder rechts) schließt; senkrechtes Scrollen in der Liste bleibt unberührt */
             let t0 = null;
@@ -213,6 +215,10 @@
         dot.style.setProperty('--c', p.color || 'var(--p1)');
         modal.querySelector('h2').textContent = name;
         modal.querySelector('[data-loc]').dataset.loc = p.name;
+        /* Ideenspeicher (shared/ideas.js) als zweiter Abschnitt darunter */
+        const il = modal.querySelector('[data-iloc]');
+        il.dataset.iloc = p.name; il.innerHTML = '';
+        if (ideasOn()) TBIdeas.refresh();
         editing = null;
         origin = from || null;
         panel.removeAttribute('style');
