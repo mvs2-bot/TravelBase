@@ -454,18 +454,18 @@
         document.querySelectorAll('.pl-legs-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-nolegs', !on);
     }
-    /* Glühbirnen je Etappe (Fenster „Mögliche Aktivitäten & Ideenspeicher“ wie in der Route) ein-/ausblenden (je Gerät gemerkt) */
+    /* Glühbirnen je Etappe (Fenster „Ideenspeicher“ wie in der Route) ein-/ausblenden (je Gerät gemerkt) */
     const ACTS_KEY = 'tb_stops_acts';
     const actsOn = () => { try { return localStorage.getItem(ACTS_KEY) !== '0'; } catch (e) { return true; } };
-    const actsReady = () => !!(window.TBActivities && TBActivities.ready);
+    const actsReady = () => !!(window.TBIdeas && TBIdeas.ready);
     function toggleActs() {
         const on = !actsOn();
         try { localStorage.setItem(ACTS_KEY, on ? '1' : '0'); } catch (e) {}
         document.querySelectorAll('.pl-acts-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-noacts', !on);
     }
-    /* activities.js wird nachgeladen: sobald es bereit ist, die Etappen mit Glühbirnen neu zeichnen */
-    document.addEventListener('tb:activities', () => { const el = document.getElementById('stopPanel'); if (el && !el.querySelector('.pl-acts-tg') && actsReady()) renderStops(el); });
+    /* ideas.js wird nachgeladen: sobald es bereit ist, die Etappen mit Glühbirnen neu zeichnen */
+    document.addEventListener('tb:ideas', () => { const el = document.getElementById('stopPanel'); if (el && !el.querySelector('.pl-acts-tg') && actsReady()) renderStops(el); });
     /* Ziehgriffe der Etappen ein-/ausblenden (je Gerät gemerkt); aus = Ziehen gesperrt, damit Scrollen am Handy nichts verschiebt.
        Vorgabe: am Touch-Gerät aus, mit Maus an */
     const DRAG_KEY = 'tb_stops_drag';
@@ -573,7 +573,7 @@
                         <b>${esc(p.name || k)}${p.same ? `<span class="pl-again-tag">${ic('refresh')}<span class="pl-again-txt">erneut</span></span>` : ''}${ic('chevronRight')}</b>
                         ${whenX ? `<small>${esc(whenX)}</small>` : ''}
                     </button>
-                    ${actsReady() ? `<button type="button" class="pl-bulb" data-pl="stop-acts" data-k="${esc(k)}" aria-label="Mögliche Aktivitäten & Ideen: ${esc(p.name || k)}" title="Mögliche Aktivitäten & Ideenspeicher">${ic('bulb')}</button>` : ''}
+                    ${actsReady() ? `<button type="button" class="pl-bulb" data-pl="stop-acts" data-k="${esc(k)}" aria-label="Ideenspeicher: ${esc(p.name || k)}" title="Ideenspeicher">${ic('bulb')}</button>` : ''}
                     ${p.num != null ? stepper(k, p) : ''}
                     ${drag ? `<div class="pl-acts"><button type="button" class="pl-handle" data-drag="stops" data-k="${esc(k)}" aria-label="Verschieben: ${esc(p.name || k)} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button></div>` : ''}
                 </li>${trs(i)}${gap(i + 1, k, l[i + 1] && l[i + 1].k)}`;
@@ -727,7 +727,7 @@
             <div class="pl-d-acts">
                 ${edit ? `<button type="button" class="btn-action pl-d-editbtn" data-pl="stop-edit" data-k="${esc(k)}">${ic('pencil')}Etappe bearbeiten</button>` : ''}
                 <button type="button" class="btn-action" data-pl="stop-focus" data-k="${esc(k)}">${ic('map')}Auf der Karte</button>
-                ${window.TBActivities && TBActivities.ready ? `<button type="button" class="btn-action" data-pl="stop-acts" data-k="${esc(k)}">${ic('sparkles')}Aktivitäten</button>` : ''}
+                ${actsReady() ? `<button type="button" class="btn-action" data-pl="stop-acts" data-k="${esc(k)}">${ic('bulb')}Ideen</button>` : ''}
             </div>`;
         box.querySelectorAll('.pl-d-sec').forEach(d => d.addEventListener('toggle', () => { if (d.open) detailOpen.add(d.dataset.sec); else detailOpen.delete(d.dataset.sec); }));
     }
@@ -930,7 +930,7 @@
         return commit(keys, () => { mutate(); sync.forEach(p => syncPlan(p)); }).then(ok => { if (ok) setTimeout(fillRegions, 500); return ok; });
     }
     /* Ort umbenannt: Unterkünfte, die nur über den Namen zugeordnet waren, zeigen danach auf den Schlüssel,
-       damit die Zuordnung zur Etappe bleibt; mögliche Aktivitäten (über den Ortsnamen verknüpft) ziehen mit */
+       damit die Zuordnung zur Etappe bleibt; Ideen (über den Ortsnamen verknüpft) ziehen mit */
     function renameRefs(key, oldName, name) {
         allStations().forEach(st => {
             if (st.focus === oldName) st.focus = key;
@@ -994,10 +994,12 @@
         const j = await r.json(), a = (j && j.address) || {};
         return a.city || a.town || a.village || a.municipality || a.county || (j && j.name) || (j && j.display_name ? String(j.display_name).split(',')[0] : '');
     }
-    /* Etappe anzeigen in: Unterkünfte (noStay), Route (noRoute), mögliche Aktivitäten (noActs), Ideenspeicher (noIdeas); angehakt = anzeigen */
-    const SHOW_IN = [['noStay', 'Unterkünfte (aus = keine nötig, z. B. Flug, Nachtzug)'], ['noRoute', 'Route'], ['noActs', 'Mögliche Aktivitäten'], ['noIdeas', 'Ideenspeicher']];
-    const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || (k !== 'noActs' && k !== 'noIdeas')).map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${p[k] ? '' : ' checked'}><span>${l}</span></label>`).join('')}<small class="note">Gibt es für die Etappe schon Unterkünfte, Aktivitäten oder Ideen, erscheint sie dort trotzdem.</small></fieldset>`;
-    const readShowIn = (f, o) => SHOW_IN.forEach(([k]) => { const c = f.elements[k]; if (c) { if (c.checked) delete o[k]; else o[k] = true; } });
+    /* Etappe anzeigen in: Unterkünfte (noStay), Route (noRoute), Ideenspeicher (noIdeas; das alte noActs der früheren
+       „Möglichen Aktivitäten“ zählt mit und fällt beim Speichern weg); angehakt = anzeigen */
+    const SHOW_IN = [['noStay', 'Unterkünfte (aus = keine nötig, z. B. Flug, Nachtzug)'], ['noRoute', 'Route'], ['noIdeas', 'Ideenspeicher']];
+    const hiddenIn = (p, k) => !!(p[k] || (k === 'noIdeas' && p.noActs));
+    const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || k !== 'noIdeas').map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${hiddenIn(p, k) ? '' : ' checked'}><span>${l}</span></label>`).join('')}<small class="note">Gibt es für die Etappe schon Unterkünfte oder Ideen, erscheint sie dort trotzdem.</small></fieldset>`;
+    const readShowIn = (f, o) => SHOW_IN.forEach(([k]) => { const c = f.elements[k]; if (c) { if (c.checked) delete o[k]; else o[k] = true; if (k === 'noIdeas') delete o.noActs; } });
     function editStop(k, at) {
         if (!editable()) return;
         const p = k ? places()[k] : null;
@@ -1052,8 +1054,8 @@
                     });
                 };
                 const pick = pickMap(f, cur, k);
-                /* Anreise/Abreise: Unterkunft und Aktivitäten standardmäßig aus */
-                if (f.elements.kind) f.elements.kind.onchange = () => { if (f.elements.kind.value) ['noStay', 'noActs', 'noIdeas'].forEach(n => { if (f.elements[n]) f.elements[n].checked = false; }); };
+                /* Anreise/Abreise: Unterkunft und Ideenspeicher standardmäßig aus */
+                if (f.elements.kind) f.elements.kind.onchange = () => { if (f.elements.kind.value) ['noStay', 'noIdeas'].forEach(n => { if (f.elements[n]) f.elements[n].checked = false; }); };
                 wirePar(f);
                 find.onclick = run;
                 f.querySelectorAll('[data-again]').forEach(b => b.onclick = () => { dlg.close(); addAgain(b.dataset.again, at); });
@@ -1094,7 +1096,7 @@
                     /* erneute Besuche führen Name und Koordinaten des Orts mit */
                     Object.values(P).forEach(x => { if (x.same === key) Object.assign(x, { name: o.name, lat: o.lat, lng: o.lng }); });
                     renumber();
-                }, renamed ? ['stations'] : []).then(ok => { if (ok && renamed) { if (window.TBActivities && TBActivities.renameLocation) TBActivities.renameLocation(oldName, name); if (window.TBIdeas && TBIdeas.renameLocation) TBIdeas.renameLocation(oldName, name); } });
+                }, renamed ? ['stations'] : []).then(ok => { if (ok && renamed) { if (window.TBIdeas && TBIdeas.renameLocation) TBIdeas.renameLocation(oldName, name); } });
             }
         });
     }
@@ -1172,7 +1174,7 @@
         const L = legs(), byLegs = L.on && L.start;
         const gen = p && !p.rows.length && m.start && m.end && !(L.on && L.start);
         if (cfgPlan(p)) return `<div class="pl-toolbar">
-            <span class="note pl-legs-on">${ic('route')}Die Tage kommen aus den Etappen. Je Tag über „Ideen · Aktivitäten“ auswählen, was dazugehört.</span>
+            <span class="note pl-legs-on">${ic('route')}Die Tage kommen aus den Etappen. Je Tag über „Ideen“ auswählen, was dazugehört.</span>
         </div>`;
         return `<div class="pl-toolbar">
             <button type="button" class="btn-action" data-pl="row-add" data-plan="${esc(planId)}">${ic('plus')}Tag hinzufügen</button>
@@ -1256,7 +1258,7 @@
                     ${field('Tag', inp('day', isNew ? r.day || `Tag ${n + 1}` : r.day, 'maxlength="40" class="pl-short"'))}
                 </div>
                 ${field('Ort & Aktivität', inp('title', R.title(r), 'maxlength="200" placeholder="z. B. Ankunft in Kyoto, Abendspaziergang Gion"'))}
-                ${window.TBActivities && TBActivities.forLocation ? field('Mögliche Aktivität übernehmen', '<select name="act"><option value="">– auswählen –</option></select>') : ''}
+                ${window.TBIdeas && TBIdeas.forLocation ? field('Idee übernehmen', '<select name="act"><option value="">– auswählen –</option></select>') : ''}
                 ${field('Details & Programm', area('details', r.details, 'rows="4" maxlength="5000" data-fmt'))}
                 <div class="pl-row">
                     ${field('Transport', inp('transport', r.transport, 'maxlength="300" placeholder="z. B. Shinkansen 2:15 h"'))}
@@ -1267,12 +1269,12 @@
                 <button type="button" class="btn-action pl-up" aria-label="Nach oben"${idx === 0 ? ' disabled' : ''}>${ic('arrowUp')}</button>
                 <button type="button" class="btn-action pl-down" aria-label="Nach unten"${idx === n - 1 ? ' disabled' : ''}>${ic('arrowDown')}</button>`,
             onOpen: f => {
-                /* Etappe wählen: Datum in den Zeitraum der Etappe, Tag-Nummer und mögliche Aktivitäten des Orts */
+                /* Etappe wählen: Datum in den Zeitraum der Etappe, Tag-Nummer und Ideen des Orts */
                 const fillActs = () => {
                     const a = f.elements.act, k = f.elements.stop ? f.elements.stop.value : '', P0 = places()[k];
                     if (!a) return;
                     const nm = P0 ? (P0.same && places()[P0.same] ? places()[P0.same].name : P0.name) : '';
-                    const list = nm ? (TBActivities.forLocation(nm) || []).filter(x => !x.done) : [];
+                    const list = nm ? (TBIdeas.forLocation(nm) || []).filter(x => !x.done) : [];
                     a.innerHTML = `<option value="">${list.length ? '– auswählen –' : nm ? 'Keine Ideen für diesen Ort' : 'Erst eine Etappe wählen'}</option>` + list.map(x => `<option value="${esc(x.title)}">${esc(x.title)}${x.duration ? ` (${esc(x.duration)})` : ''}</option>`).join('');
                     a.disabled = !list.length;
                 };
@@ -1440,7 +1442,7 @@
         }
         return true;
     }
-    /* Für „In Ablauf übernehmen“ (shared/activities.js): alle Tage als Auswahl, auch Etappen-Tage ohne Eintrag */
+    /* Für „In Ablauf übernehmen“ (shared/ideas.js): alle Tage als Auswahl, auch Etappen-Tage ohne Eintrag */
     function dayOptions() {
         const out = [];
         ablauf().forEach(x => {
@@ -1473,8 +1475,8 @@
         ensureIds(p.rows);
         const ok = await commit([H.planKey], () => {
             if (fresh) { const at = p.rows.findIndex(x => ISO.test(R.from(x)) && R.from(x) > R.from(fresh)); p.rows.splice(at < 0 ? p.rows.length : at, 0, fresh); }
-            /* Konfigurator: { act: ID } bzw. { idea: ID } wählt den Eintrag für den Tag aus, sonst Text als Pille */
-            if (text && typeof text === 'object') { const k = text.act ? 'acts' : 'ideas', id = text.act || text.idea; r[k] = (r[k] || []).filter(x => x !== id); r[k].push(id); }
+            /* Konfigurator: { idea: ID } wählt den Eintrag für den Tag aus (alte acts werden dabei zu ideas), sonst Text als Pille */
+            if (text && typeof text === 'object') { const id = text.idea || text.act; r.ideas = [...new Set([...(r.acts || []), ...(r.ideas || [])])].filter(x => x !== id); r.ideas.push(id); delete r.acts; }
             else { r.extra = (r.extra || []).filter(x => x !== text); r.extra.push(text); }
         });
         return ok ? `${p.id}:${r._id}` : false;
@@ -2143,7 +2145,7 @@
         switch (a) {
             case 'stop-add': closeFab(); return editStop(null, b.dataset.at != null ? +b.dataset.at : null);
             case 'stop-open': return openStop(b.dataset.k);
-            case 'stop-acts': { const p = places()[b.dataset.k]; if (dlg) dlg.close(); return p && window.TBActivities && TBActivities.open(p.name, labels().get(b.dataset.k) ?? p.num ?? '', b, { all: true }); }
+            case 'stop-acts': { const p = places()[b.dataset.k]; if (dlg) dlg.close(); return p && window.TBIdeas && TBIdeas.open(p.name, labels().get(b.dataset.k) ?? p.num ?? '', b, { all: true }); }
             case 'fab': { const m = b.parentElement.querySelector('.pl-fab-menu'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); b.classList.toggle('on', !m.hidden); return; }
             case 'fab-tr': closeFab(); return editTransport(null);
             case 'go-stops': { const t = document.querySelector('.tabs .tab[data-t="stops"], .pop-btn[data-t="stops"]'); if (t) t.click(); return; }
@@ -2418,18 +2420,18 @@
         return ic('calendar') + esc(s);
     }
     function ablaufIdeas(names, shown) {
-        const A = window.TBActivities && TBActivities.ideas ? TBActivities : null;
+        const A = window.TBIdeas && TBIdeas.ready && TBIdeas.ideas ? TBIdeas : null;
         if (!A) return '';
         return (names || []).filter(n => n && !shown.has(n) && shown.add(n)).map(n => {
             const xs = A.ideas(n);
-            return xs.length ? `<div class="ab-ideas">${ic('sparkles')}<span><b>Ideen:</b> ${xs.slice(0, 6).map(a => esc(a.title)).join(' · ')}${xs.length > 6 ? ` · +${xs.length - 6}` : ''}</span></div>` : '';
+            return xs.length ? `<div class="ab-ideas">${ic('bulb')}<span><b>Ideen:</b> ${xs.slice(0, 6).map(a => esc(a.title)).join(' · ')}${xs.length > 6 ? ` · +${xs.length - 6}` : ''}</span></div>` : '';
         }).join('');
     }
     function ablaufHtml(o) {
         const dnB = `<span class="dn${o.dnCls || ''}"${o.dnStyle || ''}>${esc(o.dn)}</span>`, attrs = o.attrs || '';
         const c = o.cfg;
         if (o.virt && c) {
-            /* Konfigurator: der Zähler-Knopf („n Ideen · m Aktivitäten“) ist zugleich „Tag planen“ */
+            /* Konfigurator: der Zähler-Knopf („n Ideen“) ist zugleich „Tag planen“ */
             const foot = c.tr || c.stay ? `<div class="card-footer ab-bks">${c.tr}${c.stay}</div>` : '';
             return {
                 row: `<tr class="row ab-virt ab-cfg${o.today ? ' today-row' : ''}" ${attrs}>
@@ -2484,16 +2486,19 @@
     }
 
     /* ---------- Möglicher Ablauf als Konfigurator (Reisen mit Etappen-Nächten, nur der erste Ablauf) ----------
-       Die Tage kommen aus den Etappen. Je Tag wählt man nur aus, welche möglichen Aktivitäten (acts) und Ideen aus dem
-       Ideenspeicher (ideas) dazugehören, dazu eine Notiz (note) – das einzige Feld, das nur im Ablauf steht.
+       Die Tage kommen aus den Etappen. Je Tag wählt man nur aus, welche Einträge aus dem Ideenspeicher (ideas, nach
+       Kategorie gruppiert) dazugehören, dazu eine Notiz (note) – das einzige Feld, das nur im Ablauf steht.
        Unterkünfte, Transporte und Sonstige Buchungen des Tages erscheinen automatisch und führen in ihre Bereiche.
-       Gespeichert in plans[0].rows als { from, acts: [IDs], ideas: [IDs], note }; eine Zeile entsteht erst, wenn etwas
-       ausgewählt ist, und fällt wieder weg, wenn sie leer ist. Alte Freitexte (title/details/transport/hotel/extra) bleiben lesbar. */
+       Gespeichert in plans[0].rows als { from, ideas: [IDs], note }; eine Zeile entsteht erst, wenn etwas ausgewählt ist,
+       und fällt wieder weg, wenn sie leer ist. Ältere Zeilen mit acts (frühere „Mögliche Aktivitäten“, gleiche IDs, seit dem
+       Umzug im Ideenspeicher) zählen wie ideas und werden beim nächsten Speichern zusammengeführt.
+       Alte Freitexte (title/details/transport/hotel/extra) bleiben lesbar. */
     const cfgOn = () => { if (!H) return false; const L = legs(); return !!(L.on && L.start); };
     const cfgPlan = p => !!p && cfgOn() && p === plansOf()[0];
-    const ACTS = () => window.TBActivities && TBActivities.byId ? TBActivities : null;
     const IDEAS = () => window.TBIdeas && TBIdeas.byId && TBIdeas.ready ? TBIdeas : null;
     const ideaIc = k => (window.TBIdeas && TBIdeas.kindIcon ? TBIdeas.kindIcon(k) : 'bulb');
+    /* ausgewählte IDs eines Tages (ideas + alte acts) */
+    const picksOf = r => [...new Set([...((r && r.ideas) || []), ...((r && r.acts) || [])])];
     const dayNames = keys => [...new Set((keys || []).map(k => (places()[baseKey(k)] || {}).name).filter(Boolean))];
     const keysOf = iso => (legDays().find(v => v.iso === iso) || { keys: [] }).keys;
     const endTxt = e => e && typeof e === 'object' ? e.code || e.city || '' : String(e || '');
@@ -2517,22 +2522,20 @@
     /* Anzeige je Tag (trip.js renderPlan): Zähler-Knopf, ausgewählte Einträge, Notiz, Buchungen */
     function dayInfo(planId, iso, r) {
         r = r || {};
-        const names = dayNames(keysOf(iso)), A = ACTS(), I = IDEAS();
-        const cnt = (X, n) => X ? X.forLocation(n).filter(x => !x.done).length : 0;
-        const nA = names.reduce((m, n) => m + cnt(A, n), 0), nI = names.reduce((m, n) => m + cnt(I, n), 0);
-        const chip = canEdit() && (A || I) ? `<button type="button" class="ab-plan ab-cnt" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Aktivitäten und Ideen für diesen Tag auswählen">${I ? `<span>${ic('bulb')}${nI} ${nI === 1 ? 'Idee' : 'Ideen'}</span>` : ''}${I && A ? '<i>·</i>' : ''}${A ? `<span>${ic('sparkles')}${nA} ${nA === 1 ? 'Aktivität' : 'Aktivitäten'}</span>` : ''}</button>` : '';
-        const picks = [...(A ? (r.acts || []).map(A.byId).filter(Boolean).map(a => `<li>${ic('sparkles')}<span>${esc(a.title)}${a.duration ? ` <small>${esc(a.duration)}</small>` : ''}</span></li>`) : []),
-            ...(I ? (r.ideas || []).map(I.byId).filter(Boolean).map(x => `<li>${ic(ideaIc(x.kind))}<span>${esc(x.title)}</span></li>`) : [])].join('');
+        const names = dayNames(keysOf(iso)), I = IDEAS();
+        const nI = I ? names.reduce((m, n) => m + I.forLocation(n).filter(x => !x.done).length, 0) : 0;
+        const chip = canEdit() && I ? `<button type="button" class="ab-plan ab-cnt" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Ideen für diesen Tag auswählen"><span>${ic('bulb')}${nI} ${nI === 1 ? 'Idee' : 'Ideen'}</span></button>` : '';
+        const picks = I ? picksOf(r).map(I.byId).filter(Boolean).map(x => `<li>${ic(ideaIc(x.kind))}<span>${esc(x.title)}${x.duration ? ` <small>${esc(x.duration)}</small>` : ''}</span></li>`).join('') : '';
         const b = bookingPills(dayBookings(iso));
         const main = (picks ? `<ul class="ab-picks">${picks}</ul>` : '') + (r.note ? `<div class="ab-note">${ic('doc')}<div>${note(r.note)}</div></div>` : '')
             + (b.ot ? `<div class="ab-bks">${b.ot}</div>` : '') + chip;
         return { main, tr: b.tr, stay: b.stay };
     }
-    /* wo eine Aktivität/Idee im Ablauf steht (für „Im Ablauf: …“ in activities.js/ideas.js); null = Konfigurator aus */
+    /* wo eine Idee im Ablauf steht (für „Im Ablauf: …“ in ideas.js); null = Konfigurator aus */
     function pickedDay(kind, id) {
         const p = plansOf()[0];
         if (!cfgPlan(p)) return null;
-        return p.rows.filter(r => (r[kind] || []).includes(id)).map(r => [r.day, fmt(R.from(r))].filter(Boolean).join(' · ')).join(', ');
+        return p.rows.filter(r => picksOf(r).includes(id)).map(r => [r.day, fmt(R.from(r))].filter(Boolean).join(' · ')).join(', ');
     }
     const sameSet = (a, b) => { a = a || []; b = b || []; return a.length === b.length && a.every(x => b.includes(x)); };
     function planDay(planId, iso) {
@@ -2543,25 +2546,26 @@
         ensureIds(p.rows);
         const v = legDays().find(x => x.iso === iso) || { iso, day: '', keys: [] };
         const r0 = p.rows.find(x => R.from(x) === iso), r = r0 || {};
-        const names = dayNames(v.keys), A = ACTS(), I = IDEAS();
-        const sel0 = { acts: new Set(r.acts || []), ideas: new Set(r.ideas || []) };
-        const elsewhere = (kind, id) => { const o = p.rows.find(x => x !== r0 && (x[kind] || []).includes(id)); return o ? o.day || fmt(R.from(o)) : ''; };
-        const item = (kind, x, on) => { const w = elsewhere(kind, x.id); return `<label class="pl-check pl-cfg-it"><input type="checkbox" name="${kind}" value="${esc(x.id)}"${on ? ' checked' : ''}><span>${ic(kind === 'acts' ? 'sparkles' : ideaIc(x.kind))}<b>${esc(x.title)}</b>${x.duration ? `<small>${esc(x.duration)}</small>` : ''}${w ? `<small class="pl-cfg-else">auch bei ${esc(w)}</small>` : ''}</span></label>`; };
-        const grp = (kind, X, n) => {
-            const xs = X.forLocation(n).filter(x => !x.done || sel0[kind].has(x.id));
-            const acts = kind === 'acts';
+        const names = dayNames(v.keys), I = IDEAS();
+        const sel0 = new Set(picksOf(r));
+        const elsewhere = id => { const o = p.rows.find(x => x !== r0 && picksOf(x).includes(id)); return o ? o.day || fmt(R.from(o)) : ''; };
+        const item = (x, on) => { const w = elsewhere(x.id); return `<label class="pl-check pl-cfg-it"><input type="checkbox" name="ideas" value="${esc(x.id)}"${on ? ' checked' : ''}><span>${ic(ideaIc(x.kind))}<b>${esc(x.title)}</b>${x.duration ? `<small>${esc(x.duration)}</small>` : ''}${w ? `<small class="pl-cfg-else">auch bei ${esc(w)}</small>` : ''}</span></label>`; };
+        const cats = (I && I.cats) || [['other', 'Ideen', 'bulb']];
+        /* je Ort eine Liste, darin nach Kategorie gruppiert (Reihenfolge wie im Ideenspeicher) */
+        const grp = n => {
+            const xs = I.forLocation(n).filter(x => !x.done || sel0.has(x.id));
+            const byCat = cats.map(([k, l, i]) => [k, l, i, xs.filter(x => (cats.some(c => c[0] === x.kind) ? x.kind : 'other') === k)]).filter(c => c[3].length);
             return `<div class="pl-cfg-grp">
-                <h4>${ic(acts ? 'sparkles' : 'bulb')}${acts ? 'Mögliche Aktivitäten' : 'Ideenspeicher'}</h4>
-                <div class="pl-cfg-list" data-kind="${kind}">${xs.map(x => item(kind, x, sel0[kind].has(x.id))).join('') || `<p class="note pl-cfg-none">${acts ? 'Noch keine Aktivitäten.' : 'Noch keine Ideen.'}</p>`}</div>
-                <div class="pl-cfg-new" data-kind="${kind}" data-name="${esc(n)}">
-                    <input type="text" maxlength="200" placeholder="${acts ? 'Neue Aktivität' : 'Neue Idee'} für ${esc(n)}" aria-label="${acts ? 'Neue Aktivität' : 'Neue Idee'} für ${esc(n)}">
-                    ${acts ? '' : `<select aria-label="Art">${(TBIdeas.kinds || []).map(([k, l]) => `<option value="${k}"${k === 'activity' ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`}
+                <div class="pl-cfg-list">${byCat.map(([k, l, i, ys]) => `<h4 data-cat="${esc(k)}">${ic(i)}${esc(l)}</h4>${ys.map(x => item(x, sel0.has(x.id))).join('')}`).join('') || '<p class="note pl-cfg-none">Noch keine Ideen.</p>'}</div>
+                <div class="pl-cfg-new" data-name="${esc(n)}">
+                    <input type="text" maxlength="200" placeholder="Neue Idee für ${esc(n)}" aria-label="Neue Idee für ${esc(n)}">
+                    <select aria-label="Kategorie">${cats.map(([k, l]) => `<option value="${k}"${k === 'activity' ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
                     <button type="button" class="btn-action" data-cfg-new>${ic('plus')}Anlegen</button>
                 </div>
             </div>`;
         };
-        const locs = names.map(n => `<section class="pl-cfg-loc"><h3>${ic('pin')}${esc(n)}</h3>${A ? grp('acts', A, n) : ''}${I ? grp('ideas', I, n) : ''}</section>`).join('')
-            || '<p class="note">An diesem Tag ist keine Etappe – Aktivitäten und Ideen hängen an den Etappen.</p>';
+        const locs = I ? names.map(n => `<section class="pl-cfg-loc"><h3>${ic('pin')}${esc(n)}</h3>${grp(n)}</section>`).join('')
+            || '<p class="note">An diesem Tag ist keine Etappe – Ideen hängen an den Etappen.</p>' : '';
         const bk = dayBookings(iso), bp = bookingPills(bk);
         const g = bk.night || legs().list.find(y => y.n > 0 && y.from && y.from <= iso && iso < y.to && v.keys.includes(y.k));
         const auto = presetRow(v).title;
@@ -2579,23 +2583,22 @@
                     </div>
                 </section>
                 ${field('Notiz zum Tag', area('note', r.note, 'rows="3" maxlength="2000" data-fmt'))}
-                <p class="note pl-cfg-hint">${ic('info')}<span>Die Notiz ist das <b>einzige Feld, das nur hier im möglichen Ablauf steht</b> und sonst nirgends. Aktivitäten, Ideen, Unterkünfte und Transporte kommen aus ihren eigenen Bereichen; Änderungen dort erscheinen hier automatisch.</span></p>
+                <p class="note pl-cfg-hint">${ic('info')}<span>Die Notiz ist das <b>einzige Feld, das nur hier im möglichen Ablauf steht</b> und sonst nirgends. Ideen, Unterkünfte und Transporte kommen aus ihren eigenen Bereichen; Änderungen dort erscheinen hier automatisch.</span></p>
                 ${old ? `<div class="pl-cfg-old"><h4>Frühere Einträge dieses Tages</h4>
                     ${r0.title && !r0.auto ? `<p><b>${esc(r0.title)}</b></p>` : ''}${r0.details ? `<div>${note(r0.details)}</div>` : ''}
                     ${[r0.transport, r0.hotel, ...(r0.extra || [])].filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join(' ')}
                     <label class="pl-check"><input type="checkbox" name="dropOld"><span>Beim Übernehmen entfernen</span></label></div>` : ''}`,
             onOpen: f => {
                 const create = async box => {
-                    const t = box.querySelector('input').value.trim(), kind = box.dataset.kind, X = kind === 'acts' ? A : I;
-                    if (!t || !X || !X.create) return;
+                    const t = box.querySelector('input').value.trim();
+                    if (!t || !I || !I.create) return;
                     const btn = box.querySelector('button'); btn.disabled = true;
                     try {
-                        const fields = kind === 'acts' ? { title: t } : { title: t, kind: box.querySelector('select').value };
-                        const x = await X.create(box.dataset.name, fields);
+                        const x = await I.create(box.dataset.name, { title: t, kind: box.querySelector('select').value });
                         if (!x) return;
                         const list = box.parentElement.querySelector('.pl-cfg-list'), none = list.querySelector('.pl-cfg-none');
                         if (none) none.remove();
-                        list.insertAdjacentHTML('beforeend', item(kind, x, true));
+                        list.insertAdjacentHTML('beforeend', item(x, true));
                         box.querySelector('input').value = '';
                     } finally { btn.disabled = false; }
                 };
@@ -2618,12 +2621,10 @@
         });
         function save(f) {
             /* nicht angezeigte, aber gespeicherte IDs (z. B. Etappe umbenannt) bleiben erhalten */
-            const pick = kind => {
-                const shown = new Set([...f.querySelectorAll(`input[name="${kind}"]`)].map(x => x.value));
-                return [...(r[kind] || []).filter(id => !shown.has(id)), ...[...f.querySelectorAll(`input[name="${kind}"]:checked`)].map(x => x.value)];
-            };
-            const acts = pick('acts'), ideas = pick('ideas'), note = val(f, 'note'), drop = !!(f.elements.dropOld && f.elements.dropOld.checked);
-            if (!drop && note === (r.note || '') && sameSet(acts, r.acts) && sameSet(ideas, r.ideas)) return Promise.resolve(true);
+            const shown = new Set([...f.querySelectorAll('input[name="ideas"]')].map(x => x.value));
+            const ideas = [...new Set([...picksOf(r).filter(id => !shown.has(id)), ...[...f.querySelectorAll('input[name="ideas"]:checked')].map(x => x.value)])];
+            const note = val(f, 'note'), drop = !!(f.elements.dropOld && f.elements.dropOld.checked);
+            if (!drop && !r.acts && note === (r.note || '') && sameSet(ideas, r.ideas)) return Promise.resolve(true);
             return commit([H.planKey], () => {
                 let o = p.rows.find(x => R.from(x) === iso);
                 if (!o) {
@@ -2631,13 +2632,13 @@
                     const at = p.rows.findIndex(x => ISO.test(R.from(x)) && R.from(x) > iso);
                     p.rows.splice(at < 0 ? p.rows.length : at, 0, o);
                 }
-                if (acts.length) o.acts = acts; else delete o.acts;
+                delete o.acts;
                 if (ideas.length) o.ideas = ideas; else delete o.ideas;
                 setOpt(o, 'note', note);
                 if (drop) { ['details', 'transport', 'hotel', 'extra'].forEach(k => delete o[k]); o.title = auto; o.auto = true; }
-                const empty = !o.acts && !o.ideas && !o.note && !o.details && !o.transport && !o.hotel && !(o.extra || []).length && (o.auto || !o.title);
+                const empty = !o.ideas && !o.note && !o.details && !o.transport && !o.hotel && !(o.extra || []).length && (o.auto || !o.title);
                 if (empty && !p.legs) p.rows.splice(p.rows.indexOf(o), 1);
-            }).then(ok => { if (ok) { if (A && A.refresh) A.refresh(); if (I && I.refresh) I.refresh(); } return ok; });
+            }).then(ok => { if (ok && I && I.refresh) I.refresh(); return ok; });
         }
     }
     function goTab(t) {

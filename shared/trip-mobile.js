@@ -2,7 +2,7 @@
    - Start ist eine Übersicht der Reise wie in den iPhone-Einstellungen: oben Status und „Heute“,
      darunter gruppierte Listen (Reise · Buchungen · Organisation · Infos) mit der wichtigsten Zahl rechts
    - jede Zeile öffnet den Bereich wie bisher; „Route“ öffnet den Zeitstrahl der Stationen,
-     dort öffnet die Nummer eines Orts seine möglichen Aktivitäten (shared/activities.js)
+     dort öffnet die Nummer eines Orts seinen Ideenspeicher (shared/ideas.js)
    - oben links führt „‹“ einen Schritt zurück (Bereich → Übersicht der Reise → Alle Reisen), ebenso Wischgeste/App-Leiste
    - unten eine schwebende Leiste: Start (diese Übersicht) · Karte · Etappen (falls vorhanden) · Route · Infos; aktive Seite als Pille.
      Bereiche, die man von Start aus öffnet, zählen zu „Start“
@@ -25,12 +25,12 @@
     let TABS = ALL_TABS.filter(t => t[0] !== 'stops');
 
     /* Gruppen und Farben der Zeilen; unbekannte Bereiche (z. B. Tagespläne) landen bei „Reise“ */
-    /* Gruppen: Reise (Route · Karte · Ideenspeicher · Mögliche Aktivitäten · Ablauf/Tagespläne) · Buchungen (Unterkünfte · Flüge & Transporte · Sonstige Buchungen)
+    /* Gruppen: Reise (Route · Karte · Ideenspeicher · Ablauf/Tagespläne) · Buchungen (Unterkünfte · Flüge & Transporte · Sonstige Buchungen)
        · Organisation (To-Dos · Packliste · Ausgaben & Kosten) · Infos (Anwesenheit · Infos & mehr · Klima & Wetter); unbekannte Ids (Tagespläne) = Reise */
-    const GROUP = { mapview: 'trip', stops: 'trip', activities: 'trip', ideas: 'trip', route: 'trip', bookings: 'book', acc: 'book', flights: 'book', others: 'book', todos: 'org', pack: 'org', budget: 'org', cal: 'info', misc: 'info', climate: 'info' };
-    /* Reihenfolge innerhalb der Gruppe (fehlt = 5, d. h. Tagespläne nach den Aktivitäten) */
-    const RANK = { stops: 0, route: 1, mapview: 2, ideas: 3, activities: 4, bookings: 1, acc: 1, flights: 2, others: 3, todos: 1, pack: 2, budget: 3, cal: 1, misc: 2, climate: 3 };
-    const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', activities: '#ff9500', ideas: '#af52de', flights: '#e11d48', others: '#7c3aed', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
+    const GROUP = { mapview: 'trip', stops: 'trip', ideas: 'trip', route: 'trip', bookings: 'book', acc: 'book', flights: 'book', others: 'book', todos: 'org', pack: 'org', budget: 'org', cal: 'info', misc: 'info', climate: 'info' };
+    /* Reihenfolge innerhalb der Gruppe (fehlt = 5, d. h. Tagespläne nach dem Ideenspeicher) */
+    const RANK = { stops: 0, route: 1, mapview: 2, ideas: 3, bookings: 1, acc: 1, flights: 2, others: 3, todos: 1, pack: 2, budget: 3, cal: 1, misc: 2, climate: 3 };
+    const COLOR = { mapview: '#15803d', stops: '#1f6fb2', bookings: '#b45309', route: '#0e7490', acc: '#b45309', ideas: '#af52de', flights: '#e11d48', others: '#7c3aed', cal: '#d97706', todos: '#248a3d', budget: '#0d9488', pack: '#5856d6', climate: '#0284c7', misc: '#8a5a00' };
     const GROUPS = [['trip', 'Reise'], ['book', 'Buchungen'], ['org', 'Organisation'], ['info', 'Infos']];
     const PLAN_COLORS = ['#1f6fb2', '#7c3aed', '#0d9488', '#be185d'];
 
@@ -166,8 +166,8 @@
         const NRX = /^(\d+ N(ächte|acht)|Zwischenstopp)$/;
         const nightsOf = w => (String(w || '').split(' · ').find(x => NRX.test(x.trim())) || '').trim().replace(/ Nächte| Nacht/, ' N.');
         const datesOf = w => String(w || '').split(' · ').filter(x => !NRX.test(x.trim())).join(' · ');
-        /* Nummern öffnen die möglichen Aktivitäten des Orts (shared/activities.js), sobald geladen */
-        const act = window.TBActivities && TBActivities.ready;
+        /* Nummern öffnen den Ideenspeicher des Orts (shared/ideas.js, nur admin/member), sobald geladen */
+        const act = window.TBIdeas && TBIdeas.ready;
         /* eingetragene Transporte zwischen den Stationen (TBPlanner.routeTransports), ein-/ausblendbar über den Knopf oben rechts */
         const trAll = window.TBPlanner && TBPlanner.ready && TBPlanner.routeTransports ? TBPlanner.routeTransports() : [];
         const trAt = new Map(), idx = new Map(stops.map((s, i) => [s.k, i]));
@@ -177,12 +177,12 @@
                 <div class="mh"><h2>${ic('pin')}Route · ${stops.length} Stationen</h2>${trAll.length ? `<button type="button" class="m-tr-tg${trOn() ? ' on' : ''}" data-m-tr aria-pressed="${trOn()}" title="Eingetragene Transporte ein- oder ausblenden">${ic('plane')}</button>` : ''}</div>
                 ${hasStops() ? `<p class="note m-src">${ic('sparkles')}Aus den Etappen – Änderungen dort eintragen.</p>` : ''}
                 <div class="m-tl">${trRows(-1)}${stops.map((s, si) => `<div class="m-stop${s.now ? ' now' : ''}" style="--c:${esc(s.color || 'var(--p1)')}">${act
-                    ? `<button type="button" class="m-num" data-loc="${esc(s.name)}" data-num="${esc(s.num ?? '')}" aria-label="Mögliche Aktivitäten: ${esc(s.name)}" title="Mögliche Aktivitäten">${esc(s.num ?? '')}</button>`
+                    ? `<button type="button" class="m-num" data-loc="${esc(s.name)}" data-num="${esc(s.num ?? '')}" aria-label="Ideenspeicher: ${esc(s.name)}" title="Ideenspeicher">${esc(s.num ?? '')}</button>`
                     : `<i>${esc(s.num ?? '')}</i>`}
                     <div><b><span class="m-nm">${esc(s.name)}</span>${nightsOf(s.when) ? `<span class="m-n">${esc(nightsOf(s.when))}</span>` : ''}${s.now ? ` <span class="m-now">${s.label || 'Jetzt'}</span>` : ''}</b>
                     ${datesOf(s.when) ? `<small>${esc(datesOf(s.when))}</small>` : ''}</div></div>${trRows(si)}`).join('')}</div>
             </div>` : `<div class="box m-route"><h2>${ic('pin')}Route</h2><p class="note">Für diese Reise sind noch keine Stationen hinterlegt.</p></div>`;
-        if (routeView) routeView.querySelectorAll('.m-num').forEach(b => b.onclick = () => TBActivities.open(b.dataset.loc, b.dataset.num, b));
+        if (routeView) routeView.querySelectorAll('.m-num').forEach(b => b.onclick = () => TBIdeas.open(b.dataset.loc, b.dataset.num, b));
         const tg = routeList && routeList.querySelector('[data-m-tr]');
         if (tg) tg.onclick = () => { try { localStorage.setItem('tb_route_tr', trOn() ? '0' : '1'); } catch (e) {} render(); };
         if (sideBuild) sideBuild();
@@ -322,7 +322,7 @@
         back.onclick = stepBack;
         header.insertBefore(back, header.firstElementChild);
         /* Browser-Zurück aus einem Bereich: wieder die Übersicht der Reise */
-        window.addEventListener('popstate', e => { if (document.querySelector('.act-modal.open')) return; /* Zurück schließt nur das Aktivitäten-/Ideen-Fenster */ if (mq.matches && !(e.state && e.state.tbView)) setHome(true); });
+        window.addEventListener('popstate', e => { if (document.querySelector('.act-modal.open')) return; /* Zurück schließt nur das Ideen-Fenster */ if (mq.matches && !(e.state && e.state.tbView)) setHome(true); });
         /* Übersicht und Route direkt unter der Kopfzeile */
         home = document.createElement('section');
         home.id = 'tripHome'; home.className = 'm-home-view';
@@ -396,7 +396,7 @@
         document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.sw-acts button'); if (a) close(a.closest('.sw-row')); });
     })();
 
-    /* Barrierefreiheit für Overlays, die per Klasse „open“ erscheinen (Navigation, Aktivitäten-Fenster):
+    /* Barrierefreiheit für Overlays, die per Klasse „open“ erscheinen (Navigation, Ideen-Fenster):
        als Dialog auszeichnen, Fokus hinein, Escape schließt, beim Schließen Fokus zurück zum Auslöser */
     function a11yOverlay(el, label, closeFn) {
         if (!el || el.dataset.a11y) return;
