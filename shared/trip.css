@@ -1483,12 +1483,12 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
 .d-side, .pl-sidemap { display: none; }
 /* Seitenleiste ab 768 px (trip-mobile.js desktopNav); 768–1199 px schmal als Symbol-Leiste (body.d-rail, siehe unten) */
 @media (min-width: 768px) {
-    body.d-sidebar { padding-left: 252px; }
+    body.d-sidebar { padding-left: 272px; }
     body.d-sidebar .wrap, body.d-sidebar .sticky-header > * { max-width: 1600px; } /* große Bildschirme: Breite nutzen */
     body.d-sidebar .tabs { display: none; }
     body.d-sidebar .sticky-header { margin-bottom: 16px; }
     body.d-sidebar:not(.tb-loading) .d-side { display: flex; }
-    .d-side { flex-direction: column; gap: 1px; position: fixed; z-index: 1001; left: 16px; top: 16px; bottom: 16px; width: 220px; overflow-y: auto;
+    .d-side { flex-direction: column; gap: 1px; position: fixed; z-index: 1001; left: 16px; top: 16px; bottom: 16px; width: 240px; overflow-y: auto; scrollbar-width: thin;
         padding: 12px 10px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
     .d-side-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
     .d-side .d-rail-tg { display: none; }
@@ -1500,7 +1500,8 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
     .d-side button:hover { background: var(--hover); }
     .d-side button.on { background: var(--p1-soft); color: var(--p1); font-weight: 600; }
     .d-side button .ic { width: 18px; height: 18px; flex: 0 0 18px; color: var(--p1); }
-    .d-side button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* lange Namen („Flüge & Transporte“, „Packliste & Gewicht“) brechen um statt abgeschnitten zu werden (breitere Systemschriften, z. B. Windows) */
+    .d-side button > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
     /* Etappen hervorgehoben ganz oben: hier wird die Reise geplant */
     .d-side button.d-main { margin: 2px 0 8px; padding: 10px; border: 1px solid var(--p1-line); background: var(--p1-soft); color: var(--p1); position: relative; }
     .d-side button.d-main::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: -6px; height: 1px; background: var(--sep); }
@@ -1510,6 +1511,16 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
     .d-side button.d-main > span { display: flex; flex-direction: column; white-space: normal; }
     .d-side button.d-main b { font-weight: 700; font-size: var(--fs-m); }
     .d-side button.d-main small { font-size: var(--fs-xs); font-weight: 500; opacity: .8; }
+}
+/* Laptops mit wenig Höhe: Leiste dichter, damit alle Bereiche ohne Scrollen hineinpassen */
+@media (min-width: 768px) and (max-height: 860px) {
+    .d-side { gap: 0; }
+    .d-side button { padding-top: 6px; padding-bottom: 6px; }
+    .d-side button.d-main { margin-bottom: 6px; padding-top: 8px; padding-bottom: 8px; }
+    .d-side-t { padding-bottom: 6px; }
+    body .d-side .d-sec { margin: 2px 0 0; }
+    body .d-side .d-sec .d-grp { padding: 8px 0 3px; }
+    body .d-side .d-sec::before { top: 28px; }
 }
 /* Tablet / schmales Fenster (768–1199 px): Symbol-Leiste statt Reiter + Menü-Blatt. Gleiche Gruppen und Farben wie die volle Leiste,
    Namen als Tooltip; .d-rail-tg klappt die volle Leiste über den Inhalt auf (body.d-open). */
