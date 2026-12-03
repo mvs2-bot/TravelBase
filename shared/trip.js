@@ -24,6 +24,7 @@
     const ic = n => window.tbIcon ? tbIcon(n) : '';
     /* Inhalte, die Mitreisende schreiben: HTML säubern, Farben prüfen (ältere travelbase.js aus dem Cache → escapen) */
     const rich = s => window.TB && TB.safeHtml ? TB.safeHtml(s) : esc(s);
+    const note = s => window.TB && TB.fmt ? TB.fmt(s) : rich(s);
     const col = (c, f = '#15803d') => window.TB && TB.safeColor ? TB.safeColor(c, f) : f;
     /* "Heute" – zum Testen per URL überschreibbar: ?heute=2027-04-10 */
     const TODAY = (() => { const q = new URLSearchParams(location.search).get('heute'); return /^\d{4}-\d{2}-\d{2}$/.test(q || '') ? q : localISO(new Date()); })();
@@ -372,7 +373,7 @@
             /* Punkt mit erneuten Besuchen: Farben aller Reisenden, die bei einem der Besuche dort sind */
             const again = Object.keys(P).filter(x => P[x] && P[x].same === key);
             const color = again.length ? placeColorFor([key, ...again]) : placeColor(key), solid = whoColors(placeWho(key))[0] || (DATA.mapColors ? col(p.color) : placeColor(key));
-            const popup = `<b style="color:${solid}">${ic('pin')} ${esc(p.name)}</b>${p.date ? `<br><small>${ic('calendar')} ${esc(p.date)}</small>` : ''}${p.desc ? `<br>${rich(p.desc)}` : ''}`;
+            const popup = `<b style="color:${solid}">${ic('pin')} ${esc(p.name)}</b>${p.date ? `<br><small>${ic('calendar')} ${esc(p.date)}</small>` : ''}${p.desc ? `<br>${note(p.desc)}` : ''}`;
             const m = p.num != null
                 ? L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'nm', html: `<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:${color}">${esc(p.label ?? p.num)}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
                 : L.circleMarker([p.lat, p.lng], { color: solid, fillColor: solid, fillOpacity: .9, radius: +p.size || 6 });
@@ -632,7 +633,7 @@
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderInfos) TBPlanner.renderInfos($('#infoList'));
         else if ((DATA.infos || []).length) {
             $('#infoBox').hidden = false;
-            $('#infoList').innerHTML = DATA.infos.map(i => `<li><strong>${esc(i.title)}:</strong> ${rich(i.text)}</li>`).join('');
+            $('#infoList').innerHTML = DATA.infos.map(i => `<li><strong>${esc(i.title)}:</strong> ${note(i.text)}</li>`).join('');
         }
         /* Links & Quick Tools: Admins legen sie je Reise fest („+“, Stift), sonst nur Anzeige */
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.renderLinks) TBPlanner.renderLinks($('#linkRow'));
@@ -651,7 +652,7 @@
                     <div class="fl-date">${esc(f.date)}</div>
                     <div class="fl-route">${esc(f.route)}</div>
                     ${f.duration ? `<div class="fl-dur">${ic('clock')}${esc(f.duration)}</div>` : ''}
-                    ${f.details ? `<div class="fl-details">${rich(f.details)}</div>` : ''}
+                    ${f.details ? `<div class="fl-details">${note(f.details)}</div>` : ''}
                     ${f.price ? `<div class="fl-price">${esc(f.price)}</div>` : ''}
                 </li>`).join('');
         }
@@ -738,7 +739,7 @@
             li.innerHTML = `<label><input type="checkbox" ${item.done ? 'checked' : ''}><span></span></label>
                 <span class="todo-tag${c ? ' rc' : ''}" ${c ? `style="--c:${c}"` : ''}></span>
                 <span class="sw-acts"><button type="button" class="sw-edit" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>`;
-            li.querySelector('label span').textContent = item.text;
+            if (window.TB && TB.fmtInline) li.querySelector('label span').innerHTML = TB.fmtInline(item.text); else li.querySelector('label span').textContent = item.text;
             li.querySelector('.todo-tag').textContent = item.tag;
             li.querySelector('input').onchange = () => toggleTodo(idx);
             li.querySelector('.sw-edit').onclick = () => editTodo(idx);
@@ -790,7 +791,7 @@
         const u = PL.ui;
         PL.sheet({
             title: 'To-Do bearbeiten',
-            body: u.field('Aufgabe', u.area('text', item.text, 'rows="2" maxlength="500" required')) + u.field('Kategorie', u.sel('tag', item.tag, tags)),
+            body: u.field('Aufgabe', u.area('text', item.text, 'rows="2" maxlength="500" required data-fmt')) + u.field('Kategorie', u.sel('tag', item.tag, tags)),
             done: f => { const t = u.val(f, 'text'); if (!t) { alert('Bitte einen Text eingeben.'); return false; } save(t, u.val(f, 'tag')); }
         });
     }

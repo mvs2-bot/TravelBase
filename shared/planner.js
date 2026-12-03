@@ -28,6 +28,8 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ic = n => window.tbIcon ? tbIcon(n) : '';
     const rich = s => window.TB && TB.safeHtml ? TB.safeHtml(s) : esc(s);
+    /* Notizen mit Formatierung (**fett**, *kursiv*, __unterstrichen__, Listen) – TB.fmt in travelbase.js */
+    const note = s => window.TB && TB.fmt ? TB.fmt(s) : rich(s);
     const color = (c, f) => window.TB && TB.safeColor ? TB.safeColor(c, f) : 'var(--p1)';
     const url = u => window.TB && TB.safeUrl ? TB.safeUrl(u) : '';
     const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -718,7 +720,7 @@
                     <button type="button" data-pl="n-inc" data-k="${esc(k)}" aria-label="Eine Nacht mehr">${ic('plus')}</button></div>` : n != null ? `<span class="pl-n-ro">${n} ${nightsWord(n)}</span>` : ''}</div>
             ${persons().length ? `<div class="pl-d-who">${persons().filter(x => !Array.isArray(p.who) || p.who.includes(pkey(x))).map(x => `<span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span>`).join('') || '<span class="note">Niemand ausgewählt</span>'}</div>` : ''}
             <div class="pl-d-secs">
-                ${sec('note', 'doc', 'Notizen', '', p.desc ? `<div class="pl-d-note">${rich(p.desc)}</div>` : `<p class="note">Keine Notizen${edit ? ' – über „Etappe bearbeiten“ ergänzen' : ''}.</p>`)}
+                ${sec('note', 'doc', 'Notizen', '', p.desc ? `<div class="pl-d-note">${note(p.desc)}</div>` : `<p class="note">Keine Notizen${edit ? ' – über „Etappe bearbeiten“ ergänzen' : ''}.</p>`)}
                 ${sec('acc', 'bed', 'Unterkünfte', stayMeta, stayBody, edit && !p.noStay ? `<button type="button" class="link-inline pl-d-add" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(k)}">${ic('plus')}Unterkunft hinzufügen</button>` : '')}
                 ${sec('tr', 'plane', 'Transporte', trs.length ? String(trs.length) : '', trBody || '<p class="note">Kein Transport von oder nach hier eingetragen.</p>')}
             </div>
@@ -1018,7 +1020,7 @@
                 </div>
                 ${field('Zeitraum / Datum (Text)', inp('date', cur.date, 'maxlength="80" placeholder="z. B. 12.–15.04. oder Tag 3–5"'))}
                 ${field('Region (für Ablauf und Filter)', inp('region', cur.region, 'maxlength="40" placeholder="leer = Land automatisch"'))}
-                ${field('Notizen', area('desc', cur.desc, 'maxlength="2000"'))}
+                ${field('Notizen', area('desc', cur.desc, 'maxlength="2000" data-fmt'))}
                 ${persons().length ? `<fieldset class="pl-who"><legend>Wer ist dort?</legend>${persons().map(x => `<label class="pl-check"><input type="checkbox" name="who" value="${esc(pkey(x))}"${!Array.isArray(cur.who) || cur.who.includes(pkey(x)) ? ' checked' : ''}><span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span></label>`).join('')}</fieldset>` : ''}
                 ${cur.kind ? field('Art der Etappe (älter – neue Flüge, Züge usw. als Transport eintragen)', sel('kind', cur.kind || '', KINDS)) : ''}
                 ${p ? parallelBox(cur, k) : ''}
@@ -1114,7 +1116,7 @@
         sheet({
             title: `Erneuter Besuch: ${p.name || src.name || ''}`,
             body: `<p class="note">Name und Lage kommen vom ersten Besuch (Nr. ${esc(labels().get(p.same) ?? '')}). Hier gelten eigene Nächte, Unterkunft und Notizen.</p>
-                ${field('Notizen', area('desc', p.desc, 'maxlength="2000"'))}
+                ${field('Notizen', area('desc', p.desc, 'maxlength="2000" data-fmt'))}
                 ${persons().length ? `<fieldset class="pl-who"><legend>Wer ist dort?</legend>${persons().map(x => `<label class="pl-check"><input type="checkbox" name="who" value="${esc(pkey(x))}"${!Array.isArray(p.who) || p.who.includes(pkey(x)) ? ' checked' : ''}><span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span></label>`).join('')}</fieldset>` : ''}
                 ${p.kind ? field('Art der Etappe', sel('kind', p.kind || '', KINDS)) : ''}
                 ${parallelBox(p, k)}
@@ -1255,7 +1257,7 @@
                 </div>
                 ${field('Ort & Aktivität', inp('title', R.title(r), 'maxlength="200" placeholder="z. B. Ankunft in Kyoto, Abendspaziergang Gion"'))}
                 ${window.TBActivities && TBActivities.forLocation ? field('Mögliche Aktivität übernehmen', '<select name="act"><option value="">– auswählen –</option></select>') : ''}
-                ${field('Details & Programm', area('details', r.details, 'rows="4" maxlength="5000"'))}
+                ${field('Details & Programm', area('details', r.details, 'rows="4" maxlength="5000" data-fmt'))}
                 <div class="pl-row">
                     ${field('Transport', inp('transport', r.transport, 'maxlength="300" placeholder="z. B. Shinkansen 2:15 h"'))}
                     ${field('Unterkunft', inp('hotel', r.hotel, 'maxlength="300" placeholder="Name oder „Noch offen“"'))}
@@ -1605,7 +1607,7 @@
             const details = `${s.address ? `<div class="pl-addr"><span>${ic('pin')}<span lang="">${esc(s.address)}</span></span>${copyBtn(s.address, 'Adresse kopieren')}</div>` : ''}
                 ${maps ? `<a class="pl-link" href="${esc(maps)}" target="_blank" rel="noopener">${ic('map')}Google Maps ↗</a>` : ''}
                 ${t.time || t.text ? `<div class="pl-transfer">${t.time ? `<span class="travel-time-pill">${esc(t.time)}</span>` : ''}${rich(t.text)}</div>` : ''}
-                ${s.note ? `<div class="pl-note">${rich(s.note)}</div>` : ''}${legacy}`;
+                ${s.note ? `<div class="pl-note">${note(s.note)}</div>` : ''}${legacy}`;
             /* Titel: Hotel, sonst der Ort; der Ort steht nur dabei, wenn die Karte nicht schon im Abschnitt der Etappe liegt */
             const title = s.hotel ? rich(s.hotel) : esc(S.name(s) || 'Unterkunft');
             const sub = [s.hotel && !inLeg ? esc(S.name(s)) : '', period, n ? nightsTxt(n) : ''].filter(Boolean).join(' · ');
@@ -1762,7 +1764,7 @@
                     ${field('Transferzeit', inp('ttime', t.time, 'maxlength="40" placeholder="z. B. 2:30 h"'))}
                     ${field('Transfer-Notiz / Weiterreise', inp('ttext', stripTags(t.text), 'maxlength="300"'))}
                 </div>
-                ${field('Notiz', area('note', (n => s.address && !plainNorm(n).includes(plainNorm(s.address)) ? [n, s.address].filter(Boolean).join('\n') : n)(legacyNote(s, s.note || '')), 'rows="3" maxlength="2000"'))}
+                ${field('Notiz', area('note', (n => s.address && !plainNorm(n).includes(plainNorm(s.address)) ? [n, s.address].filter(Boolean).join('\n') : n)(legacyNote(s, s.note || '')), 'rows="3" maxlength="2000" data-fmt'))}
                 ${legacyOpen(s).length ? `<p class="note">Alte Buchungsangaben aus dem Import stehen jetzt in der Notiz und können dort bearbeitet werden.</p>` : ''}
                 </fieldset>`,
             extra: isNew ? '' : `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
@@ -1935,7 +1937,7 @@
                 ${field('Ticket- / Status-Link', inp('status', f.status, 'type="url" maxlength="500" placeholder="https://…"'))}
                 ${persons().length ? `<fieldset class="pl-who"><legend>Wer reist mit? (keiner angehakt = alle)</legend>${persons().map(x => `<label class="pl-check"><input type="checkbox" name="whoP" value="${esc(x.name || pkey(x))}"${Array.isArray(f.who) && f.who.some(w => w === x.name || w === pkey(x)) ? ' checked' : ''}><span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name || pkey(x))}</span></label>`).join('')}</fieldset>`
                     : field('Mitreisende – mit Komma getrennt', inp('who', (Array.isArray(f.who) ? f.who : []).join(', '), 'maxlength="200"'))}
-                ${field('Notiz', area('note', f.note, 'rows="2" maxlength="1000"'))}
+                ${field('Notiz', area('note', f.note, 'rows="2" maxlength="1000" data-fmt'))}
                 <label class="pl-check"><input type="checkbox" name="onMap"${f.noMap ? '' : ' checked'}><span>Linie auf der Karte (Start und Ziel als Etappe oder Flughafen-Kürzel, z. B. MUC)</span></label>`,
             extra: isNew ? '' : `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
             onOpen: fm => {
@@ -2001,7 +2003,7 @@
             const st = ostat(o), [, kl, kic] = okind(o), p = o.place && P[o.place], c = otherCancel(o);
             const today = ISO.test(o.date || '') && o.date === H.today, link = url(o.url), price = money(o.price, o.currency);
             const sub = [kl, ISO.test(o.date || '') ? label(o.date) : '', o.time, p ? p.name || o.place : ''].filter(Boolean).map(esc).join(' · ');
-            const details = `${link ? `<a class="pl-link" href="${esc(link)}" target="_blank" rel="noopener">${ic('external')}Buchung / Ticket ↗</a>` : ''}${o.note ? `<div class="pl-note">${rich(o.note)}</div>` : ''}`;
+            const details = `${link ? `<a class="pl-link" href="${esc(link)}" target="_blank" rel="noopener">${ic('external')}Buchung / Ticket ↗</a>` : ''}${o.note ? `<div class="pl-note">${note(o.note)}</div>` : ''}`;
             return `<article class="bk-card st-${st}${today ? ' acc-now' : ''}">
                 <div class="bk-row">
                     <span class="bk-ic">${ic(kic)}</span>
@@ -2056,7 +2058,7 @@
                     <label class="pl-check"><input type="checkbox" name="cancel_checked"${o.cancel_checked ? ' checked' : ''}><span>Frist erledigt / geprüft</span></label>
                 </div>
                 ${field('Link zur Buchung / zum Ticket', inp('url', o.url, 'type="url" maxlength="500" placeholder="https://…"'))}
-                ${field('Notiz', area('note', o.note, 'rows="3" maxlength="2000"'))}`,
+                ${field('Notiz', area('note', o.note, 'rows="3" maxlength="2000" data-fmt'))}`,
             extra: isNew ? '' : `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
             onOpen: f => {
                 const del = f.querySelector('.pl-del');
@@ -2452,7 +2454,7 @@
         const tt = esc(o.title) + (o.today ? `<span class="today-tag">${ic('star')}Heute</span>` : '');
         const pills = (o.transport || []).filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join(' ');
         const hotel = o.hotel ? `<span class="pill hotel-pill${/noch offen|offen$/i.test(o.hotel) ? ' hotel-open' : ''}">${rich(o.hotel)}</span>` : '';
-        const det = rich(o.details) + (o.ideas || '') + (c ? c.main : '');
+        const det = note(o.details) + (o.ideas || '') + (c ? c.main : '');
         const trB = c && c.tr ? `<div class="ab-bks">${c.tr}</div>` : '', stB = c && c.stay ? `<div class="ab-bks">${c.stay}</div>` : '';
         return {
             row: `<tr class="row${c ? ' ab-cfg' : ''}${o.today ? ' today-row' : ''}" ${attrs}>
@@ -2512,7 +2514,6 @@
         const ot = b.ots.map(o => goBtn('others', ostat(o) === 'booked' ? 'ok' : 'warn', okind(o)[2], o.title || okind(o)[1], 'Zu Sonstige Buchungen')).join('');
         return { stay, tr, ot };
     }
-    const lines = s => esc(s).replace(/\n/g, '<br>');
     /* Anzeige je Tag (trip.js renderPlan): Zähler-Knopf, ausgewählte Einträge, Notiz, Buchungen */
     function dayInfo(planId, iso, r) {
         r = r || {};
@@ -2523,7 +2524,7 @@
         const picks = [...(A ? (r.acts || []).map(A.byId).filter(Boolean).map(a => `<li>${ic('sparkles')}<span>${esc(a.title)}${a.duration ? ` <small>${esc(a.duration)}</small>` : ''}</span></li>`) : []),
             ...(I ? (r.ideas || []).map(I.byId).filter(Boolean).map(x => `<li>${ic(ideaIc(x.kind))}<span>${esc(x.title)}</span></li>`) : [])].join('');
         const b = bookingPills(dayBookings(iso));
-        const main = (picks ? `<ul class="ab-picks">${picks}</ul>` : '') + (r.note ? `<p class="ab-note">${ic('doc')}<span>${lines(r.note)}</span></p>` : '')
+        const main = (picks ? `<ul class="ab-picks">${picks}</ul>` : '') + (r.note ? `<div class="ab-note">${ic('doc')}<div>${note(r.note)}</div></div>` : '')
             + (b.ot ? `<div class="ab-bks">${b.ot}</div>` : '') + chip;
         return { main, tr: b.tr, stay: b.stay };
     }
@@ -2577,10 +2578,10 @@
                         <button type="button" class="link-inline" data-cfg-go="flights">Zu Flüge &amp; Transporte</button>
                     </div>
                 </section>
-                ${field('Notiz zum Tag', area('note', r.note, 'rows="3" maxlength="2000"'))}
+                ${field('Notiz zum Tag', area('note', r.note, 'rows="3" maxlength="2000" data-fmt'))}
                 <p class="note pl-cfg-hint">${ic('info')}<span>Die Notiz ist das <b>einzige Feld, das nur hier im möglichen Ablauf steht</b> und sonst nirgends. Aktivitäten, Ideen, Unterkünfte und Transporte kommen aus ihren eigenen Bereichen; Änderungen dort erscheinen hier automatisch.</span></p>
                 ${old ? `<div class="pl-cfg-old"><h4>Frühere Einträge dieses Tages</h4>
-                    ${r0.title && !r0.auto ? `<p><b>${esc(r0.title)}</b></p>` : ''}${r0.details ? `<div>${rich(r0.details)}</div>` : ''}
+                    ${r0.title && !r0.auto ? `<p><b>${esc(r0.title)}</b></p>` : ''}${r0.details ? `<div>${note(r0.details)}</div>` : ''}
                     ${[r0.transport, r0.hotel, ...(r0.extra || [])].filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join(' ')}
                     <label class="pl-check"><input type="checkbox" name="dropOld"><span>Beim Übernehmen entfernen</span></label></div>` : ''}`,
             onOpen: f => {

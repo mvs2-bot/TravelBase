@@ -297,12 +297,198 @@
     function safeHtml(s) {
         if (s == null || s === '') return '';
         s = String(s);
-        if (!/[<>]/.test(s)) return s.replace(/\n/g, '<br>');
+        if (!/[<>]/.test(s)) return mdInline(s).replace(/\n/g, '<br>');
         const t = document.createElement('template');
         t.innerHTML = s;
         clean(t.content);
         return t.innerHTML;
     }
+    /* ---------- Einfache Text-Formatierung (wie Markdown, gespeichert bleibt reiner Text) ----------
+       **fett**, *kursiv*, __unterstrichen__; Zeilen mit „- “/„• “ bzw. „1. “ werden Listen.
+       Erst escapen, dann nur eigene Tags einsetzen – so kann aus Nutzertext nie fremdes HTML entstehen. */
+    const escT = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const mdInline = s => String(s)
+        .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^\w])__(?=\S)([^\n]*?\S)__(?!\w)/g, '$1<u>$2</u>')
+        .replace(/(^|[^\w*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?![\w*])/g, '$1<em>$2</em>');
+    /* eine Zeile (To-Dos, Pillen): Zeilenumbruch = <br>, keine Listen */
+    const fmtInline = s => s == null || s === '' ? '' : mdInline(escT(s)).replace(/\n/g, '<br>');
+    /* Notizen: Listen + Zeilen; ältere Reisedaten mit HTML laufen weiter über safeHtml */
+    function fmt(s) {
+        if (s == null || s === '') return '';
+        s = String(s);
+        if (/<\/?[a-z][^>]*>/i.test(s)) return safeHtml(s);
+        const out = [], close = l => `<${l.type} class="tb-fmt"${l.type === 'ol' && l.start !== 1 ? ` start="${l.start}"` : ''}>${l.items.join('')}</${l.type}>`;
+        let list = null;
+        for (const line of s.replace(/\r/g, '').split('\n')) {
+            const m = line.match(/^\s*(?:([-•])|(\d{1,3})[.)])\s+(.*)$/);
+            const type = m ? (m[1] ? 'ul' : 'ol') : null;
+            if (list && list.type !== type) { out.push(close(list)); list = null; }
+            if (type) { (list = list || { type, start: +m[2] || 1, items: [] }).items.push(`<li>${mdInline(escT(m[3]))}</li>`); continue; }
+            out.push({ line: mdInline(escT(line)) });
+        }
+        if (list) out.push(close(list));
+        /* Textzeilen mit <br> verbinden, aber nicht direkt vor/nach einer Liste */
+        return out.map((x, i) => typeof x === 'string' ? x : x.line + (i < out.length - 1 && typeof out[i + 1] !== 'string' ? '<br>' : '')).join('');
+    }
+
+    /* Formatleiste über jedem <textarea data-fmt> (B · I · U · Liste) und Strg/⌘+B/I/U in [data-fmt]-Feldern.
+       Setzt nur die Zeichen in den Text; Anzeige über fmt()/fmtInline(). */
+    const FMT_MARK = { b: '**', i: '*', u: '__' };
+    function fmtWrap(el, cmd) {
+        const m = FMT_MARK[cmd], v = el.value;
+        let a = el.selectionStart, e = el.selectionEnd;
+        while (a < e && /\s/.test(v[a])) a++;
+        while (e > a && /\s/.test(v[e - 1])) e--;
+        const before = v.slice(a - m.length, a), after = v.slice(e, e + m.length);
+        /* schon so formatiert → Zeichen wieder entfernen (bei kursiv nicht die Sterne von fett) */
+        const wrapped = before === m && after === m && (cmd !== 'i' || (v[a - 2] !== '*' && v[e + 1] !== '*'));
+        if (wrapped) { el.setRangeText(v.slice(a, e), a - m.length, e + m.length, 'select'); }
+        else if (a === e) { el.setRangeText(m + m, a, a, 'end'); el.selectionStart = el.selectionEnd = a + m.length; }
+        else { el.setRangeText(m + v.slice(a, e) + m, a, e, 'end'); el.setSelectionRange(a + m.length, e + m.length); }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.focus();
+    }
+    function fmtList(el) {
+        const v = el.value, a = v.lastIndexOf('\n', el.selectionStart - 1) + 1;
+        let e = v.indexOf('\n', Math.max(el.selectionEnd - (el.selectionEnd > el.selectionStart && v[el.selectionEnd - 1] === '\n' ? 1 : 0), a));
+        if (e < 0) e = v.length;
+        const lines = v.slice(a, e).split('\n'), on = lines.every(l => /^\s*[-•]\s/.test(l) || !l.trim());
+        const next = lines.map(l => on ? l.replace(/^\s*[-•]\s/, '') : (l.trim() ? '- ' + l : l || '- ')).join('\n');
+        el.setRangeText(next, a, e, 'select');
+        if (lines.length === 1) el.selectionStart = el.selectionEnd = a + next.length;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.focus();
+    }
+    let fmtSeq = 0;
+    function fmtBar(t) {
+        if (t.dataset.fmtOn || t.tagName !== 'TEXTAREA') return;
+        t.dataset.fmtOn = '1';
+        const i = n => window.tbIcon ? tbIcon(n) : '';
+        const bar = document.createElement('div');
+        bar.className = 'tb-fmt-bar';
+        bar.setAttribute('role', 'toolbar');
+        bar.setAttribute('aria-label', 'Text formatieren');
+        bar.innerHTML = `<button type="button" data-fmt-cmd="b" title="Fett (Strg+B)" aria-label="Fett"><b>B</b></button><button type="button" data-fmt-cmd="i" title="Kursiv (Strg+I)" aria-label="Kursiv"><i>I</i></button><button type="button" data-fmt-cmd="u" title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><u>U</u></button><button type="button" data-fmt-cmd="list" title="Liste" aria-label="Liste">${i('list')}</button><span class="tb-fmt-hint">Text markieren, dann formatieren</span>`;
+        t.before(bar);
+        /* in <label> würde ein Klick auf den Text sonst den ersten Knopf auslösen */
+        const lab = t.closest('label');
+        if (lab) { if (!t.id) t.id = 'tbfmt' + (++fmtSeq); lab.htmlFor = t.id; }
+    }
+    function fmtInit() {
+        if (fmtInit.done || typeof document === 'undefined') return;
+        fmtInit.done = true;
+        const scan = root => root.querySelectorAll && root.querySelectorAll('textarea[data-fmt]:not([data-fmt-on])').forEach(fmtBar);
+        const start = () => {
+            scan(document);
+            new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && (n.matches('textarea[data-fmt]') ? fmtBar(n) : scan(n))))).observe(document.body, { childList: true, subtree: true });
+        };
+        if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+        /* Knopf drücken lässt Fokus und Markierung im Textfeld */
+        document.addEventListener('mousedown', e => { if (e.target.closest('.tb-fmt-bar button')) e.preventDefault(); });
+        document.addEventListener('click', e => {
+            const b = e.target.closest('.tb-fmt-bar button');
+            if (!b) return;
+            const t = b.closest('.tb-fmt-bar').nextElementSibling;
+            if (!t || t.tagName !== 'TEXTAREA') return;
+            if (b.dataset.fmtCmd === 'list') fmtList(t); else fmtWrap(t, b.dataset.fmtCmd);
+        });
+        document.addEventListener('keydown', e => {
+            const t = e.target;
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !t.matches || !t.matches('textarea[data-fmt], input[data-fmt]')) return;
+            const cmd = { b: 'b', i: 'i', u: 'u' }[e.key.toLowerCase()];
+            if (cmd) { e.preventDefault(); fmtWrap(t, cmd); }
+        });
+    }
+    fmtInit();
+    /* Schalter der Listen (Ideenspeicher, mögliche Aktivitäten): Ziehgriffe / Gruppierung nach Gegend, beide Listen zeichnen neu */
+    if (typeof document !== 'undefined') document.addEventListener('click', e => {
+        const b = e.target.closest('[data-list-tg]');
+        if (!b) return;
+        if (b.dataset.listTg === 'drag') setPref('tb_list_drag', !listDragOn());
+        else setPref('tb_list_area', !listAreaOn());
+        [window.TBIdeas, window.TBActivities].forEach(m => { if (m && m.ready && m.refresh) m.refresh(); });
+    });
+
+    /* ---------- Listen der Reiseseite (Ideenspeicher, mögliche Aktivitäten): Gegend, Schalter, Ziehen ---------- */
+    /* Schalter je Gerät (localStorage '1'/'0'); def = Vorgabe, wenn nichts gespeichert ist */
+    const pref = (key, def) => { try { const v = localStorage.getItem(key); if (v != null) return v === '1'; } catch (e) {} return def; };
+    const setPref = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) {} };
+    /* Ziehgriffe: Vorgabe wie die Etappen – am Touch-Gerät aus, mit Maus an */
+    const listDragOn = () => pref('tb_list_drag', !(window.matchMedia && matchMedia('(pointer: coarse)').matches));
+    const listAreaOn = () => pref('tb_list_area', true);
+    /* Einträge nach Gegend gruppieren (Reihenfolge = erste Nennung, „Ohne Gegend“ zuletzt); ohne jede Gegend eine Gruppe '' */
+    function areaGroups(items) {
+        const map = new Map();
+        items.forEach(a => { const k = (a.area || '').trim(); if (!map.has(k)) map.set(k, []); map.get(k).push(a); });
+        const keys = [...map.keys()].filter(Boolean);
+        if (map.has('')) keys.push('');
+        return keys.map(area => ({ area, items: map.get(area) }));
+    }
+    /* Neue Reihenfolge eines Orts: die gezogenen (sichtbaren) IDs nehmen in neuer Reihenfolge die Plätze ein, die sie vorher hatten */
+    function reorderIds(all, moved) {
+        const set = new Set(moved), out = all.slice();
+        let k = 0;
+        all.forEach((id, i) => { if (set.has(id)) out[i] = moved[k++]; });
+        return out;
+    }
+    /* Speichern über RPC travelbase_reorder_items (ein Schritt); fehlt sie noch, einzeln die geänderten Zeilen */
+    async function saveOrder(kind, tripId, ids, changed) {
+        const { error } = await withTimeout(sb.rpc('travelbase_reorder_items', { p_kind: kind, p_trip_id: tripId, p_ids: ids }), 15000);
+        if (!error) return;
+        if (!/travelbase_reorder_items|PGRST202|42883/i.test(String(error.message || '') + (error.code || ''))) throw error;
+        const table = kind === 'ideas' ? 'travelbase_ideas' : 'travelbase_activities';
+        for (const [id, sort_order] of changed) {
+            const r = await withTimeout(sb.from(table).update({ sort_order }).eq('id', id), 12000);
+            if (r.error) throw r.error;
+        }
+    }
+    /* Ziehen am Griff (Maus, Finger): items = sortierbare Zeilen der Gruppe, onDrop(from, to). Optik wie die Etappen (pl-dragging/pl-shift). */
+    function dragSort(e, g, items, onDrop) {
+        const item = g.closest('li'), from = items.indexOf(item);
+        if (from < 0 || items.length < 2) return;
+        e.preventDefault();
+        const page = y => y + window.scrollY;
+        const rects = items.map(x => { const r = x.getBoundingClientRect(); return { top: page(r.top), h: r.height, mid: page(r.top) + r.height / 2 }; });
+        const step = from < items.length - 1 ? rects[from + 1].top - rects[from].top : rects[from].top - rects[from - 1].top + rects[from].h - rects[from - 1].h;
+        const y0 = page(e.clientY);
+        let to = from, lastY = e.clientY, raf = 0;
+        item.classList.add('pl-dragging');
+        items.forEach(x => { if (x !== item) x.classList.add('pl-shift'); });
+        try { g.setPointerCapture(e.pointerId); } catch (err) {}
+        const update = () => {
+            const dy = page(lastY) - y0, mid = rects[from].mid + dy;
+            to = from;
+            for (let i = from + 1; i < items.length; i++) if (mid > rects[i].mid) to = i;
+            for (let i = from - 1; i >= 0; i--) if (mid < rects[i].mid) to = i;
+            item.style.transform = `translateY(${dy}px)`;
+            items.forEach((x, i) => {
+                if (x === item) return;
+                const off = from < to && i > from && i <= to ? -step : from > to && i < from && i >= to ? step : 0;
+                x.style.transform = off ? `translateY(${off}px)` : '';
+            });
+        };
+        const edge = () => {
+            const m = 70, v = lastY < m ? -(m - lastY) / 4 : lastY > innerHeight - m ? (lastY - innerHeight + m) / 4 : 0;
+            if (v) { window.scrollBy(0, v); update(); }
+            raf = requestAnimationFrame(edge);
+        };
+        raf = requestAnimationFrame(edge);
+        const move = ev => { lastY = ev.clientY; update(); };
+        const end = ev => {
+            cancelAnimationFrame(raf);
+            g.removeEventListener('pointermove', move);
+            g.removeEventListener('pointerup', end);
+            g.removeEventListener('pointercancel', end);
+            item.classList.remove('pl-dragging');
+            items.forEach(x => { x.style.transform = ''; x.classList.remove('pl-shift'); });
+            if (ev.type === 'pointerup' && to !== from) onDrop(from, to);
+        };
+        g.addEventListener('pointermove', move);
+        g.addEventListener('pointerup', end);
+        g.addEventListener('pointercancel', end);
+    }
+
     /* Farben aus Reisedaten nur als #rgb/#rrggbb(aa) oder var(--…) durchlassen */
     const safeColor = (c, fallback = 'var(--p1)') => /^#[0-9a-f]{3,8}$/i.test(String(c || '').trim()) || /^var\(--[\w-]+\)$/.test(String(c || '').trim()) ? String(c).trim() : fallback;
     const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
@@ -435,7 +621,7 @@
     }
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
-        appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, safeColor, safeUrl, copyText,
+        appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, areaGroups, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
         leaflet, mapSize, mapTiles,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

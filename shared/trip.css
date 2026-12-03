@@ -616,6 +616,7 @@ td:has(> .qty-btn) span { display: inline-block; min-width: 22px; text-align: ce
 .act-main { flex: 1; min-width: 0; font-size: var(--fs); color: var(--ink); overflow-wrap: anywhere; }
 .act-main b { font-weight: 600; }
 .act-main p { margin-top: 2px; font-size: var(--fs-s); color: var(--mute); white-space: pre-line; }
+.act-main .act-note { margin-top: 2px; font-size: var(--fs-s); color: var(--mute); line-height: 1.4; }
 .act-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .act-meta .ic { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; }
 .act-item > button, .idea-link { flex: 0 0 auto; border: 0; background: none; color: var(--mute); padding: 5px; border-radius: 6px; display: inline-grid; place-items: center; }
@@ -1216,7 +1217,7 @@ button.pl-leg:hover .ic { color: var(--p1); }
 .act-item .act-done { padding-top: 0; }
 .act-item input[type=checkbox] { width: 20px; height: 20px; }
 .act-main { font-size: var(--fs); line-height: 1.3; }
-.act-main p { margin-top: 1px; font-size: var(--fs-xs); line-height: 1.35; }
+.act-main p, .act-main .act-note { margin-top: 1px; font-size: var(--fs-xs); line-height: 1.35; }
 .act-meta { margin-top: 3px; gap: 3px; }
 .act-meta .pill { font-size: var(--fs-2xs); padding: 1px 6px; margin: 0; }
 .act-item > button { padding: 4px; }
@@ -2019,3 +2020,34 @@ h2 .pl-tags-btn { margin-left: 8px; }
     .m-route-view.with-map .m-route-map { position: sticky; top: 16px; }
     .m-route-view.with-map #map { height: calc(100vh - 140px); min-height: 420px; }
 }
+
+/* ---------- Text-Formatierung (TB.fmt / Formatleiste über textarea[data-fmt]) ---------- */
+ul.tb-fmt, ol.tb-fmt { margin: 2px 0 2px 1.2em; padding: 0; }
+ul.tb-fmt { list-style: disc; }
+ol.tb-fmt { list-style: decimal; }
+.tb-fmt li { margin: 1px 0; padding: 0; }
+.act-note strong, .pl-note strong, .pl-d-note strong, .ab-note strong, .flc-note strong { color: var(--ink); font-weight: 600; }
+.act-note u, .pl-note u, .pl-d-note u, .ab-note u, .flc-note u, .todo-item u { text-decoration-thickness: 1.5px; text-underline-offset: 2px; }
+.ab-note > div, .flc-note > div { min-width: 0; }
+.tb-fmt-bar { display: flex; align-items: center; gap: 4px; flex-basis: 100%; margin: 2px 0 -2px; }
+.tb-fmt-bar button { display: inline-grid; place-items: center; min-width: 32px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: var(--fs); line-height: 1; cursor: pointer; }
+.tb-fmt-bar button:hover { background: var(--hover); }
+.tb-fmt-bar button:focus-visible { outline: 2px solid var(--p1); outline-offset: 1px; }
+.tb-fmt-bar button .ic { width: 16px; height: 16px; }
+.tb-fmt-hint { margin-left: auto; font-size: var(--fs-2xs); font-weight: 400; color: var(--mute); }
+@media (max-width: 767px) { .tb-fmt-hint { display: none; } }
+
+/* ---------- Ideenspeicher & mögliche Aktivitäten: Gegend, Schalter, Ziehgriffe ---------- */
+.mh .pl-head-acts button.tb-tg { color: var(--mute); padding: 6px 9px; }
+.mh .pl-head-acts button.tb-tg.on { color: var(--p1); background: var(--p1-soft); }
+.act-areas { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.area-h { display: flex; align-items: center; gap: 5px; margin: 12px 0 0 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--mute); }
+.area-h .ic { width: 13px; height: 13px; }
+.area-h small { font-weight: 500; }
+.act-card .area-h + .todo-list { margin-top: 4px; }
+.pill.act-area { background: var(--well); color: var(--text); }
+.act-item > button.tb-handle { cursor: grab; touch-action: none; padding: 5px 2px; margin-right: -4px; }
+.act-item > button.tb-handle:active { cursor: grabbing; }
+.tb-nolistdrag .tb-handle, .act-modal .tb-handle { display: none; }
+
+.pl-field > .tb-fmt-bar { flex-basis: auto; margin: 0; }
