@@ -369,7 +369,7 @@
         bar.className = 'tb-fmt-bar';
         bar.setAttribute('role', 'toolbar');
         bar.setAttribute('aria-label', 'Text formatieren');
-        bar.innerHTML = `<button type="button" data-fmt-cmd="b" title="Fett (Strg+B)" aria-label="Fett"><b>B</b></button><button type="button" data-fmt-cmd="i" title="Kursiv (Strg+I)" aria-label="Kursiv"><i>I</i></button><button type="button" data-fmt-cmd="u" title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><u>U</u></button><button type="button" data-fmt-cmd="list" title="Liste" aria-label="Liste">${i('list')}</button><span class="tb-fmt-hint">Text markieren, dann formatieren</span>`;
+        bar.innerHTML = `<button type="button" data-fmt-cmd="b" title="Fett (Strg+B)" aria-label="Fett"><b>B</b></button><button type="button" data-fmt-cmd="i" title="Kursiv (Strg+I)" aria-label="Kursiv"><i>I</i></button><button type="button" data-fmt-cmd="u" title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><u>U</u></button><button type="button" data-fmt-cmd="list" title="Liste" aria-label="Liste">${i('list')}</button>`;
         t.before(bar);
         /* in <label> würde ein Klick auf den Text sonst den ersten Knopf auslösen */
         const lab = t.closest('label');
@@ -401,11 +401,12 @@
         });
     }
     fmtInit();
-    /* Schalter des Ideenspeichers: Ziehgriffe / Gruppierung nach Gegend, die Liste zeichnet neu */
+    /* Schalter des Ideenspeichers: Ziehgriffe / Sortieren nach Kategorie / Gruppierung nach Gegend, die Liste zeichnet neu */
     if (typeof document !== 'undefined') document.addEventListener('click', e => {
         const b = e.target.closest('[data-list-tg]');
         if (!b) return;
         if (b.dataset.listTg === 'drag') setPref('tb_list_drag', !listDragOn());
+        else if (b.dataset.listTg === 'cat') setPref('tb_list_cat', !pref('tb_list_cat', false));
         else setPref('tb_list_area', !listAreaOn());
         if (window.TBIdeas && TBIdeas.ready && TBIdeas.refresh) TBIdeas.refresh();
     });
