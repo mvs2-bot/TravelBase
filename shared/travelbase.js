@@ -401,16 +401,16 @@
         });
     }
     fmtInit();
-    /* Schalter der Listen (Ideenspeicher, mögliche Aktivitäten): Ziehgriffe / Gruppierung nach Gegend, beide Listen zeichnen neu */
+    /* Schalter des Ideenspeichers: Ziehgriffe / Gruppierung nach Gegend, die Liste zeichnet neu */
     if (typeof document !== 'undefined') document.addEventListener('click', e => {
         const b = e.target.closest('[data-list-tg]');
         if (!b) return;
         if (b.dataset.listTg === 'drag') setPref('tb_list_drag', !listDragOn());
         else setPref('tb_list_area', !listAreaOn());
-        [window.TBIdeas, window.TBActivities].forEach(m => { if (m && m.ready && m.refresh) m.refresh(); });
+        if (window.TBIdeas && TBIdeas.ready && TBIdeas.refresh) TBIdeas.refresh();
     });
 
-    /* ---------- Listen der Reiseseite (Ideenspeicher, mögliche Aktivitäten): Gegend, Schalter, Ziehen ---------- */
+    /* ---------- Listen der Reiseseite (Ideenspeicher): Gegend, Schalter, Ziehen ---------- */
     /* Schalter je Gerät (localStorage '1'/'0'); def = Vorgabe, wenn nichts gespeichert ist */
     const pref = (key, def) => { try { const v = localStorage.getItem(key); if (v != null) return v === '1'; } catch (e) {} return def; };
     const setPref = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) {} };
@@ -437,7 +437,7 @@
         const { error } = await withTimeout(sb.rpc('travelbase_reorder_items', { p_kind: kind, p_trip_id: tripId, p_ids: ids }), 15000);
         if (!error) return;
         if (!/travelbase_reorder_items|PGRST202|42883/i.test(String(error.message || '') + (error.code || ''))) throw error;
-        const table = kind === 'ideas' ? 'travelbase_ideas' : 'travelbase_activities';
+        const table = 'travelbase_ideas';
         for (const [id, sort_order] of changed) {
             const r = await withTimeout(sb.from(table).update({ sort_order }).eq('id', id), 12000);
             if (r.error) throw r.error;
@@ -534,7 +534,7 @@
 
     /* Backup (nur Admins): alle Tabellen der Reisen, in denen der Benutzer Admin ist, als ein JSON-Objekt.
        Läuft mit dem Login des Admins – die Zugriffsregeln der Datenbank gelten also wie sonst auch. */
-    const BACKUP_TABLES = ['travelbase_trips', 'travelbase_trip_sections', 'travelbase_trip_members', 'travelbase_todos', 'travelbase_packlist_items', 'travelbase_activities', 'travelbase_expenses', 'travelbase_pack_limits', 'travelbase_ideas'];
+    const BACKUP_TABLES = ['travelbase_trips', 'travelbase_trip_sections', 'travelbase_trip_members', 'travelbase_todos', 'travelbase_packlist_items', 'travelbase_expenses', 'travelbase_pack_limits', 'travelbase_ideas'];
     async function exportBackup() {
         const session = await getSession();
         if (!session) throw new Error('Bitte zuerst anmelden.');

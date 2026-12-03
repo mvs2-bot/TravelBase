@@ -198,9 +198,8 @@
         /* Anwesenheit: alte Reisen mit calendar; sonst automatisch, sobald Etappen Nächte und Reisende haben */
         const legsOn = Object.values(DATA.places || {}).some(p => p && p.num != null && p.nights != null);
         if ((DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
-        // Mögliche Aktivitäten (Reihenfolge nach Anwesenheit); eingeschaltet über "activities": true (shared/activities.js)
-        if (DATA.activities) s.push({ id: 'activities', icon: ic('sparkles'), label: 'Mögliche Aktivitäten' });
-        /* Ideenspeicher je Ort (shared/ideas.js): nur Admins und Mitreisende, Gäste nie */
+        /* Ideenspeicher je Ort (shared/ideas.js, enthält auch die früheren „Möglichen Aktivitäten“): eingeschaltet über
+           "activities": true (Vorgabe in derive()), nur Admins und Mitreisende, Gäste nie */
         if (DATA.activities && canEdit()) s.push({ id: 'ideas', icon: ic('bulb'), label: 'Ideenspeicher' });
         // To-Dos als eigener Bereich; eine ältere Seite aus dem Cache ohne #todos zeigt sie weiter unter „Infos & mehr“
         const todoPane = DATA.todos && !!$('#todos');
@@ -218,7 +217,6 @@
     let SECTIONS = [];
     function renderNav() {
         SECTIONS = sections();
-        if (DATA.activities && !$('#activities')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="activities" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'ideas') && !$('#ideas')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="ideas" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'acc') && !$('#acc')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="acc" class="pane"></div>');
         if (SECTIONS.some(x => x.id === 'pack') && !$('#pack')) $('#planPanes').insertAdjacentHTML('afterend', '<div id="pack" class="pane"></div>');
@@ -235,12 +233,14 @@
         $('#menuTab').onclick = () => $('#navPopover').classList.add('open');
         document.querySelectorAll('.pop-btn').forEach(b => b.onclick = () => { switchTab(b.dataset.t); $('#navPopover').classList.remove('open'); });
     }
-    let CURRENT = null;
+    let CURRENT = null, IDEAS_CAT = '';
     function switchTab(id) {
         /* alter Link #bookings (Buchungen) öffnet die Unterkünfte */
         if (id === 'bookings') id = SECTIONS.some(s => s.id === 'acc') ? 'acc' : 'flights';
         /* alte Thailand-Links (#thailand / #srilanka) öffnen den Ablauf */
         if ((id === 'thailand' || id === 'srilanka') && !SECTIONS.some(s => s.id === id)) id = 'ablauf';
+        /* alter Link #activities (Mögliche Aktivitäten) öffnet den Ideenspeicher, gefiltert auf „Aktivität“ */
+        if (id === 'activities') { id = 'ideas'; IDEAS_CAT = 'activity'; if (window.TBIdeas && TBIdeas.ready) TBIdeas.setFilter('activity'); }
         /* #route (Neuladen in der Route): darunter bleibt der bisherige Bereich bzw. die Karte, die Route liegt darüber */
         if (id === 'route' && window.TBTripMobile && TBTripMobile.showRoute) {
             if (!CURRENT) switchTab(SECTIONS.some(s => s.id === 'mapview') ? 'mapview' : SECTIONS[0].id);
@@ -851,10 +851,9 @@
         }));
         /* ohne Tagesplan (Gäste) oder ohne Ortszuordnung in den Zeilen: die Orte nach Nummer */
         if (!route.length) route = placeStops;
-        /* Etappen-Häkchen: places[k].noRoute blendet in der Route aus, noActs bei den möglichen Aktivitäten (erneute Besuche: der erste Besuch zählt für Aktivitäten) */
-        const flagOf = (x, f) => { const p = x.k && P[x.k]; if (!p) return false; return (f === 'noActs' || f === 'noIdeas') && p.same && P[p.same] ? !!P[p.same][f] : !!p[f]; };
-        const actRoute = route.concat(placeStops).map(x => flagOf(x, 'noActs') ? { ...x, hide: true } : x);
-        /* Ideenspeicher: eigenes Häkchen places[k].noIdeas */
+        /* Etappen-Häkchen: places[k].noRoute blendet in der Route aus, noIdeas im Ideenspeicher (altes noActs der früheren
+           „Möglichen Aktivitäten“ zählt mit; erneute Besuche: der erste Besuch zählt) */
+        const flagOf = (x, f) => { const p0 = x.k && P[x.k]; if (!p0) return false; const p = f === 'noIdeas' && p0.same && P[p0.same] ? P[p0.same] : p0; return f === 'noIdeas' ? !!(p.noIdeas || p.noActs) : !!p[f]; };
         const ideaRoute = route.concat(placeStops).map(x => flagOf(x, 'noIdeas') ? { ...x, hide: true } : x);
         route = route.filter(x => !flagOf(x, 'noRoute'));
         /* kurze Zusatzinfos unter den Kacheln */
@@ -892,22 +891,12 @@
         const people = (DATA.persons || []).map(p => p.name).join(', ');
         TBTripMobile.setData({ flags: TRIP_FLAGS, past, maybe: TRIP_MAYBE, today, route, tiles, people });
         if (DATA.activities && canEdit()) {
-            /* Ideenspeicher: dieselben Orte wie die Aktivitäten, eigenes Häkchen noIdeas (shared/ideas.js, bei Bedarf nachgeladen) */
+            /* Ideenspeicher: Orte der Route, dazu alle nummerierten Stopps, die (noch) in keiner Zeile stehen (shared/ideas.js, bei Bedarf nachgeladen) */
             const stops = ideaRoute;
-            const go = () => TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, stops });
+            const go = () => TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, stops, cat: IDEAS_CAT });
             if (window.TBIdeas && TBIdeas.ready) TBIdeas.setStops(stops);
             else if (window.TBIdeas) go();
             else if (!document.querySelector('script[src$="shared/ideas.js"]')) { const sc = document.createElement('script'); sc.src = '../shared/ideas.js'; sc.onload = go; document.head.appendChild(sc); }
-        }
-        if (DATA.activities) {
-            /* Aktivitäten: Orte der Route, dazu alle nummerierten Stopps, die (noch) in keiner Zeile stehen */
-            const stops = actRoute;
-            if (window.TBActivities && TBActivities.ready && TBActivities.setStops) return TBActivities.setStops(stops);
-            const go = () => TBActivities.init({ tripId: TRIP_ID, slug: TRIP_SLUG, stops });
-            if (window.TBActivities) return go();
-            const sc = document.createElement('script');
-            sc.src = '../shared/activities.js'; sc.onload = go;
-            document.head.appendChild(sc);
         }
     }
 
@@ -990,9 +979,9 @@
         if (b) b.onclick = () => { const x = document.querySelector('.pop-btn[data-t="acc"]'); if (x) x.click(); document.body.classList.remove('m-home'); };
     }
     /* Nach jeder Änderung: Anzeige aus RAW neu ableiten und alles neu zeichnen, aktiver Bereich bleibt */
-    /* Ideen aus „Mögliche Aktivitäten“ erscheinen im Ablauf */
+    /* Ideen aus dem Ideenspeicher erscheinen im Ablauf */
     let actTimer = 0;
-    ['tb:activities', 'tb:ideas'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(actTimer); actTimer = setTimeout(() => { if (DATA) (DATA.plans || []).forEach(p => { if ($(`tbody[data-plan="${p.id}"]`)) safe(() => renderPlan(p)); }); }, 50); }));
+    ['tb:ideas'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(actTimer); actTimer = setTimeout(() => { if (DATA) (DATA.plans || []).forEach(p => { if ($(`tbody[data-plan="${p.id}"]`)) safe(() => renderPlan(p)); }); }, 50); }));
     function rerender() {
         const keep = CURRENT, y = window.scrollY;
         derive();

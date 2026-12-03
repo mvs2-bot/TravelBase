@@ -608,7 +608,7 @@ td:has(> .qty-btn) span { display: inline-block; min-width: 22px; text-align: ce
 }
 
 
-/* Mögliche Aktivitäten (shared/activities.js) */
+/* Ideenspeicher (shared/ideas.js) */
 .act-num { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font-size: var(--fs-2xs); font-weight: 700; display: inline-grid; place-items: center; }
 .act-count { font-size: var(--fs-s); font-weight: 600; color: var(--mute); }
 .act-card .todo-list { margin-top: 8px; }
@@ -621,18 +621,20 @@ td:has(> .qty-btn) span { display: inline-block; min-width: 22px; text-align: ce
 .act-meta .ic { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; }
 .act-item > button, .idea-link { flex: 0 0 auto; border: 0; background: none; color: var(--mute); padding: 5px; border-radius: 6px; display: inline-grid; place-items: center; }
 .act-item > button:hover, .idea-link:hover { color: var(--ink); background: var(--hover); }
-.act-item > button[data-act="del"]:hover { color: var(--danger); }
 .act-item > button .ic, .idea-link .ic { width: 17px; height: 17px; }
 .act-edit { list-style: none; padding: 8px; }
-.act-edit .act-form, .act-edit .idea-form { margin: 0; }
+.act-edit .idea-form { margin: 0; }
 .act-empty { margin: 8px 0 10px; }
 .act-add { margin-top: 10px; }
-.act-form, .idea-form { margin-top: 10px; }
-.act-form input[type=text], .idea-form input[name=url], .idea-form select { flex: 1 1 140px; min-width: 120px; }
-.act-form input[name=title], .idea-form input[name=title] { flex: 2 1 100%; }
-.act-form textarea, .idea-form textarea { flex: 1 1 100%; background: var(--card); border: 0; color: var(--ink); padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 16px; resize: vertical; }
-.act-form textarea:focus, .idea-form textarea:focus { outline: 2px solid var(--p1); outline-offset: 0; }
-:root[data-theme="dark"] .act-form textarea, :root[data-theme="dark"] .idea-form textarea { background: #3a3a3c; }
+.idea-form { margin-top: 10px; }
+.idea-form input[type=text], .idea-form select { flex: 1 1 140px; min-width: 120px; }
+.idea-form input[name=title] { flex: 3 1 220px; }
+.idea-form textarea { flex: 1 1 100%; background: var(--card); border: 0; color: var(--ink); padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 16px; resize: vertical; }
+.idea-form textarea:focus { outline: 2px solid var(--p1); outline-offset: 0; }
+:root[data-theme="dark"] .idea-form textarea { background: #3a3a3c; }
+.idea-drop { flex: 1 1 100%; color: var(--warn); }
+.idea-form .pl-chip span { background: var(--card); min-height: 32px; padding: 4px 11px; }
+.idea-form .pl-chip input:checked + span { background: var(--tc, var(--p1)); color: var(--on-p1); }
 /* Expanding Modal: Panel wächst aus dem Routen-Punkt; --dx = Abstand des Punkts vom linken Panelrand */
 .act-modal { display: none; position: fixed; inset: 0; z-index: 10001; background: rgba(0, 0, 0, .32); }
 .act-modal.open { display: block; }
@@ -643,13 +645,8 @@ td:has(> .qty-btn) span { display: inline-block; min-width: 22px; text-align: ce
 .act-head h2 { font-size: var(--fs-h); font-weight: 600; color: var(--ink); line-height: 22px; }
 .act-dot { flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--c); color: #fff; font: inherit; font-size: var(--fs-2xs); font-weight: 700; display: grid; place-items: center; cursor: pointer; box-shadow: 0 0 0 3px var(--bg); transition: transform .15s; }
 .act-dot:hover, .act-dot:focus-visible { transform: scale(1.15); }
-.act-panel > [data-loc], .act-panel > [data-iloc] { background: var(--card); border-radius: var(--radius-s); padding: 12px; }
-:root[data-theme="dark"] .act-panel > [data-loc], :root[data-theme="dark"] .act-panel > [data-iloc] { background: #2c2c2e; }
-/* Fenster der Route: Abschnitte „Mögliche Aktivitäten“ und „Ideenspeicher“ (shared/ideas.js) */
-.act-panel > [data-iloc] { margin-top: 12px; }
-.act-panel > [data-iloc]:empty { display: none; }
-.idea-sub, .act-sub { display: flex; align-items: center; gap: 6px; font-size: var(--fs-m); font-weight: 600; color: var(--ink); margin: 0 0 6px; }
-.idea-sub .ic, .act-sub .ic { width: 17px; height: 17px; color: var(--p1); }
+.act-panel > [data-iloc] { background: var(--card); border-radius: var(--radius-s); padding: 12px; }
+:root[data-theme="dark"] .act-panel > [data-iloc] { background: #2c2c2e; }
 .m-stop > .m-num { border: 0; padding: 0; font-family: inherit; cursor: pointer; transition: transform .15s, box-shadow .15s; }
 .m-stop > .m-num:hover, .m-stop > .m-num:focus-visible { transform: scale(1.15); box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--line); }
 
@@ -850,7 +847,7 @@ ul.fl-list li.pl-empty::before { content: none; }
 .flc-mode .ic { width: 15px; height: 15px; }
 .flc-booking { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--fs-xs); color: var(--mute); }
 
-/* Ideen-Board (shared/activities.js) */
+/* Ideenspeicher: Filter, Erledigt, In Ablauf übernehmen (shared/ideas.js) */
 .act-filter { margin: 8px 0 0; }
 .act-hide { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-s); color: var(--text); margin-left: 6px; cursor: pointer; }
 .act-hide input { accent-color: var(--p1); width: 18px; height: 18px; }
@@ -1444,9 +1441,14 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 .bk-card.det-open .bk-det .ic { transform: rotate(180deg); }
 .bk-card .bk-more { display: none; }
 .bk-card.det-open .bk-more { display: block; }
-/* Mögliche Aktivitäten: Kategorien als kleine farbige Chips (Farbe je Kategorie) */
-[data-tag="outdoor"] { --tc: var(--ok); } [data-tag="rain"] { --tc: var(--p1); } [data-tag="food"] { --tc: var(--warn); }
-[data-tag="culture"] { --tc: var(--danger); } [data-tag="half"], [data-tag="full"] { --tc: var(--mute); }
+/* Ideenspeicher: Kategorien als kleine farbige Chips (Farbe je Kategorie, Unterkategorien in der Farbe ihrer Kategorie) */
+[data-cat="activity"] { --tc: var(--ok); } [data-cat="sight"] { --tc: var(--grp-info); } [data-cat="food"] { --tc: var(--danger); }
+[data-cat="accommodation"] { --tc: var(--warn); } [data-cat="transport"] { --tc: var(--p1); } [data-cat="other"] { --tc: var(--mute); }
+.act-fchip small { font-size: var(--fs-2xs); font-weight: 500; opacity: .7; margin-left: 2px; }
+.act-subfilter { margin-top: 6px; }
+.act-sub-tag { color: var(--tc, var(--p1)); background: none; border: 1px solid color-mix(in srgb, var(--tc, var(--p1)) 35%, transparent); font-size: var(--fs-2xs); padding: 0 6px; }
+.pl-cfg-grp h4[data-cat] { margin-top: 8px; color: var(--tc, var(--mute)); }
+.pl-cfg-grp h4[data-cat]:first-child { margin-top: 0; }
 .act-fchip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .act-fchip .ic { width: 13px; height: 13px; color: var(--tc, var(--p1)); }
 .act-fchip:hover { border-color: var(--tc, var(--p1)); }

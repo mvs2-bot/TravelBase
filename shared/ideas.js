@@ -1,36 +1,53 @@
-/* TravelBase – Ideenspeicher pro Ort (Supabase-Tabelle travelbase_ideas)
-   Wie die möglichen Aktivitäten (shared/activities.js), aber für alles Mögliche: Unterkunft, Transport, Aktivität, Essen, Sonstiges.
-   - Unterseite #ideas: eine Card pro Ort in Routen-Reihenfolge (Orte = Etappen, erneute Besuche teilen sich die Ideen)
-   - Im Aktivitäten-Fenster der Route (TBActivities.open) als zweiter Abschnitt: jedes Element mit data-iloc="<Ort>" wird befüllt
+/* TravelBase – Ideenspeicher pro Ort (Supabase-Tabelle travelbase_ideas; enthält seit Dezember 2026 auch die früheren „Möglichen Aktivitäten“)
+   - Unterseite #ideas: eine Card pro Ort in Routen-Reihenfolge (Orte = Etappen, erneute Besuche teilen sich die Einträge)
+   - Fenster aus der Route (Nummer am Handy, Glühbirne im Etappenplaner): dieselbe Liste eines Orts (open(name, num, el, { all }))
+   - Kategorie (kind, genau eine) + Unterkategorien (tags, beliebig viele, nur die der Kategorie, CATS unten),
+     Filter in zwei Stufen (Kategorie, darunter ihre Unterkategorien) mit Anzahl, „Erledigte ausblenden“
+   - Felder: Titel (Pflicht), Notiz (Formatierung über TB.fmt / textarea[data-fmt]), Gegend (area), Dauer, Kosten, Link, erledigt
+   - Gegend gruppiert bzw. filtert je Ort (Schalter Stecknadel, tb_list_area), Ziehgriffe (tb_list_drag), TB.saveOrder('ideas', …)
+   - „In Ablauf übernehmen“ (Kalender-Knopf, braucht shared/planner.js): im Konfigurator Auswahl am Tag ({ idea: ID }),
+     sonst Titel als Pille im Tag und planned_day = "<planId>:<Zeilen-ID>"
    - Verknüpfung über trip_id + location_name; nur admin/member (Gäste sehen den Bereich nicht, RLS sichert ab)
-   - Gegend/Stadtteil (Spalte area, optional): gruppiert die Ideen eines Orts (Schalter Stecknadel, je Gerät tb_list_area) + Filter-Chips
-   - Reihenfolge per Ziehgriff (Schalter Griff, je Gerät tb_list_drag, gemeinsam mit den Aktivitäten), gespeichert über TB.saveOrder
-   - Notizen mit Formatierung (TB.fmt; Formatleiste über textarea[data-fmt])
    Aufruf: TBIdeas.init({ tripId, slug, role, stops: [{ num, name, color, hide }] }), danach setStops(stops) / renameLocation(alt, neu). */
 (function () {
     'use strict';
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ic = n => window.tbIcon ? tbIcon(n) : '';
-    const FIELDS = 'id, location_name, kind, title, note, url, done, sort_order';
-    /* Arten (Schlüssel werden gespeichert, Texte nur angezeigt); Farbe über data-tag wie bei den Aktivitäten */
-    const KINDS = [['accommodation', 'Unterkunft', 'bed', 'food'], ['transport', 'Transport', 'bus', 'rain'], ['activity', 'Aktivität', 'sparkles', 'outdoor'], ['food', 'Essen', 'utensils', 'culture'], ['other', 'Sonstiges', 'bulb', 'half']];
-    const kind = k => KINDS.find(x => x[0] === k) || KINDS[4];
-    let tripId = null, cacheKey = '', list = [], online = false, editing = null, filter = '', stopsIn = [], places = [], hasArea = true;
-    /* Filter nach Gegend je Ort ('' = alle, '-' = ohne Gegend) */
-    const areaFilter = {};
-    const sel = () => FIELDS + (hasArea ? ', area' : '');
-    const note = s => window.TB && TB.fmt ? TB.fmt(s) : esc(s);
+    const BASE = 'id, location_name, kind, title, note, url, done, sort_order, area';
+    const EXT = ', duration, cost_info, planned_day, tags';
+    /* Kategorien mit Unterkategorien (Schlüssel werden gespeichert, Texte nur angezeigt); neue Unterkategorie = Eintrag ergänzen */
+    const CATS = [
+        ['activity', 'Aktivität', 'sparkles', [['outdoor', 'Outdoor/Natur'], ['sport', 'Sport'], ['water', 'Wasser'], ['tour', 'Tour/Ausflug'], ['course', 'Kurs/Workshop'], ['wellness', 'Wellness'], ['rain', 'Schlechtwetter'], ['half', 'Halbtags'], ['full', 'Ganztags']]],
+        ['sight', 'Sehenswürdigkeit', 'building', [['temple', 'Tempel/Religiös'], ['museum', 'Museum'], ['viewpoint', 'Aussichtspunkt'], ['oldtown', 'Altstadt/Architektur'], ['park', 'Park/Natur'], ['market', 'Markt'], ['rain', 'Schlechtwetter']]],
+        ['food', 'Essen', 'utensils', [['restaurant', 'Restaurant'], ['streetfood', 'Streetfood'], ['cafe', 'Café'], ['bar', 'Bar/Rooftop'], ['local', 'Spezialität']]],
+        ['accommodation', 'Unterkunft', 'bed', [['hotel', 'Hotel'], ['hostel', 'Hostel'], ['apartment', 'Ferienwohnung'], ['resort', 'Resort'], ['special', 'Besonders']]],
+        ['transport', 'Transport', 'bus', [['flight', 'Flug'], ['train', 'Zug'], ['bus', 'Bus'], ['ferry', 'Fähre'], ['car', 'Mietwagen'], ['transfer', 'Transfer']]],
+        ['other', 'Sonstiges', 'bulb', [['shopping', 'Einkaufen'], ['nightlife', 'Nachtleben'], ['practical', 'Praktisches']]]
+    ];
+    const cat = k => CATS.find(x => x[0] === k) || CATS[5];
+    const subsOf = k => cat(k)[3];
+    const subLabel = (k, t) => (subsOf(k).find(s => s[0] === t) || [t, t])[1];
+    /* nur Unterkategorien, die zur Kategorie passen */
+    const fitTags = (k, tags) => (tags || []).filter(t => subsOf(k).some(s => s[0] === t));
 
+    let tripId = null, cacheKey = '', list = [], online = false, editing = null, stopsIn = [], places = [], ext = true, modal = null;
+    let filter = { cat: '', sub: '', hideDone: false };
+    const areaFilter = {};
+    const sel = () => BASE + (ext ? EXT : '');
+    const note = s => window.TB && TB.fmt ? TB.fmt(s) : esc(s);
+    const planner = () => window.TBPlanner && TBPlanner.ready ? TBPlanner : null;
     const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
     const forLoc = name => list.filter(a => a.location_name === name);
     const safeUrl = u => window.TB && TB.safeUrl ? TB.safeUrl(u) : (/^https?:\/\//i.test(u || '') ? u : '');
+    const visible = a => (!filter.cat || a.kind === filter.cat) && (!filter.sub || (a.tags || []).includes(filter.sub)) && !(filter.hideDone && a.done);
+    const nIdeas = n => `${n} ${n === 1 ? 'Idee' : 'Ideen'}`;
 
     async function load() {
         try {
             const get = () => q(TB.withTimeout(TB.sb.from('travelbase_ideas').select(sel()).eq('trip_id', tripId).order('sort_order').order('created_at'), 15000));
-            /* Spalte area fehlt (Migration noch nicht eingespielt) → ohne Gegend weiter */
+            /* neue Spalten fehlen (Migration travelbase_ideas_merge noch nicht eingespielt) → ohne Dauer/Kosten/Unterkategorien weiter */
             try { list = await get(); }
-            catch (e) { if (!hasArea || !/area|42703/i.test(String(e && (e.message || e.code)))) throw e; hasArea = false; list = await get(); }
+            catch (e) { if (!ext || !/duration|cost_info|planned_day|tags|42703/i.test(String(e && (e.message || e.code)))) throw e; ext = false; list = await get(); }
             TB.cacheSet(cacheKey, list);
             online = true;
         } catch (e) {
@@ -39,6 +56,7 @@
             if (!TB.isNetErr(e)) console.error('Ideenspeicher laden', e);
         }
         render();
+        reattach();
     }
     function editable() {
         if (online && navigator.onLine) return true;
@@ -50,40 +68,55 @@
         catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); await load(); }
     }
 
+    /* Unterkategorien als Chips im Formular (wechseln mit der Kategorie) */
+    const subChips = (k, on) => `<legend>Unterkategorien (optional)</legend>${subsOf(k).map(([t, l]) => `<label class="pl-chip act-tchip" data-cat="${esc(k)}"><input type="checkbox" name="tags" value="${t}"${(on || []).includes(t) ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}`;
+    /* Gegenden eines Orts (Vorschläge im Formular) */
+    const areasFor = name => [...new Set(forLoc(name).map(a => (a.area || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+    const dlId = name => 'idea-areas-' + esc(String(name).replace(/\W+/g, '-'));
+
     /* Inhalt eines Orts: Liste + Formular (neu oder bearbeiten) */
     function body(name) {
         const all = forLoc(name), af = areaFilter[name] || '';
-        const items = all.filter(a => (!filter || a.kind === filter) && (!af || (af === '-' ? !a.area : a.area === af)));
+        const items = all.filter(a => visible(a) && (!af || (af === '-' ? !a.area : a.area === af)));
         const areas = [...new Set(all.map(a => (a.area || '').trim()).filter(Boolean))];
-        const form = a => `<form class="pack-add-form idea-form" data-id="${a ? esc(a.id) : ''}">
-                <input type="text" name="title" placeholder="Idee *" required maxlength="200" value="${esc(a && a.title)}">
-                <select name="kind" aria-label="Art">${KINDS.map(([k, l]) => `<option value="${k}"${(a ? a.kind : 'other') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-                ${hasArea ? `<input type="text" name="area" placeholder="Gegend / Stadtteil (optional)" maxlength="80" value="${esc(a && a.area)}" list="idea-areas-${esc(name.replace(/\W+/g, '-'))}" aria-label="Gegend / Stadtteil">
-                <datalist id="idea-areas-${esc(name.replace(/\W+/g, '-'))}">${areasFor(name).map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}
-                <input type="text" inputmode="url" name="url" placeholder="Link (optional)" maxlength="1000" value="${esc(a && a.url)}">
-                <textarea name="note" rows="3" placeholder="Notiz (optional)" maxlength="2000" data-fmt>${esc(a && a.note)}</textarea>
+        const grouped = TB.listAreaOn && TB.listAreaOn() && areas.length > 0;
+        const pl = planner();
+        const form = a => {
+            const k = a ? a.kind : (filter.cat || 'activity');
+            return `<form class="pack-add-form idea-form" data-id="${a ? esc(a.id) : ''}">
+                <input type="text" name="title" placeholder="Titel *" required maxlength="200" value="${esc(a && a.title)}" aria-label="Titel">
+                <select name="kind" aria-label="Kategorie">${CATS.map(([c, l]) => `<option value="${c}"${k === c ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <textarea name="note" rows="3" placeholder="Notiz (optional)" maxlength="2000" data-fmt aria-label="Notiz">${esc(a && a.note)}</textarea>
+                <input type="text" name="area" placeholder="Gegend / Stadtteil (optional)" maxlength="80" value="${esc(a && a.area)}" list="${dlId(name)}" aria-label="Gegend / Stadtteil">
+                <datalist id="${dlId(name)}">${areasFor(name).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+                ${ext ? `<input type="text" name="duration" placeholder="Dauer (optional)" maxlength="80" value="${esc(a && a.duration)}" aria-label="Dauer">
+                <input type="text" name="cost_info" placeholder="Kosten (optional)" maxlength="80" value="${esc(a && a.cost_info)}" aria-label="Kosten">` : ''}
+                <input type="text" inputmode="url" name="url" placeholder="Link (optional)" maxlength="1000" value="${esc(a && a.url)}" aria-label="Link">
+                ${ext ? `<fieldset class="act-tags">${subChips(k, a && a.tags)}</fieldset><small class="note idea-drop" hidden></small>` : ''}
                 <button class="f on" type="submit">${ic('check')}Speichern</button>
                 <button class="f" type="button" data-idea="cancel">Abbrechen</button>
             </form>`;
-        /* im möglichen Ablauf ausgewählt (Konfigurator, shared/planner.js) */
-        const day = a => window.TBPlanner && TBPlanner.ready && TBPlanner.pickedDay ? TBPlanner.pickedDay('ideas', a.id) || '' : '';
-        const grouped = hasArea && TB.listAreaOn && TB.listAreaOn() && areas.length > 0;
+        };
+        /* Konfigurator im Ablauf: dort ausgewählt (pickedDay), sonst das alte planned_day */
+        const day = a => { const x = pl && pl.pickedDay ? pl.pickedDay('ideas', a.id) : null; return x !== null ? x : a.planned_day && pl ? pl.dayLabel(a.planned_day) : ''; };
         const row = a => {
             if (editing && editing.id === a.id) return `<li class="act-edit">${form(a)}</li>`;
-            const [, l, i, t] = kind(a.kind), u = safeUrl(a.url);
+            const [k, l, i] = cat(a.kind), u = safeUrl(a.url), d = day(a);
             return `<li class="todo-item act-item sw-row${a.done ? ' done' : ''}" data-id="${esc(a.id)}">
                 <button type="button" class="tb-handle" data-list="ideas" aria-label="Verschieben: ${esc(a.title)} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>
                 <label class="act-done" title="Erledigt"><input type="checkbox" data-idea="done" data-id="${esc(a.id)}"${a.done ? ' checked' : ''} aria-label="Erledigt: ${esc(a.title)}"><span></span></label>
                 <div class="act-main">
                     <b>${esc(a.title)}</b>
-                    <div class="act-meta"><span class="pill act-tag" data-tag="${t}">${ic(i)}${esc(l)}</span>${a.area && !grouped ? `<span class="pill act-area">${ic('pin')}${esc(a.area)}</span>` : ''}${day(a) ? `<span class="pill act-day">${ic('calendar')}Im Ablauf: ${esc(day(a))}</span>` : ''}</div>
+                    <div class="act-meta"><span class="pill act-tag" data-cat="${k}">${ic(i)}${esc(l)}</span>${fitTags(k, a.tags).map(t => `<span class="pill act-sub-tag" data-cat="${k}">${esc(subLabel(k, t))}</span>`).join('')}${a.area && !grouped ? `<span class="pill act-area">${ic('pin')}${esc(a.area)}</span>` : ''}${a.duration ? `<span class="pill">${ic('clock')}${esc(a.duration)}</span>` : ''}${a.cost_info ? `<span class="pill">${esc(a.cost_info)}</span>` : ''}${d ? `<span class="pill act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : ''}</div>
                     ${a.note ? `<div class="act-note">${note(a.note)}</div>` : ''}
+                    ${editing && editing.pick === a.id ? `<form class="act-pick" data-id="${esc(a.id)}"><select name="day" required aria-label="Tag"><option value="">Tag wählen …</option>${pl.dayOptions().map(o => `<option value="${esc(o.ref)}"${o.ref === a.planned_day ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><button class="f on" type="submit">${ic('check')}Übernehmen</button><button class="f" type="button" data-idea="cancel">Abbrechen</button></form>` : ''}
                 </div>
                 ${u ? `<a class="idea-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Link öffnen" title="Link öffnen">${ic('external')}</a>` : ''}
+                ${pl && pl.canEdit() && pl.dayOptions().length ? `<button type="button" data-idea="plan" data-id="${esc(a.id)}" aria-label="In Ablauf übernehmen" title="In Ablauf übernehmen">${ic('calendarPlus')}</button>` : ''}
                 <span class="sw-acts"><button type="button" class="sw-edit" data-idea="edit" data-id="${esc(a.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-idea="del" data-id="${esc(a.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>
             </li>`;
         };
-        const adding = editing && editing.loc === name && !editing.id;
+        const adding = editing && editing.loc === name && !editing.id && !editing.pick;
         const chips = areas.length ? `<div class="act-areas" role="group" aria-label="Nach Gegend filtern">${[['', 'Alle'], ...areas.map(x => [x, x]), ...(all.some(a => !a.area) ? [['-', 'Ohne Gegend']] : [])].map(([k, l]) => `<button type="button" class="act-fchip${af === k ? ' on' : ''}" data-idea-area="${esc(k)}">${k && k !== '-' ? ic('pin') : ''}${esc(l)}</button>`).join('')}</div>` : '';
         const lists = grouped
             ? TB.areaGroups(items).map(g => `<div class="area-h">${g.area ? ic('pin') : ''}${esc(g.area || 'Ohne Gegend')}<small>· ${g.items.length}</small></div><ul class="todo-list act-list">${g.items.map(row).join('')}</ul>`).join('')
@@ -96,47 +129,60 @@
     /* Orte = Etappen; Orte mit gespeicherten Ideen, die nicht (mehr) dazugehören, bleiben darunter sichtbar */
     function buildPlaces() {
         const seen = new Set();
-        /* hide: Etappe mit „nicht im Ideenspeicher“ (places[k].noIdeas) – bleibt sichtbar, sobald sie Ideen hat (Einträge haben Vorrang vor dem Häkchen) */
+        /* hide: Etappe mit „nicht im Ideenspeicher“ – bleibt sichtbar, sobald sie Einträge hat (Einträge haben Vorrang vor dem Häkchen) */
         places = stopsIn.filter(s => s.name && !seen.has(s.name) && seen.add(s.name) && (!s.hide || forLoc(s.name).length));
         list.forEach(a => { if (a.location_name && !seen.has(a.location_name)) { seen.add(a.location_name); places.push({ name: a.location_name }); } });
     }
-    /* Gegenden eines Orts aus Ideen und Aktivitäten (Vorschläge im Formular) */
-    function areasFor(name) {
-        const other = window.TBActivities && TBActivities.areas ? TBActivities.areas(name) : [];
-        return [...new Set([...forLoc(name).map(a => a.area), ...other].map(x => (x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
-    }
-    /* Schalter oben rechts: Ziehgriffe und Gruppierung nach Gegend (gleich wie bei den möglichen Aktivitäten) */
+    /* Schalter oben rechts: Ziehgriffe und Gruppierung nach Gegend */
     const toggles = () => {
         const d = TB.listDragOn && TB.listDragOn(), g = TB.listAreaOn && TB.listAreaOn();
         return `<button type="button" class="tb-tg${d ? ' on' : ''}" data-list-tg="drag" aria-pressed="${!!d}" title="Griffe zum Verschieben ein- oder ausblenden">${ic('grip')}</button>`
-            + (hasArea && list.some(a => a.area) ? `<button type="button" class="tb-tg${g ? ' on' : ''}" data-list-tg="area" aria-pressed="${!!g}" title="Nach Gegend / Stadtteil gruppieren">${ic('pin')}</button>` : '');
+            + (list.some(a => a.area) ? `<button type="button" class="tb-tg${g ? ' on' : ''}" data-list-tg="area" aria-pressed="${!!g}" title="Nach Gegend / Stadtteil gruppieren">${ic('pin')}</button>` : '');
     };
+    /* Filter in zwei Stufen: Kategorien mit Anzahl, darunter die Unterkategorien der gewählten Kategorie */
+    function filters() {
+        const n = k => list.filter(a => a.kind === k && !(filter.hideDone && a.done)).length;
+        const top = [['', 'Alle', '', list.filter(a => !(filter.hideDone && a.done)).length], ...CATS.map(([k, l, i]) => [k, l, i, n(k)]).filter(x => x[3] || x[0] === filter.cat)]
+            .map(([k, l, i, c]) => `<button type="button" class="act-fchip${filter.cat === k ? ' on' : ''}" data-idea-filter="${k}"${k ? ` data-cat="${k}"` : ''} aria-pressed="${filter.cat === k}">${i ? ic(i) : ''}${esc(l)}<small>${c}</small></button>`).join('');
+        let subs = '';
+        if (filter.cat && ext) {
+            const inCat = list.filter(a => a.kind === filter.cat && !(filter.hideDone && a.done));
+            const xs = subsOf(filter.cat).map(([t, l]) => [t, l, inCat.filter(a => (a.tags || []).includes(t)).length]).filter(x => x[2] || x[0] === filter.sub);
+            if (xs.length) subs = `<div class="controls act-filter act-subfilter" role="group" aria-label="Unterkategorien">${[['', 'Alle', inCat.length], ...xs].map(([t, l, c]) => `<button type="button" class="act-fchip${filter.sub === t ? ' on' : ''}" data-idea-sub="${t}" data-cat="${esc(filter.cat)}" aria-pressed="${filter.sub === t}">${esc(l)}<small>${c}</small></button>`).join('')}</div>`;
+        }
+        return `<div class="controls act-filter" role="group" aria-label="Kategorien">${top}
+                <label class="act-hide"><input type="checkbox" data-idea-hide${filter.hideDone ? ' checked' : ''}> Erledigte ausblenden</label>
+                <span class="act-count">${list.filter(a => a.done).length}/${list.length} erledigt</span></div>${subs}`;
+    }
     function render() {
         if (!tripId) return;
         buildPlaces();
+        document.body.classList.toggle('tb-nolistdrag', !(TB.listDragOn && TB.listDragOn()));
         const pane = document.getElementById('ideas');
         if (pane) pane.innerHTML = `<div class="box">
                 <div class="mh"><h2>${ic('bulb')}Ideenspeicher</h2>${list.length ? `<span class="pl-head-acts">${toggles()}</span>` : ''}</div>
-                <p class="note">Alles, was euch je Ort einfällt: Unterkünfte, Transporte, Aktivitäten, Essen oder Sonstiges. Orte, die mehrfach in der Route vorkommen, teilen sich ihre Ideen.</p>
+                <p class="note">Alles, was ihr an einem Ort machen, besichtigen, essen, buchen oder ausprobieren könntet. Orte, die mehrfach in der Route vorkommen, teilen sich ihre Ideen. Mit dem Kalender-Knopf landet eine Idee direkt in einem Tag des Ablaufs.</p>
                 ${online ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>`}
-                ${list.length ? `<div class="controls act-filter">${[['', 'Alle'], ...KINDS].map(([k, l, i, t]) => `<button type="button" class="act-fchip${filter === k ? ' on' : ''}" data-idea-filter="${k}"${t ? ` data-tag="${t}"` : ''}>${i ? ic(i) : ''}${esc(l)}</button>`).join('')}
-                    <span class="act-count">${list.length} ${list.length === 1 ? 'Idee' : 'Ideen'}</span></div>` : ''}
-            </div>` + places.map(p => `<div class="box act-card">
-                <div class="mh"><h2>${head(p)}</h2><small class="act-count">${forLoc(p.name).length || ''}</small></div>
+                ${list.length ? filters() : ''}
+            </div>` + places.map(p => {
+                const xs = forLoc(p.name), dn = xs.filter(a => a.done).length;
+                return `<div class="box act-card">
+                <div class="mh"><h2>${head(p)}</h2><small class="act-count">${xs.length ? (dn ? dn + '/' : '') + xs.length : ''}</small></div>
                 <div data-iloc="${esc(p.name)}">${body(p.name)}</div>
-            </div>`).join('');
-        /* Abschnitt im Aktivitäten-Fenster der Route */
-        const hidden = new Set(stopsIn.filter(x => x.hide && !forLoc(x.name).length).map(x => x.name));
-        document.querySelectorAll('.act-modal [data-iloc]').forEach(b => { b.innerHTML = hidden.has(b.dataset.iloc) && !b.closest('.act-modal').dataset.all ? '' : `<h3 class="idea-sub">${ic('bulb')}Ideenspeicher</h3>` + body(b.dataset.iloc); });
-        if (pane) pane.querySelectorAll('[data-idea-filter]').forEach(b => b.onclick = () => { filter = b.dataset.ideaFilter; render(); });
-        document.body.classList.toggle('tb-nolistdrag', !(TB.listDragOn && TB.listDragOn()));
-        /* der Ablauf zeigt die Zahl der Ideen je Tag */
+            </div>`;
+            }).join('');
+        if (modal && modal.classList.contains('open')) { const box = modal.querySelector('[data-iloc]'); box.innerHTML = body(box.dataset.iloc); }
+        /* Ablauf und Etappen zeichnen Zähler/Glühbirnen neu */
         document.dispatchEvent(new CustomEvent('tb:ideas'));
-        if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('ideas', { text: list.length ? `${list.length} ${list.length === 1 ? 'Idee' : 'Ideen'}` : 'Noch leer' });
+        if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('ideas', { text: list.length ? nIdeas(list.length) : 'Noch leer' });
     }
 
     /* Klicks und Formulare überall (Seite + Fenster) über Delegation */
     function onClick(e) {
+        const ff = e.target.closest('[data-idea-filter]');
+        if (ff) { filter.cat = ff.dataset.ideaFilter; filter.sub = ''; render(); return; }
+        const fs = e.target.closest('[data-idea-sub]');
+        if (fs) { filter.sub = fs.dataset.ideaSub; render(); return; }
         const fa = e.target.closest('[data-idea-area]');
         if (fa) { const box = fa.closest('[data-iloc]'); if (box) { areaFilter[box.dataset.iloc] = fa.dataset.ideaArea; render(); } return; }
         const b = e.target.closest('[data-idea]'), box = e.target.closest('[data-iloc]');
@@ -147,29 +193,59 @@
         if (act === 'done' && a) {
             a.done = b.checked;
             write(() => q(TB.sb.from('travelbase_ideas').update({ done: a.done }).eq('id', a.id)));
-        } else if (act === 'add') { editing = { loc }; render(); focusForm(box); }
+        } else if (act === 'plan' && a) { editing = { loc, pick: a.id }; render(); }
+        else if (act === 'add') { editing = { loc }; render(); focusForm(box); }
         else if (act === 'edit' && a) { editing = { loc, id: a.id }; render(); focusForm(box); }
         else if (act === 'del' && a && confirm(`„${a.title}“ löschen?`)) {
             list = list.filter(x => x !== a);
             write(() => q(TB.sb.from('travelbase_ideas').delete().eq('id', a.id)));
         }
     }
+    function onChange(e) {
+        const h = e.target.closest('[data-idea-hide]');
+        if (h) { filter.hideDone = h.checked; render(); return; }
+        /* Kategorie gewechselt: passende Unterkategorien zeigen, nicht passende fallen beim Speichern weg */
+        const k = e.target.closest('.idea-form select[name=kind]');
+        if (!k) return;
+        const f = k.form, fs = f.querySelector('.act-tags');
+        if (!fs) return;
+        const on = [...f.querySelectorAll('[name=tags]:checked')].map(x => x.value), keep = fitTags(k.value, on), lost = on.length - keep.length;
+        fs.innerHTML = subChips(k.value, keep);
+        const hint = f.querySelector('.idea-drop');
+        if (hint) { hint.hidden = !lost; hint.textContent = lost ? `${lost} Unterkategorie${lost === 1 ? '' : 'n'} passt nicht zur neuen Kategorie und fällt beim Speichern weg.` : ''; }
+    }
     /* Seite und Fenster zeigen das Formular beide; Fokus dorthin, wo geklickt wurde */
     function focusForm(box) {
-        const modal = box.closest('.act-modal'), scope = modal || document.getElementById('ideas');
+        const m = box.closest('.act-modal'), scope = m || document.getElementById('ideas');
         const i = scope && scope.querySelector(`[data-iloc="${CSS.escape(box.dataset.iloc)}"] .idea-form input`);
         if (i) i.focus();
     }
+    /* „In Ablauf übernehmen“: im Konfigurator am Tag auswählen, sonst Titel als Pille in den Tag und planned_day merken */
+    async function onPick(f) {
+        const a = list.find(x => x.id === f.dataset.id), ref = f.elements.day.value, pl = planner();
+        if (!a || !ref || !pl || !editable()) return;
+        editing = null;
+        const cfg = pl.cfgOn && pl.cfgOn();
+        const got = await pl.addToDay(ref, cfg ? { idea: a.id } : a.title);
+        if (!got || cfg || !ext) { render(); return; }
+        /* Etappen-Tag ohne Eintrag: der Planer legt ihn an und gibt die echte Referenz zurück */
+        const real = typeof got === 'string' ? got : ref;
+        a.planned_day = real;
+        write(() => q(TB.sb.from('travelbase_ideas').update({ planned_day: real }).eq('id', a.id)));
+    }
     function onSubmit(e) {
+        const pick = e.target.closest('.act-pick');
+        if (pick && pick.closest('[data-iloc]')) { e.preventDefault(); onPick(pick); return; }
         const f = e.target.closest('.idea-form');
         if (!f) return;
         e.preventDefault();
         if (!editable()) return;
-        const loc = f.closest('[data-iloc]').dataset.iloc, val = n => f.elements[n].value.trim() || null;
+        const loc = f.closest('[data-iloc]').dataset.iloc, val = n => (f.elements[n] ? f.elements[n].value.trim() : '') || null;
         let url = val('url');
         if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-        const fields = { title: val('title'), kind: f.elements.kind.value, note: val('note'), url };
-        if (hasArea && f.elements.area) fields.area = val('area') ? val('area').slice(0, 80) : null;
+        const kind = f.elements.kind.value;
+        const fields = { title: val('title'), kind, note: val('note'), url, area: val('area') ? val('area').slice(0, 80) : null };
+        if (ext) Object.assign(fields, { duration: val('duration'), cost_info: val('cost_info'), tags: fitTags(kind, [...f.querySelectorAll('[name=tags]:checked')].map(x => x.value)) });
         if (!fields.title) return alert('Bitte einen Titel eingeben!');
         const id = f.dataset.id;
         editing = null;
@@ -203,12 +279,117 @@
         TB.dragSort(e, g, items, (from, to) => move(loc, items, from, to));
     }
     function onKey(e) {
+        if (e.key === 'Escape' && modal && modal.classList.contains('open')) { e.stopPropagation(); close(); return; }
         const g = e.target.closest && e.target.closest('.tb-handle[data-list="ideas"]');
         if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !TB.listDragOn()) return;
         e.preventDefault();
         if (!editable()) return;
         const items = rowsOf(g), from = items.indexOf(g.closest('li')), to = Math.max(0, Math.min(items.length - 1, from + (e.key === 'ArrowUp' ? -1 : 1)));
         if (to !== from) move(g.closest('[data-iloc]').dataset.iloc, items, from, to).then(() => { const h = document.querySelector(`#ideas li[data-id="${CSS.escape(items[from].dataset.id)}"] .tb-handle`); if (h) h.focus(); });
+    }
+
+    /* Fenster eines Orts (Route am Handy, Glühbirne im Etappenplaner): wächst aus dem angetippten Punkt heraus und fällt beim
+       Schließen dorthin zurück. Der Punkt sitzt im Fenster direkt unter der Kopfleiste und schließt es wieder (ebenso ESC,
+       Klick daneben, seitliches Wischen, Zurück). Ohne Ursprungs-Punkt öffnet es mittig. */
+    const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let origin = null, from0 = null, closing = false;
+    function open(name, num, from) {
+        if (!tripId) return;
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.className = 'act-modal';
+            modal.innerHTML = `<div class="act-panel" role="dialog" aria-modal="true" aria-labelledby="ideaModalTitle">
+                <div class="act-head"><button type="button" class="act-dot" aria-label="Schließen"></button><h2 id="ideaModalTitle"></h2></div>
+                <div data-iloc=""></div></div>`;
+            modal.onclick = e => { if (e.target === modal || e.target.closest('.act-dot')) close(); };
+            let t0 = null;
+            modal.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+            modal.addEventListener('touchend', e => {
+                const t = e.changedTouches[0];
+                if (t0 && Math.abs(t.clientX - t0.x) > 70 && Math.abs(t.clientX - t0.x) > 2 * Math.abs(t.clientY - t0.y)) close();
+                t0 = null;
+            }, { passive: true });
+            document.body.appendChild(modal);
+        }
+        const p = places.find(x => x.name === name) || { name, num };
+        const panel = modal.querySelector('.act-panel'), dot = modal.querySelector('.act-dot');
+        dot.textContent = num ?? '';
+        dot.style.setProperty('--c', p.color || 'var(--p1)');
+        modal.querySelector('h2').textContent = name;
+        modal.querySelector('[data-iloc]').dataset.iloc = p.name;
+        editing = null;
+        /* Ursprung nur, wenn sichtbar (z. B. nicht im gerade geschlossenen Etappen-Sheet) */
+        origin = from && from.getBoundingClientRect().width ? from : null;
+        panel.removeAttribute('style');
+        from0 = null;
+        if (origin) {
+            const r = origin.getBoundingClientRect(), hd = document.querySelector('.sticky-header');
+            from0 = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            panel.style.top = ((hd ? hd.getBoundingClientRect().bottom : 0) + 8) + 'px';
+            panel.style.setProperty('--dx', (r.left - 8) + 'px');
+        }
+        /* eigener Verlaufseintrag: Zurück (Geste/Taste) schließt nur das Fenster */
+        if (!(history.state && history.state.tbActModal)) history.pushState({ ...(history.state || {}), tbActModal: true }, '', location.href);
+        modal.classList.add('open');
+        render();
+        animate(false);
+        dot.focus({ preventScroll: true });
+    }
+    function animate(back) {
+        const panel = modal.querySelector('.act-panel'), dot = modal.querySelector('.act-dot');
+        const pr = panel.getBoundingClientRect(), dr = dot.getBoundingClientRect();
+        const c = from0 || { x: dr.left + dr.width / 2, y: dr.top + dr.height / 2 }, cx = c.x - pr.left, cy = c.y - pr.top;
+        const R = Math.hypot(Math.max(cx, pr.width - cx), Math.max(cy, pr.height - cy));
+        const frames = [{ clipPath: `circle(${dr.width / 2}px at ${cx}px ${cy}px)` }, { clipPath: `circle(${R}px at ${cx}px ${cy}px)` }];
+        const opt = { duration: reduced() ? 0 : back ? 260 : 380, easing: back ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
+        modal.animate([{ backgroundColor: 'rgba(0,0,0,0)' }, { backgroundColor: 'rgba(0,0,0,.32)' }], { ...opt, direction: back ? 'reverse' : 'normal' });
+        return panel.animate(back ? frames.reverse() : frames, opt).finished;
+    }
+    async function close(fromPop) {
+        if (!modal || !modal.classList.contains('open') || closing) return;
+        if (fromPop !== true && history.state && history.state.tbActModal) { history.back(); return; }
+        closing = true;
+        try { await animate(true); } catch (e) {}
+        modal.classList.remove('open');
+        modal.getAnimations({ subtree: true }).forEach(x => x.cancel());
+        closing = false;
+        editing = null;
+        render();
+        /* Route wurde inzwischen neu gezeichnet: den Punkt desselben Orts wieder fokussieren */
+        const back = origin && document.querySelector(`#tripRoute .m-num[data-num="${CSS.escape(origin.dataset.num || '')}"][data-loc="${CSS.escape(origin.dataset.loc || '')}"]`);
+        if (back) back.focus({ preventScroll: true });
+    }
+
+    /* Alte Ortsnamen (z. B. „3. Udon Thani“, „Bangkok Stadtzentrum“, „Chiang Mai (Altstadt)“) eindeutig einer Etappe zuordnen und dort eintragen */
+    const norm = x => String(x || '').toLowerCase().replace(/^\s*\d+\.\s*/, '').replace(/\(.*?\)/g, ' ').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    function stopFor(loc) {
+        const n = norm(loc);
+        if (!n) return null;
+        const hits = stopsIn.filter(s => s.name && s.name !== loc).map(s => ({ s, m: norm(s.name) }))
+            .filter(({ m }) => m && (m === n || n.startsWith(m + ' ') || m.startsWith(n + ' ')));
+        if (!hits.length) return null;
+        hits.sort((a, b) => b.m.length - a.m.length);
+        const best = hits.filter(h => h.m === hits[0].m).map(h => h.s.name);
+        return new Set(best).size === 1 ? best[0] : null;
+    }
+    let fixing = false;
+    const tried = new Set();
+    async function reattach() {
+        if (fixing || !online || !navigator.onLine || !tripId || !stopsIn.length) return;
+        const names = new Set(stopsIn.map(s => s.name));
+        const moves = [...new Set(list.map(a => a.location_name).filter(l => l && !names.has(l) && !tried.has(l)))].map(l => [l, stopFor(l)]).filter(([, t]) => t);
+        if (!moves.length) return;
+        fixing = true;
+        try {
+            for (const [from, to] of moves) {
+                tried.add(from);
+                try { const r = await q(TB.withTimeout(TB.sb.from('travelbase_ideas').update({ location_name: to }).eq('trip_id', tripId).eq('location_name', from).select('id'), 10000)); if (!r || !r.length) continue; }
+                catch (e) { continue; }
+                list.forEach(a => { if (a.location_name === from) a.location_name = to; });
+            }
+            TB.cacheSet(cacheKey, list);
+        } finally { fixing = false; }
+        render();
     }
 
     /* Ort umbenannt (Etappen): Ideen hängen am Ortsnamen und ziehen mit */
@@ -221,6 +402,11 @@
     }
     function setStops(stops) {
         stopsIn = stops || [];
+        if (tripId) { render(); reattach(); }
+    }
+    /* Kategorie-Filter von außen (alter Link #activities → „Aktivität“) */
+    function setFilter(c) {
+        filter = { ...filter, cat: CATS.some(x => x[0] === c) ? c : '', sub: '' };
         render();
     }
     function init(o) {
@@ -233,10 +419,14 @@
         tripId = o.tripId;
         cacheKey = `lists_${o.slug}_ideas`;
         stopsIn = o.stops || [];
+        if (o.cat) filter.cat = o.cat;
         document.addEventListener('click', onClick);
+        document.addEventListener('change', onChange);
         document.addEventListener('submit', onSubmit);
         document.addEventListener('pointerdown', onPointer);
-        document.addEventListener('keydown', onKey);
+        document.addEventListener('keydown', onKey, true);
+        /* Zurück-Geste/-Taste (Android, Browser) schließt das Fenster mit */
+        window.addEventListener('popstate', () => close(true));
         window.TBIdeas.ready = true;
         render();
         load();
@@ -247,14 +437,18 @@
         if (!tripId || !loc || !fields || !fields.title || !editable()) return null;
         const sort_order = forLoc(loc).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
         try {
-            const a = await q(TB.sb.from('travelbase_ideas').insert({ trip_id: tripId, location_name: loc, sort_order, kind: 'other', ...fields }).select(sel()).single());
+            const a = await q(TB.sb.from('travelbase_ideas').insert({ trip_id: tripId, location_name: loc, sort_order, kind: 'activity', ...fields }).select(sel()).single());
             list.push(a); TB.cacheSet(cacheKey, list); render();
             return a;
         } catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); return null; }
     }
 
     window.TBIdeas = {
-        init, setStops, renameLocation, create, refresh: () => render(), forLocation: name => forLoc(name), byId: id => list.find(a => a.id === id),
-        kinds: KINDS.map(k => [k[0], k[1]]), kindIcon: k => kind(k)[2], areas: name => forLoc(name).map(a => a.area).filter(Boolean), ready: false
+        init, open, close, setStops, setFilter, renameLocation, create, refresh: () => render(),
+        forLocation: name => forLoc(name), byId: id => list.find(a => a.id === id),
+        /* offene Ideen eines Orts, noch keinem Tag zugeordnet (Ablauf ohne Konfigurator) */
+        ideas: name => list.filter(a => a.location_name === name && !a.done && !a.planned_day),
+        cats: CATS.map(c => [c[0], c[1], c[2]]), kinds: CATS.map(c => [c[0], c[1]]), kindIcon: k => cat(k)[2], kindLabel: k => cat(k)[1],
+        ready: false
     };
 })();
