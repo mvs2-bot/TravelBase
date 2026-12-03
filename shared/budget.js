@@ -216,22 +216,23 @@
             }).join('');
         const shown = filt.cats.length ? list.filter(r => filt.cats.includes(catOf(r))) : list;
         return { g, tot, svg: `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Anteile nach Kategorie">${arcs}
-            <text x="${c}" y="${c - 4}" text-anchor="middle" class="bd-ax">${filt.cats.length ? 'Auswahl' : filt.person ? 'Anteil' : 'Gesamt'}</text>
-            <text x="${c}" y="${c + 15}" text-anchor="middle" class="bd-big">${esc(short(sum(shown)))}</text></svg>` };
+            <text x="${c}" y="${(c - size * .03).toFixed(1)}" text-anchor="middle" class="bd-ax" style="font-size:${Math.max(11, size * .05).toFixed(1)}px">${filt.cats.length ? 'Auswahl' : filt.person ? 'Anteil' : 'Gesamt'}</text>
+            <text x="${c}" y="${(c + Math.max(15, size * .09)).toFixed(1)}" text-anchor="middle" class="bd-big" style="font-size:${Math.max(16, size * .1).toFixed(1)}px">${esc(short(sum(shown)))}</text></svg>` };
     }
     function drawDonut(el, big) {
-        const list = visible('cat'), { g, tot, svg } = donutSvg(list, big ? Math.min(320, el.clientWidth - 20, Math.max(200, window.innerHeight - 260)) : 156);
+        const wide = el.clientWidth >= 640, list = visible('cat');
+        const { g, tot, svg } = donutSvg(list, big ? Math.round(Math.max(180, Math.min(440, wide ? el.clientWidth * .5 : el.clientWidth - 8, el.clientHeight ? el.clientHeight - (wide ? 16 : 230) : 320))) : 156);
         el.innerHTML = g.length ? `<div class="bd-donut">${svg}<ul class="bd-legend">${g.map(([k, v]) => `<li><button type="button" class="${filt.cats.includes(k) ? 'on' : ''}" data-bd="cat" data-k="${k}">${cdot(k)}<span>${esc(CAT[k].l)}</span><em>${esc(short(v))}</em><small>${Math.round(v / (tot || 1) * 100)} %</small></button></li>`).join('')}</ul></div>`
             : '<p class="note">Keine Ausgaben für diesen Filter.</p>';
     }
-    function drawDays(el, big) {
+    function drawDays(el, big, fitH) {
         const list = visible('day'), b = dayBuckets(list);
         if (!b.length) { el.innerHTML = '<p class="note">Noch keine Ausgaben mit Datum.</p>'; return; }
-        const W = Math.max(240, el.clientWidth), h = big ? Math.max(260, Math.min(620, window.innerHeight - 220)) : W < 500 ? 190 : 230;
+        const W = Math.max(240, el.clientWidth), h = big ? (fitH || (W < 600 ? Math.max(260, Math.round(window.innerHeight * .55)) : Math.max(240, (el.clientHeight || 420) - 52))) : W < 500 ? 190 : 230;
         const vals = b.map(x => sum(x.rows)), max = Math.max(1, ...vals);
         const nice = [1, 2, 2.5, 5, 10].map(m => m * 10 ** Math.floor(Math.log10(max / 4))).find(s => max / s <= 4.5) || max / 4;
         const top = Math.ceil(max / nice) * nice, ticks = []; for (let v = 0; v <= top + .001; v += nice) ticks.push(v);
-        const P = { l: Math.max(...ticks.map(v => short(v).length)) * 6.4 + 10, r: 6, t: 8, b: 22 }, iw = W - P.l - P.r, ih = h - P.t - P.b, bw = iw / b.length;
+        const P = { l: Math.max(...ticks.map(v => short(v).length)) * 6.4 + 10, r: 6, t: big ? 20 : 8, b: 22 }, iw = W - P.l - P.r, ih = h - P.t - P.b, bw = iw / b.length;
         const y = v => P.t + ih * (1 - v / top);
         const every = Math.max(1, Math.ceil(46 / bw));
         let run = 0; const cum = vals.map(v => (run += v)), yc = v => P.t + ih * (1 - v / (run || 1));
@@ -240,39 +241,72 @@
             const x0 = P.l + i * bw, w = Math.max(1, Math.min(bw * .7, 28)), xb = x0 + (bw - w) / 2, on = !filt.day || filt.day === x.key, click = isDayKey(x.key);
             let yy = y(0);
             const segs = CATS.map(([k]) => [k, sum(x.rows.filter(r => catOf(r) === k))]).filter(z => z[1] > 0.004).map(([k, v]) => { const hh = y(0) - y(v); yy -= hh; return `<rect x="${xb.toFixed(1)}" y="${yy.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, hh - .5).toFixed(1)}" rx="1.5" fill="${esc(catCol(k))}"/>`; }).join('');
+            const val0 = big && bw >= 40 && vals[i] > 0.004 ? `<text class="bd-ax bd-val" x="${(x0 + bw / 2).toFixed(1)}" y="${(y(vals[i]) - 5).toFixed(1)}" text-anchor="middle">${esc(short(vals[i]))}</text>` : '';
             const lab = i % every === 0 || !click ? `<text class="bd-ax" x="${(x0 + bw / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle">${esc(x.label)}</text>` : '';
-            return `<g class="${click ? 'bd-hit' : ''}${on ? '' : ' dim'}"${click ? ` data-bd="day" data-k="${x.key}"` : ''}><rect x="${x0.toFixed(1)}" y="${P.t}" width="${bw.toFixed(1)}" height="${ih}" fill="transparent"/>${segs}<title>${esc(isDayKey(x.key) ? fmtD(x.key) : x.label)}: ${esc(money(vals[i]))}</title></g>${lab}`;
+            return `<g class="${click ? 'bd-hit' : ''}${on ? '' : ' dim'}"${click ? ` data-bd="day" data-k="${x.key}"` : ''}><rect x="${x0.toFixed(1)}" y="${P.t}" width="${bw.toFixed(1)}" height="${ih}" fill="transparent"/>${segs}<title>${esc(isDayKey(x.key) ? fmtD(x.key) : x.label)}: ${esc(money(vals[i]))}</title></g>${val0}${lab}`;
         }).join('');
         const line = b.length > 1 ? `<polyline class="bd-cum" points="${cum.map((v, i) => `${(P.l + i * bw + bw / 2).toFixed(1)},${yc(v).toFixed(1)}`).join(' ')}"/>` : '';
         el.innerHTML = `<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="Ausgaben je Tag">${grid}${bars}${line}</svg>
             <div class="bd-legend-row">${CATS.filter(([k]) => list.some(r => catOf(r) === k)).map(([k, l]) => `<span>${cdot(k)}${esc(l)}</span>`).join('')}${line ? `<span><i class="bd-cum-key"></i>Summe bis zum Tag · ${esc(money(run))}</span>` : ''}</div>`;
+        /* Vollbild am Desktop: Höhe so anpassen, dass Diagramm + Legende genau den Platz füllen */
+        if (big && !fitH && W >= 600 && el.clientHeight) { const lg = el.querySelector('.bd-legend-row'), fit = el.clientHeight - (lg ? lg.offsetHeight + 8 : 0); if (fit >= 240 && Math.abs(fit - h) > 2) drawDays(el, big, fit); }
     }
     const CHARTS = { donut: ['Nach Kategorie', drawDonut], days: ['Verlauf pro Tag', drawDays] };
     function drawCharts() {
         if (!root) return;
         root.querySelectorAll('[data-chart]').forEach(el => { const c = CHARTS[el.dataset.chart]; if (c) c[1](el, false); });
-        if (fsKind) { const d = document.querySelector('.bd-full .bd-full-body'); if (d) CHARTS[fsKind][1](d, true); }
+        if (fsKind) drawFull();
         lastW = root.clientWidth;
     }
     const chartBox = (kind, extra = '') => `<div class="box bd-chart-box"><div class="mh"><h2>${ic(kind === 'days' ? 'calendar' : 'pie')}${CHARTS[kind][0]}</h2>
-        <button type="button" class="bd-fs-btn" data-bd="fs" data-k="${kind}" aria-label="${CHARTS[kind][0]} im Vollbild" title="Vollbild">${ic('expand')}</button></div>
+        <button type="button" class="bd-fs-btn" data-bd="fs" data-k="${kind}" aria-label="${CHARTS[kind][0]} im Vollbild" title="Vollbild">${ic('maximize')}</button></div>
         <div class="bd-chart" data-chart="${kind}"></div>${extra}</div>`;
-    /* Vollbild: eigenes <dialog>, Diagramm in voller Größe, Antippen filtert wie auf der Seite */
+    /* Vollbild: eigenes <dialog> über die ganze Fläche. Kopf: Umschalter Kategorien/Verlauf + Schließen;
+       Diagramm füllt den Platz (Höhe aus dem Container), daneben (Handy: darunter) die Auswahl mit Summe, Kategorien und den größten Ausgaben.
+       Antippen filtert wie auf der Seite; Escape oder „Schließen“ beendet. */
     function openFull(kind) {
         let d = document.querySelector('dialog.bd-full');
         if (!d) {
             d = document.createElement('dialog'); d.className = 'bd-full';
-            d.addEventListener('close', () => { fsKind = null; d.remove(); });
+            d.setAttribute('aria-label', 'Diagramm im Vollbild');
+            const rs = () => { if (fsKind) drawFull(); };
+            d.addEventListener('close', () => { fsKind = null; window.removeEventListener('resize', rs); d.remove(); });
             d.addEventListener('click', onClick);
+            window.addEventListener('resize', rs);
             document.body.appendChild(d);
         }
         fsKind = kind;
-        d.innerHTML = `<div class="bd-full-head"><h2>${ic(kind === 'days' ? 'calendar' : 'pie')}${CHARTS[kind][0]}</h2><button type="button" class="bd-fs-btn" data-bd="fsclose" aria-label="Vollbild schließen">${ic('shrink')}</button></div>
-            <div class="bd-full-chips"></div><div class="bd-full-body"></div>`;
-        if (!d.open) d.showModal();
-        fullChips(); CHARTS[kind][1](d.querySelector('.bd-full-body'), true);
+        d.innerHTML = `<div class="bd-full-head">
+                <div class="bd-full-seg" role="tablist" aria-label="Diagramm">${Object.entries(CHARTS).map(([k, [l]]) => `<button type="button" role="tab" aria-selected="${k === kind}" class="${k === kind ? 'on' : ''}" data-bd="fs" data-k="${k}">${ic(k === 'days' ? 'calendar' : 'pie')}<span>${l}</span></button>`).join('')}</div>
+                <button type="button" class="bd-full-close" data-bd="fsclose" aria-label="Vollbild schließen">${ic('x')}<span>Schließen</span></button></div>
+            <div class="bd-full-chips"></div>
+            <div class="bd-full-main"><section class="bd-full-chart"><div class="bd-full-plot"></div></section><aside class="bd-full-side" aria-live="polite"></aside></div>`;
+        if (!d.open) { d.showModal(); d.tabIndex = -1; d.focus(); }
+        drawFull();
     }
-    function fullChips() { const c = document.querySelector('.bd-full .bd-full-chips'); if (c) c.innerHTML = activeChips(); }
+    function drawFull() {
+        const d = document.querySelector('dialog.bd-full');
+        if (!d || !fsKind) return;
+        const c = d.querySelector('.bd-full-chips'), nF = (filt.person ? 1 : 0) + filt.cats.length + (filt.status ? 1 : 0) + (filt.day ? 1 : 0);
+        if (c) c.innerHTML = activeChips() + (nF ? `<button type="button" class="link-inline" data-bd="reset">Zurücksetzen</button>` : '');
+        const plot = d.querySelector('.bd-full-plot');
+        if (plot) CHARTS[fsKind][1](plot, true);
+        const side = d.querySelector('.bd-full-side');
+        if (side) side.innerHTML = fullSide();
+    }
+    /* Auswahl im Vollbild: Summe, Aufteilung nach Kategorie, größte Ausgaben */
+    function fullSide() {
+        const list = visible(), tot = sum(list);
+        const title = filt.day ? (filt.day === '-' ? 'Ohne Datum' : `${fmtD(filt.day)}${dayTag(filt.day) ? ' · ' + dayTag(filt.day) : ''}`)
+            : filt.cats.length ? filt.cats.map(k => CAT[k].l).join(', ') : 'Alle Ausgaben';
+        const cats = CATS.map(([k]) => [k, sum(list.filter(r => catOf(r) === k))]).filter(x => x[1] > 0.004).sort((a, b) => b[1] - a[1]);
+        const top = list.slice().sort((a, b) => val(b) - val(a)).slice(0, 8);
+        return `<h3>${esc(title)}</h3>
+            <p class="bd-full-sum"><b>${esc(money(tot))}</b><span>${list.length} ${list.length === 1 ? 'Ausgabe' : 'Ausgaben'}${filt.person ? ` · Anteil ${esc(pName(filt.person))}` : ''}</span></p>
+            ${cats.length > 1 ? `<ul class="bd-full-cats">${cats.map(([k, v]) => `<li><span>${cdot(k)}${esc(CAT[k].l)}</span><em>${esc(money(v))}</em><span class="bd-bar"><i style="width:${(v / (tot || 1) * 100).toFixed(1)}%;background:${esc(catCol(k))}"></i></span></li>`).join('')}</ul>` : ''}
+            ${top.length ? `<h4>Größte Ausgaben</h4><ul class="bd-full-top">${top.map(r => `<li><span><b>${esc(strip(r.title))}</b><small>${esc([fmtD(r.expense_date), CAT[catOf(r)].l].filter(Boolean).join(' · '))}</small></span><em>${esc(money(val(r)))}</em></li>`).join('')}</ul>
+                ${list.length > top.length ? `<button type="button" class="link-inline" data-bd="fsgo">Alle ${list.length} in der Liste ansehen</button>` : ''}` : '<p class="note">Keine Ausgaben für diesen Filter.</p>'}`;
+    }
     /* aktive Filter als Chips (Antippen entfernt den Filter) */
     function activeChips() {
         const a = [];
@@ -431,7 +465,6 @@
                 <div class="bd-tabs" role="tablist">${TABS.map(([k, l, s, i]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-bd="tab" data-k="${k}">${ic(i)}<span class="bd-l-long">${l}</span><span class="bd-l-short">${s}</span>${k === 'list' ? `<small>${list.length}</small>` : ''}</button>`).join('')}</div>
             </div>${body}`;
         drawCharts();
-        fullChips();
     }
     function tile(tot) {
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('budget', { text: rows.length ? money(tot).replace(/,\d\d(?=\s?€)/, '') : 'Noch leer' });
@@ -652,6 +685,7 @@
         else if (a === 'reset') { filt.cats = []; filt.person = filt.status = filt.day = ''; refilter(); }
         else if (a === 'fs') openFull(k);
         else if (a === 'fsclose') { const d = b.closest('dialog'); if (d) d.close(); }
+        else if (a === 'fsgo') { const d = b.closest('dialog'); if (d) d.close(); tab = 'list'; try { localStorage.setItem(TAB_KEY, tab); } catch (x) {} render(); root.scrollIntoView({ block: 'start' }); }
         else if (a === 'sort') { if (sort.k === k) sort.dir *= -1; else { sort.k = k; sort.dir = k === 'eur' || k === 'date' ? -1 : 1; } render(); }
     }
     function onChange(e) {
