@@ -1363,6 +1363,18 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 .ab-note .ic { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 2px; color: var(--mute); }
 .ab-bks { display: flex; flex-wrap: wrap; gap: 4px; }
 .card.ab-virt .ab-bks { margin-top: 6px; }
+/* Konfigurator: jeder Tag sieht gleich aus (kein gestrichelter Platzhalter mehr, er enthält ja Buchungen und den Zähler-Knopf),
+   kräftigere Trennlinie zwischen den Tagen, Schrift eine Stufe kleiner (Ort bleibt eine Stufe größer) */
+#planPanes td { border-bottom-color: var(--line); }
+#planPanes table { font-size: var(--fs-xs); }
+#planPanes .tt { font-size: var(--fs-s); font-weight: 600; }
+#planPanes tr.ab-virt.ab-cfg { background: none; }
+#planPanes tr.ab-virt.ab-cfg td, #planPanes tr.ab-virt.ab-cfg .tt { color: var(--ink); }
+#planPanes .ab-picks, #planPanes .ab-note, #planPanes .card-details { font-size: var(--fs-xs); }
+#planPanes .ab-cnt { font-size: var(--fs-xs); min-height: 26px; }
+#planPanes .card-title { font-size: var(--fs); }
+#planPanes .card.ab-virt.ab-cfg { background: var(--card); border: 1px solid var(--line); padding: 10px 12px; margin-bottom: 0; color: var(--ink); }
+#planPanes .card.ab-virt.ab-cfg .ab-vline b { color: var(--ink); font-weight: 600; }
 .pill.ab-bk { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border: 0; font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
 .pill.ab-bk span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; text-align: left; line-height: 1.3; }
 .pill.ab-bk .ic { flex: 0 0 auto; width: 13px; height: 13px; align-self: flex-start; margin-top: 1px; }
@@ -1579,7 +1591,7 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
 @keyframes plFlash { 0%, 40% { background: var(--p1-soft); } 100% { background: transparent; } }
 @media (min-width: 1100px) {
     /* Ablauf: Etappen-Tage ohne Eintrag als schmale Zeilen, Datum neben dem Tag */
-    tr.ab-virt td { padding-top: 5px !important; padding-bottom: 5px !important; }
+    tr.ab-virt:not(.ab-cfg) td { padding-top: 5px !important; padding-bottom: 5px !important; }
     tr.ab-virt .ab-plan { padding-top: 3px; padding-bottom: 3px; }
     tr.ab-virt .ab-ideas { margin: 0 0 4px; }
     /* Eingabezeilen von To-Dos und Packliste direkt unter der Suche */
