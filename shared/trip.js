@@ -510,14 +510,16 @@
         rows.forEach(r => { while (vi < virt.length && r.from && virt[vi].v.iso < r.from) items.push(virt[vi++]); items.push({ r }); });
         while (vi < virt.length) items.push(virt[vi++]);
         const canAdd = PL && PL.ready && PL.canEdit();
+        /* Konfigurator (Reisen mit Etappen-Nächten, erster Ablauf): je Tag Auswahl aus Aktivitäten/Ideen + Buchungen statt Ideen-Zeile */
+        const CFG = !!(PL && PL.ready && PL.cfgOn && PL.cfgOn() && p === (DATA.plans || [])[0]);
         /* Markup aus TBPlanner.ablaufHtml */
         const shown = new Set(), names = keys => (keys || []).map(k => (DATA.places[k] || {}).name);
         const html = items.map(x => PL.ablaufHtml(x.v ? {
             virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
-            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso
+            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: CFG ? '' : PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso, cfg: CFG ? PL.dayInfo(p.id, x.v.iso, null) : null
         } : {
             attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: /^\d{4}-\d{2}-\d{2}$/.test(x.r.from || '') ? fmtD(x.r.from) : x.r.date, who: whoBadge(x.r),
-            regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: PL.ablaufIdeas(names(x.r.focus), shown),
+            regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: CFG ? '' : PL.ablaufIdeas(names(x.r.focus), shown), cfg: CFG && /^\d{4}-\d\d-\d\d$/.test(x.r.from || '') ? PL.dayInfo(p.id, x.r.from, x.r) : null,
             transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
         }));
         tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
@@ -972,7 +974,7 @@
     /* Nach jeder Änderung: Anzeige aus RAW neu ableiten und alles neu zeichnen, aktiver Bereich bleibt */
     /* Ideen aus „Mögliche Aktivitäten“ erscheinen im Ablauf */
     let actTimer = 0;
-    document.addEventListener('tb:activities', () => { clearTimeout(actTimer); actTimer = setTimeout(() => { if (DATA) (DATA.plans || []).forEach(p => { if ($(`tbody[data-plan="${p.id}"]`)) safe(() => renderPlan(p)); }); }, 50); });
+    ['tb:activities', 'tb:ideas'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(actTimer); actTimer = setTimeout(() => { if (DATA) (DATA.plans || []).forEach(p => { if ($(`tbody[data-plan="${p.id}"]`)) safe(() => renderPlan(p)); }); }, 50); }));
     function rerender() {
         const keep = CURRENT, y = window.scrollY;
         derive();

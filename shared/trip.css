@@ -1330,6 +1330,53 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 .ab-plan.ic-only .ic { width: 15px; height: 15px; }
 .card.ab-virt .ab-ideas { margin: 4px 0 0 2px; }
 
+/* Möglicher Ablauf als Konfigurator (planner.js dayInfo/planDay): Zähler-Knopf, ausgewählte Einträge, Notiz, Buchungen des Tages */
+.ab-cnt { display: flex; width: fit-content; max-width: 100%; flex-wrap: wrap; text-align: left; }
+.ab-cnt > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ab-cnt i { font-style: normal; opacity: .6; margin: 0 2px; }
+.card.ab-cfg .ab-cnt, .card.ab-virt.ab-cfg .ab-picks { margin-left: 2px; }
+.ab-picks { list-style: none; margin: 4px 0 2px; padding: 0; display: grid; gap: 3px; font-size: var(--fs-s); color: var(--text); }
+.ab-picks li { display: flex; align-items: flex-start; gap: 6px; line-height: 1.35; }
+.ab-picks .ic { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 2px; color: var(--p1); }
+.ab-picks small { color: var(--mute); }
+.ab-note { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 2px; font-size: var(--fs-s); color: var(--text); line-height: 1.4; }
+.ab-note .ic { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 2px; color: var(--mute); }
+.ab-bks { display: flex; flex-wrap: wrap; gap: 4px; }
+.card.ab-virt .ab-bks { margin-top: 6px; }
+.pill.ab-bk { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border: 0; font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+.pill.ab-bk span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.ab-bk .ic { flex: 0 0 auto; width: 13px; height: 13px; }
+.pill.ab-bk.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.ab-bk.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.ab-bk.miss { background: var(--danger-soft); color: var(--danger); }
+.pill.ab-bk.mute { color: var(--mute); }
+.pl-cfg-loc, .pl-cfg-bk, .pl-cfg-old { border: 1px solid var(--line); border-radius: var(--radius-s); padding: 10px 12px; display: grid; gap: 8px; }
+.pl-cfg-loc h3, .pl-cfg-bk h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-m); color: var(--ink); }
+.pl-cfg-loc h3 .ic, .pl-cfg-bk h3 .ic { width: 16px; height: 16px; color: var(--p1); }
+.pl-cfg-grp h4, .pl-cfg-old h4 { display: flex; align-items: center; gap: 5px; margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--mute); }
+.pl-cfg-grp h4 .ic { width: 13px; height: 13px; }
+.pl-cfg-list { display: grid; }
+.pl-cfg-it { min-height: 40px; flex: none; }
+.pl-cfg-it span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+.pl-cfg-it span > .ic { width: 14px; height: 14px; color: var(--p1); }
+.pl-cfg-it b { font-weight: 500; }
+.pl-cfg-it small { font-size: var(--fs-xs); color: var(--mute); }
+.pl-cfg-it small.pl-cfg-else { color: var(--warn); }
+.pl-cfg-new { display: flex; gap: 6px; margin-top: 4px; }
+.pl-cfg-new input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 8px 10px; font-size: 16px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--card); color: var(--ink); }
+.pl-cfg-new select { flex: 0 0 auto; max-width: 130px; min-height: 40px; font-size: 16px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--card); color: var(--ink); }
+.pl-cfg-new .btn-action { flex: 0 0 auto; }
+.pl-cfg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pl-cfg-hint { display: flex; align-items: flex-start; gap: 6px; margin: -4px 0 0; }
+.pl-cfg-hint .ic { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 2px; color: var(--p1); }
+.pl-cfg-hint b { color: var(--text); }
+.pl-cfg-old { background: var(--well); font-size: var(--fs-s); color: var(--text); }
+.pl-cfg-old p { margin: 0; }
+@media (max-width: 767.98px) {
+    .pl-cfg-new { flex-wrap: wrap; }
+    .pl-cfg-new input { flex-basis: 100%; }
+}
+
 /* Etappen als Zeitstrahl: verbundene Punkte statt Karten, Nächte direkt neben dem Ortsnamen */
 .pl-tl::before { border-left: 2px solid var(--p1-line); }
 .pl-tl .pl-stop, .pl-tl .pl-stop + .pl-stop { border: 0; background: none; box-shadow: none; padding: 3px 0; border-radius: 0; }
