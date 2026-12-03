@@ -1309,6 +1309,7 @@ button.pl-leg:hover .ic { color: var(--p1); }
     .sw-row > .sw-acts button, #pack .sw-row > td.sw-acts button { width: 58px; height: 100%; border-radius: 0; padding: 0; margin: 0 !important; display: grid; place-items: center; border: 0; color: var(--on-p1) !important; }
     .sw-row > .sw-acts .sw-edit { background: var(--p1) !important; }
     .sw-row > .sw-acts .sw-del { background: var(--danger) !important; }
+    .sw-row > .sw-acts .sw-move { background: var(--mute) !important; }
     .sw-row > .sw-acts .ic { width: 19px; height: 19px; }
     #pack tr.sw-row { padding-right: 10px; }
 }
