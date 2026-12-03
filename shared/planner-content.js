@@ -19,7 +19,7 @@
             const h = box.querySelector('h2');
             if (h && admin && !h.querySelector('.add-plus')) h.insertAdjacentHTML('beforeend', `<button type="button" class="add-plus" data-pl="info-add" aria-label="Hinweis hinzufügen" title="Hinweis hinzufügen">${ic('plus')}</button>`);
         }
-        ul.innerHTML = L.map((x, i) => `<li class="${admin ? 'sw-row info-row' : ''}"><span class="info-txt"><strong>${esc(x.title || '')}${x.title ? ':' : ''}</strong> ${rich(x.text)}</span>${admin ? `<span class="sw-acts"><button type="button" class="sw-edit" data-pl="info-edit" data-i="${i}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-pl="info-del" data-i="${i}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>` : ''}</li>`).join('')
+        ul.innerHTML = L.map((x, i) => `<li class="${admin ? 'sw-row info-row' : ''}"><span class="info-txt"><strong>${esc(x.title || '')}${x.title ? ':' : ''}</strong> ${window.TB && TB.fmt ? TB.fmt(x.text) : rich(x.text)}</span>${admin ? `<span class="sw-acts"><button type="button" class="sw-edit" data-pl="info-edit" data-i="${i}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-pl="info-del" data-i="${i}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>` : ''}</li>`).join('')
             || (admin ? '<li class="note">Noch keine Hinweise – über „+“ hinzufügen.</li>' : '');
     }
     function editInfo(i) {
@@ -28,7 +28,7 @@
         if (!x) return;
         sheet({
             title: isNew ? 'Neuer Hinweis' : 'Hinweis bearbeiten',
-            body: field('Titel', inp('title', x.title, 'maxlength="120" placeholder="z. B. Visum"')) + field('Text', area('text', x.text, 'rows="4" maxlength="2000" required')),
+            body: field('Titel', inp('title', x.title, 'maxlength="120" placeholder="z. B. Visum"')) + field('Text', area('text', x.text, 'rows="4" maxlength="2000" required data-fmt')),
             done: f => {
                 const t = val(f, 'text');
                 if (!t) { alert('Bitte einen Text eingeben.'); return false; }

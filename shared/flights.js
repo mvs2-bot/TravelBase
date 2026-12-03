@@ -83,7 +83,7 @@
                     ${end(f.to, 'to', f.from)}
                 </div>
                 ${stopDetail ? `<div class="flc-note">${ic('clock')}${stopDetail}</div>` : ''}
-                ${f.note ? `<div class="flc-note">${ic('info')}${esc(f.note)}</div>` : ''}
+                ${f.note ? `<div class="flc-note">${ic('info')}<div>${window.TB && TB.fmt ? TB.fmt(f.note) : esc(f.note)}</div></div>` : ''}
                 ${f.airline || nos.length ? `<div class="flc-airline">${ic(modeIcon)}<span>${esc(f.airline || '')}</span>${nos.map(n => `<span class="flc-no">${esc(n)}</span>`).join('')}</div>` : ''}
                 ${f.booking ? `<div class="flc-booking"><span>Buchung</span><code>${esc(f.booking)}</code><button type="button" class="pl-copy" data-copy="${esc(f.booking)}" aria-label="Buchungscode kopieren: ${esc(f.booking)}" title="Kopieren">${ic('copy')}</button></div>` : ''}
                 ${who.length || cost || status || tail ? `<div class="flc-foot">
