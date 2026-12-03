@@ -1481,7 +1481,8 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
 
 /* ---------- Desktop (17.11.2026): Seitenleiste mit allen Bereichen, Etappen mit Karte daneben ---------- */
 .d-side, .pl-sidemap { display: none; }
-@media (min-width: 1200px) {
+/* Seitenleiste ab 768 px (trip-mobile.js desktopNav); 768–1199 px schmal als Symbol-Leiste (body.d-rail, siehe unten) */
+@media (min-width: 768px) {
     body.d-sidebar { padding-left: 252px; }
     body.d-sidebar .wrap, body.d-sidebar .sticky-header > * { max-width: 1600px; } /* große Bildschirme: Breite nutzen */
     body.d-sidebar .tabs { display: none; }
@@ -1489,6 +1490,8 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
     body.d-sidebar:not(.tb-loading) .d-side { display: flex; }
     .d-side { flex-direction: column; gap: 1px; position: fixed; z-index: 1001; left: 16px; top: 16px; bottom: 16px; width: 220px; overflow-y: auto;
         padding: 12px 10px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .d-side-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .d-side .d-rail-tg { display: none; }
     .d-side-home { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); font-weight: 500; text-decoration: none; color: var(--p1); padding: 4px 8px 2px; }
     .d-side-home .ic { width: 15px; height: 15px; }
     .d-side-t { font-size: var(--fs-m); font-weight: 700; color: var(--ink); padding: 4px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--sep); line-height: 1.3; }
@@ -1507,6 +1510,30 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
     .d-side button.d-main > span { display: flex; flex-direction: column; white-space: normal; }
     .d-side button.d-main b { font-weight: 700; font-size: var(--fs-m); }
     .d-side button.d-main small { font-size: var(--fs-xs); font-weight: 500; opacity: .8; }
+}
+/* Tablet / schmales Fenster (768–1199 px): Symbol-Leiste statt Reiter + Menü-Blatt. Gleiche Gruppen und Farben wie die volle Leiste,
+   Namen als Tooltip; .d-rail-tg klappt die volle Leiste über den Inhalt auf (body.d-open). */
+@media (min-width: 768px) and (max-width: 1199.98px) {
+    body.d-sidebar.d-rail { padding-left: 88px; }
+    body.d-rail .d-side { left: 12px; top: 12px; bottom: 12px; width: 60px; padding: 8px 6px; align-items: stretch; overflow-x: hidden;
+        transition: width .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s; }
+    body.d-rail .d-side-top { flex-direction: column-reverse; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--sep); }
+    body.d-rail .d-side .d-rail-tg { display: flex; justify-content: center; color: var(--mute); }
+    body.d-rail .d-side-home { justify-content: center; width: 100%; padding: 8px 0; border-radius: 10px; }
+    body.d-rail .d-side-home:hover { background: var(--hover); }
+    body.d-rail .d-side-home .ic { width: 18px; height: 18px; }
+    body.d-rail:not(.d-open) .d-side-home > span, body.d-rail:not(.d-open) .d-side-t, body.d-rail:not(.d-open) .d-side button > span { display: none; }
+    body.d-rail:not(.d-open) .d-side button { justify-content: center; padding: 9px 0; }
+    body.d-rail:not(.d-open) .d-side button.d-main { margin: 2px 0 8px; padding: 10px 0; }
+    body.d-rail:not(.d-open) .d-side .d-sec { padding-left: 0; margin: 2px 0; }
+    /* Gruppenüberschrift wird zum farbigen Strich */
+    body.d-rail:not(.d-open) .d-side .d-sec .d-grp { font-size: 0; padding: 8px 0 6px; justify-content: center; }
+    body.d-rail:not(.d-open) .d-side .d-sec .d-grp::before { width: 20px; height: 3px; border-radius: 3px; opacity: .7; }
+    body.d-rail:not(.d-open) .d-side .d-sec::before { display: none; }
+    body.d-rail.d-open .d-side { width: 240px; padding: 12px 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .22); }
+    body.d-rail.d-open .d-side-top { flex-direction: row; border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
+    body.d-rail.d-open .d-side-home { justify-content: flex-start; width: auto; padding: 4px 8px 2px; }
+    body.d-rail.d-open .d-side .d-rail-tg { width: auto; padding: 8px; }
 }
 @media (min-width: 1100px) {
     #stops.pl-split.on { display: grid; grid-template-columns: minmax(440px, 600px) minmax(0, 1fr); gap: 16px; align-items: start; }

@@ -188,10 +188,11 @@
         if (sideBuild) sideBuild();
     }
 
-    /* Desktop (ab 1200 px): alle Bereiche als Seitenleiste links – ein Klick statt Reiter + Menü.
-       Die Leiste spiegelt die .pop-btn der Seite (Klick löst den Original-Knopf aus, aktiver Bereich wird mitgezogen). */
+    /* Ab Tablet (768 px): alle Bereiche als Seitenleiste links – ein Klick statt Reiter + Menü.
+       768–1199 px schmale Symbol-Leiste (body.d-rail), Knopf .d-rail-tg klappt sie über den Inhalt auf (body.d-open);
+       ab 1200 px volle Leiste. Die Leiste spiegelt die .pop-btn der Seite (Klick löst den Original-Knopf aus, aktiver Bereich wird mitgezogen). */
     function desktopNav() {
-        const dq = matchMedia('(min-width: 1200px)');
+        const dq = matchMedia('(min-width: 768px)'), rq = matchMedia('(min-width: 768px) and (max-width: 1199.98px)');
         const src = () => [...document.querySelectorAll('.nav-popover .pop-btn[data-t]')].filter(b => !b.hidden && b.style.display !== 'none');
         const side = document.createElement('nav');
         side.className = 'd-side'; side.setAttribute('aria-label', 'Bereiche der Reise');
@@ -199,7 +200,7 @@
         let sig = '';
         /* Route (Zeitstrahl der Stationen, wie am Handy) als eigener Eintrag direkt nach der Karte */
         const hasRoute = () => (data.route || []).length > 0;
-        const routeBtn = () => `<button type="button" data-route="1">${ic('pin')}<span>Route</span></button>`;
+        const routeBtn = () => `<button type="button" data-route="1" title="Route">${ic('pin')}<span>Route</span></button>`;
         const build = () => {
             const bs = src(), txt = b => [...b.childNodes].filter(n => n !== b.querySelector('span')).map(n => n.textContent).join('').trim();
             const now = bs.map(b => b.dataset.t + ':' + txt(b)).join('|') + (hasRoute() ? '|route' : '');
@@ -208,10 +209,12 @@
                 const title = (document.getElementById('tripTitle') || {}).textContent || '';
                 /* gleiche Gruppen und Reihenfolge wie die Übersicht am Handy (rowsFor): Etappen oben, dann Reise · Organisation · Infos */
                 const btnOf = id => bs.find(b => b.dataset.t === id), items = rowsFor();
-                const one = i => i.id === 'route' ? routeBtn() : `<button type="button" data-t="${esc(i.id)}">${(btnOf(i.id).querySelector('span') || {}).innerHTML || ''}<span>${esc(i.label)}</span></button>`;
+                const one = i => i.id === 'route' ? routeBtn() : `<button type="button" data-t="${esc(i.id)}" title="${esc(i.label)}">${(btnOf(i.id).querySelector('span') || {}).innerHTML || ''}<span>${esc(i.label)}</span></button>`;
                 const main = btnOf('stops');
-                side.innerHTML = `<a class="d-side-home" href="../">${ic('chevronLeft')}Alle Reisen</a>${title ? `<div class="d-side-t">${esc(title)}</div>` : ''}`
-                    + (main ? `<button type="button" class="d-main" data-t="stops">${(main.querySelector('span') || {}).innerHTML || ''}<span><b>${esc(txt(main))}</b><small>${esc(MAIN_HINT)}</small></span></button>` : '')
+                side.innerHTML = `<div class="d-side-top"><a class="d-side-home" href="../" title="Alle Reisen">${ic('chevronLeft')}<span>Alle Reisen</span></a>`
+                    + `<button type="button" class="d-rail-tg" aria-expanded="false" aria-label="Seitenleiste aufklappen" title="Seitenleiste aufklappen">${ic('list')}</button></div>`
+                    + `${title ? `<div class="d-side-t">${esc(title)}</div>` : ''}`
+                    + (main ? `<button type="button" class="d-main" data-t="stops" title="${esc(txt(main))}">${(main.querySelector('span') || {}).innerHTML || ''}<span><b>${esc(txt(main))}</b><small>${esc(MAIN_HINT)}</small></span></button>` : '')
                     + GROUPS.map(([g, name]) => { const L = items.filter(i => i.group === g && i.id !== 'stops' && (i.id === 'route' || btnOf(i.id))); return L.length ? `<div class="d-sec" data-g="${g}"><div class="d-grp">${name}</div>` + L.map(one).join('') + '</div>' : ''; }).join('');
             }
             const inRoute = document.body.classList.contains('m-route');
@@ -220,10 +223,13 @@
             side.querySelectorAll('button[data-t]').forEach(x => { const o = bs.find(b => b.dataset.t === x.dataset.t); x.classList.toggle('on', !inRoute && !!(o && o.classList.contains('on'))); });
             const r = side.querySelector('[data-route]');
             if (r) r.classList.toggle('on', inRoute);
-            document.body.classList.toggle('d-sidebar', dq.matches && bs.length > 1);
+            const on = dq.matches && bs.length > 1;
+            document.body.classList.toggle('d-sidebar', on);
+            document.body.classList.toggle('d-rail', on && rq.matches);
+            if (!(on && rq.matches)) openRail(false);
             decoratePop();
         };
-        /* Menü (Tablet/kleiner Desktop ohne Seitenleiste): gleiche Gruppen per CSS-order, dazu „Route“ nach der Karte */
+        /* Menü (Handy bzw. ohne Seitenleiste): gleiche Gruppen per CSS-order, dazu „Route“ nach der Karte */
         const decoratePop = () => {
             const links = document.querySelector('.nav-popover .popover-links');
             if (!links) return;
@@ -252,7 +258,18 @@
             /* anderer Bereich über Reiter oder Menü: Route verlassen */
             if (e.target.closest('.tabs .tab[data-t], .pop-btn[data-t]')) { document.body.classList.remove('m-route'); later(); }
         });
+        /* schmale Leiste aufklappen (überlagert den Inhalt); schließt nach der Auswahl, per Escape oder Klick daneben */
+        const openRail = v => {
+            if (document.body.classList.contains('d-open') === v) return;
+            document.body.classList.toggle('d-open', v);
+            const tg = side.querySelector('.d-rail-tg');
+            if (tg) { tg.setAttribute('aria-expanded', String(v)); tg.setAttribute('aria-label', v ? 'Seitenleiste einklappen' : 'Seitenleiste aufklappen'); tg.title = tg.getAttribute('aria-label'); }
+        };
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('d-open')) { openRail(false); const tg = side.querySelector('.d-rail-tg'); if (tg) tg.focus(); } });
+        document.addEventListener('click', e => { if (document.body.classList.contains('d-open') && !side.contains(e.target)) openRail(false); });
         side.addEventListener('click', e => {
+            if (e.target.closest('.d-rail-tg')) { openRail(!document.body.classList.contains('d-open')); return; }
+            openRail(false);
             if (e.target.closest('[data-route]')) { goRoute(); build(); return; }
             const x = e.target.closest('button[data-t]');
             if (!x) return;
@@ -268,6 +285,7 @@
         const tt = document.getElementById('tripTitle');
         if (tt) new MutationObserver(() => { sig = ''; later(); }).observe(tt, { childList: true, characterData: true, subtree: true });
         dq.addEventListener('change', build);
+        rq.addEventListener('change', build);
         sideBuild = later;
         build();
     }
