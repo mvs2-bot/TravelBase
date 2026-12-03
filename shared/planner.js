@@ -1171,7 +1171,6 @@
         const gen = p && !p.rows.length && m.start && m.end && !(L.on && L.start);
         return `<div class="pl-toolbar">
             <button type="button" class="btn-action" data-pl="row-add" data-plan="${esc(planId)}">${ic('plus')}Tag hinzufügen</button>
-            ${p && plansOf().length > 1 ? `<button type="button" class="btn-action" data-pl="plan-name" data-plan="${esc(planId)}">${ic('pencil')}Umbenennen</button>` : ''}
             ${byLegs && p && !p.legs ? `<button type="button" class="btn-action ok" data-pl="days-legs" data-plan="${esc(planId)}">${ic('wand')}Tage aus den Etappen anlegen (${L.total + 1} Tage)</button>` : ''}
             ${byLegs && p && p.legs ? `<span class="note pl-legs-on">${ic('route')}Folgt den Etappen – Nächte bei den Stopps ändern</span>` : ''}
             ${gen ? `<button type="button" class="btn-action ok" data-pl="days-gen" data-plan="${esc(planId)}">${ic('wand')}${dn(m.end) - dn(m.start) + 1} leere Tage anlegen: ${fmt(m.start)} – ${fmt(m.end)}</button>` : ''}
@@ -1436,12 +1435,11 @@
     /* Für „In Ablauf übernehmen“ (shared/activities.js): alle Tage als Auswahl, auch Etappen-Tage ohne Eintrag */
     function dayOptions() {
         const out = [];
-        const multi = plansOf().length > 1;
         ablauf().forEach(x => {
             if (x.virtual) { out.push({ ref: `${x.plan}:@${x.iso}`, iso: x.iso, label: [`Tag ${x.v.day}`, fmt(x.iso), x.name].filter(Boolean).join(' · ') }); return; }
             const p = planById(x.plan), r = x.r;
             ensureIds(p.rows);
-            out.push({ ref: `${p.id}:${r._id}`, iso: x.iso, label: [p.title && multi ? p.title.replace(/^(Möglicher Ablauf|Tagesplan) /, '') : '', r.day, fmt(R.from(r)) || r.date, R.title(r)].filter(Boolean).join(' · ') });
+            out.push({ ref: `${p.id}:${r._id}`, iso: x.iso, label: [r.day, fmt(R.from(r)) || r.date, R.title(r)].filter(Boolean).join(' · ') });
         });
         return out;
     }
@@ -2140,7 +2138,6 @@
             case 'fab-tr': closeFab(); return editTransport(null);
             case 'go-stops': { const t = document.querySelector('.tabs .tab[data-t="stops"], .pop-btn[data-t="stops"]'); if (t) t.click(); return; }
             case 'info-del': { const x = (raw().infos || [])[i]; if (x && editable() && confirm(`„${stripTags(x.title || x.text).slice(0, 60)}“ löschen?`)) commit(['infos'], () => raw().infos.splice(i, 1)); return; }
-            case 'plan-name': return editPlanName(b.dataset.plan);
             case 'gap-add': return addAt(b.dataset.at != null ? +b.dataset.at : null, b.dataset.k, b.dataset.n);
             case 'fab-acc': closeFab(); return editStation((groups()[0] || {}).id, null);
             case 'people': return editPeople();
@@ -2312,22 +2309,6 @@
         if (tf && ts) plusAdd(tf, ts, 'Neues To-Do');
         const pbox = document.querySelector('#pack .pack-add-form') && document.querySelector('#pack .pack-add-form').closest('.box');
         if (pbox) { const row = packSearch(pbox); if (row) plusAdd(pbox.querySelector('.pack-add-form'), row, 'Neuer Gegenstand'); }
-    }
-    /* ---------- Name eines Tagesplans (plans[].title / tabLabel) ---------- */
-    function editPlanName(planId) {
-        if (!editable()) return;
-        const p = planById(planId);
-        if (!p) return;
-        sheet({
-            title: 'Tagesplan umbenennen',
-            body: field('Name', inp('title', p.title, 'maxlength="80" required placeholder="z. B. Tagesplan Peru"'))
-                + field('Kurzname im Menü (optional)', inp('tab', p.tabLabel && p.tabLabel !== p.title ? p.tabLabel : '', 'maxlength="40" placeholder="wie der Name"')),
-            done: f => {
-                const t = val(f, 'title');
-                if (!t) { alert('Bitte einen Namen eingeben.'); return false; }
-                commit([H.planKey], () => { const q = planById(planId); q.title = t; q.tabLabel = val(f, 'tab') || t; });
-            }
-        });
     }
     /* Ablauf-Karten (Handy): Wischen nach links zeigt Bearbeiten / Löschen; die Karten tragen dafür ihren Bearbeiten-Knopf */
     function swipeCards() {
