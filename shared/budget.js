@@ -1,4 +1,4 @@
-/* TravelBase – Budget & Kostensplit (Bereich #budget)
+/* TravelBase – Ausgaben & Kosten (Bereich #budget, früher „Budget & Kostensplit“)
    TBBudget.init(host) baut den Bereich in <div id="budget" class="pane"> und lädt die Ausgaben (Tabelle travelbase_expenses,
    nur admin/member – Gäste sehen den Bereich nicht, RLS sperrt sie zusätzlich).
    host = {
@@ -7,6 +7,8 @@
      stations() → [Unterkunft, …]          flach; genutzt: price, currency, hotel|name|title, checkin|from, status
      flights()  → [Transport, …]            genutzt: price_value, currency, label, from/to (code, city, date), mode, planned, info
      others()   → [Sonstige Buchung, …]     genutzt: price, currency, title, kind, date, status (optional)
+     range() → { start, end }              Reisezeitraum (ISO) für „Tag n“, Ø pro Reisetag und die Tagesbalken
+     colors() → { kategorie: '#rrggbb' } | undefined, setColors(obj|null)   eigene Kategorie-Farben (budgetColors, admin/member)
      main() → [Schlüssel] | undefined, setMain(list)   Hauptpersonen (Daten budgetMain, fehlt = alle; nur Admins ändern):
               nur sie bekommen eine große Karte mit Kategorien, alle anderen stehen eingeklappt unter „Weitere Personen“
    }
@@ -27,13 +29,15 @@
     const CATS = [['flights', 'Flüge', 'plane'], ['accommodation', 'Unterkünfte', 'bed'], ['transport', 'Transport', 'bus'],
                   ['activities', 'Aktivitäten', 'ticket'], ['food', 'Essen & Trinken', 'utensils'], ['visa_other', 'Visa & Sonstiges', 'doc']];
     const CAT = Object.fromEntries(CATS.map(([k, l, i]) => [k, { l, i }]));
+    /* Vorgabefarben der Kategorien (überschreibbar je Reise über budgetColors) */
+    const DEF_COL = { flights: '#5856d6', accommodation: '#c2410c', transport: '#0e7490', activities: '#d97706', food: '#db2777', visa_other: '#6b7280' };
     const CURS = ['EUR', 'USD', 'THB', 'LKR', 'PEN', 'CLP', 'BOB', 'ARS', 'COP', 'MXN', 'GTQ', 'CRC', 'GBP', 'CHF', 'NOK', 'SEK', 'DKK', 'ISK', 'CZK', 'HUF', 'JPY', 'VND', 'IDR', 'AUD', 'NZD'];
     const SYM = { '€': 'EUR', 'EURO': 'EUR', '$': 'USD', 'US$': 'USD', '฿': 'THB', '£': 'GBP', 'S/': 'PEN', 'S/.': 'PEN', 'RS': 'LKR', 'LKR': 'LKR', 'FR.': 'CHF' };
     const FIELDS = 'id, title, category, amount, currency, exchange_rate_eur, paid_by, split_with, expense_date, is_planned, linked_ref, note, created_at';
     const q = async p => { const { data, error } = await TB.withTimeout(p, 12000); if (error) throw error; return data; };
 
     let H = null, rows = [], online = false, state = 'load', errMsg = '', root = null;
-    const filt = { cat: '', person: '', status: '' }, sort = { k: 'date', dir: -1 };
+    const filt = { cats: [], person: '', status: '', day: '' }, sort = { k: 'date', dir: -1 };
 
     /* ---------- Rechnen ---------- */
     const persons = () => (H && H.persons ? H.persons() : []) || [];
@@ -115,13 +119,13 @@
             const c = TB.cacheGet(CK());
             if (TB.isNetErr(e) && c) { rows = c; state = 'offline'; }
             else if (TB.isNetErr(e)) { rows = []; state = 'offline'; }
-            else { rows = []; state = 'error'; errMsg = missingTable(e) ? 'Die Budget-Tabelle ist in der Datenbank noch nicht eingerichtet (SQL-Update travelbase_budget in supabase-core fehlt).' : TB.errorText(e); console.error('Budget laden', e); }
+            else { rows = []; state = 'error'; errMsg = missingTable(e) ? 'Die Ausgaben-Tabelle ist in der Datenbank noch nicht eingerichtet (SQL-Update travelbase_budget in supabase-core fehlt).' : TB.errorText(e); console.error('Budget laden', e); }
         }
         render();
     }
     function editable() {
         if (online && navigator.onLine) return true;
-        alert('📴 Offline – Budget-Änderungen sind gerade nicht möglich. Bitte später erneut versuchen.');
+        alert('📴 Offline – Änderungen an den Ausgaben sind gerade nicht möglich. Bitte später erneut versuchen.');
         return false;
     }
     async function write(fn) {
@@ -132,136 +136,328 @@
         }
     }
 
-    /* ---------- Anzeige ---------- */
-    function visible() {
+    /* ---------- Anzeige ----------
+       Kopf: Titel, Filter (aufklappbar: Person · Kategorie · Status · Tag), Reiter Überblick · Tag für Tag · Kategorien · Ausgaben · Ausgleich.
+       Person gewählt = Ansicht dieser Person: Beträge sind ihr Anteil, „bezahlt“ aus ihrer Sicht (wie früher das Personen-Sheet).
+       Diagramme sind SVG in echter Pixelbreite (drawCharts nach jedem render und bei Größenänderung), nie breiter als der Platz. */
+    const TABS = [['over', 'Überblick', 'Überblick', 'pie'], ['days', 'Tag für Tag', 'Tage', 'calendar'], ['cats', 'Kategorien', 'Kategorien', 'tag'], ['list', 'Ausgaben', 'Ausgaben', 'list'], ['settle', 'Ausgleich', 'Ausgleich', 'scale']];
+    const TAB_KEY = 'tb_budget_tab';
+    let tab = (() => { try { const t = localStorage.getItem(TAB_KEY); return TABS.some(x => x[0] === t) ? t : 'over'; } catch (e) { return 'over'; } })();
+    let fOpen = false, openId = null, fsKind = null, lastW = 0;
+    const catOf = r => CAT[r.category] ? r.category : 'visa_other';
+    const catCol = k => { const c = H && H.colors && H.colors(); return col(c && c[k], DEF_COL[k] || DEF_COL.visa_other); };
+    /* Sicht einer Person auf eine Ausgabe: [Klasse, Text] */
+    function pState(r, k) {
+        const m = mode(r), x = parts(r).find(y => y.person === k);
+        if (m === 'open' || (m === 'one' && r.is_planned)) return ['plan', 'Offen'];
+        if (m === 'each') return x && x.paid ? ['paid', 'Bezahlt'] : ['plan', 'Offen'];
+        if (r.paid_by === k) return ['paid', x ? 'Ausgelegt' : 'Für andere ausgelegt'];
+        return x && x.paid ? ['paid', 'Zurückgezahlt'] : ['owe', `Schuldet ${pName(r.paid_by)}`];
+    }
+    /* Betrag und bezahlter Teil in der aktuellen Ansicht (gesamt oder Anteil der gewählten Person) */
+    const val = r => filt.person ? shares(r)[filt.person] || 0 : eur(r);
+    const valPaid = r => filt.person ? (pState(r, filt.person)[0] === 'paid' ? val(r) : 0) : paidEur(r);
+    const stOf = r => { if (filt.person) { const s = pState(r, filt.person); return [s[0] === 'paid' ? 'paid' : s[0], s[1]]; } const p = paidEur(r), t = eur(r); return p >= t - 0.004 && mode(r) !== 'open' ? ['paid', 'Bezahlt'] : p > 0.004 ? ['part', 'Teilweise'] : ['plan', 'Geplant']; };
+    function visible(skip = '') {
         const st = r => !parts(r).length ? 'none' : paidEur(r) >= eur(r) - 0.004 && mode(r) !== 'open' ? 'paid' : 'planned';
-        return rows.filter(r => (!filt.cat || r.category === filt.cat) && (!filt.status || (filt.status === 'none' ? !parts(r).length : st(r) === filt.status))
+        return rows.filter(r => (skip === 'cat' || !filt.cats.length || filt.cats.includes(catOf(r)))
+            && (!filt.status || (filt.status === 'none' ? !parts(r).length : st(r) === filt.status))
+            && (skip === 'day' || !filt.day || (filt.day === '-' ? !r.expense_date : r.expense_date === filt.day))
             && (!filt.person || r.paid_by === filt.person || (shares(r)[filt.person] || 0) > 0.004));
     }
     function sorted(list) {
-        const v = { date: r => r.expense_date || '9999', title: r => strip(r.title).toLowerCase(), cat: r => (CAT[r.category] || {}).l || '', eur, paid: r => pName(r.paid_by || ''), status: r => paidEur(r) / (eur(r) || 1) }[sort.k] || (r => r.expense_date || '');
+        const v = { date: r => r.expense_date || '9999', title: r => strip(r.title).toLowerCase(), cat: r => CAT[catOf(r)].l, eur: val, paid: r => pName(r.paid_by || ''), status: r => paidEur(r) / (eur(r) || 1) }[sort.k] || (r => r.expense_date || '');
         return list.slice().sort((a, b) => { const x = v(a), y = v(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; });
     }
+    const sum = l => l.reduce((n, r) => n + val(r), 0);
     const dot = k => `<i class="bd-dot" style="background:${esc(pColor(k))}"></i>`;
+    const cdot = k => `<i class="bd-dot" style="background:${esc(catCol(k))}"></i>`;
     const settleList = (list, cls = '') => list.length
         ? `<ul class="bd-settle ${cls}">${list.map(s => `<li>${dot(s.from)}<b>${esc(pName(s.from))}</b><span>schuldet</span>${dot(s.to)}<b>${esc(pName(s.to))}</b><em>${esc(money(s.amount))}</em></li>`).join('')}</ul>`
         : `<p class="note bd-even ${cls}">${ic('checkCircle')}Alles ausgeglichen.</p>`;
+    const short = v => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(v) + ' €';
+    /* Reisezeitraum (host.range → { start, end }), sonst aus den Daten */
+    function span() {
+        const g = H && H.range ? H.range() || {} : {};
+        const start = ISO.test(g.start || '') ? g.start : '', end = ISO.test(g.end || '') ? g.end : start;
+        return { start, end: end && end >= start ? end : start };
+    }
+    const addD = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const nDays = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5) + 1;
+    const dayTag = iso => { const { start, end } = span(); if (!iso) return 'ohne Datum'; if (!start) return ''; if (iso < start) return 'vor der Reise'; if (iso > end) return 'nach der Reise'; return `Tag ${nDays(start, iso)}`; };
+    /* Balken des Tagesdiagramms: mit Reisezeitraum „vorher“ · jeder Reisetag · „nachher“, sonst die Tage mit Ausgaben */
+    function dayBuckets(list) {
+        const { start, end } = span(), dated = list.filter(r => ISO.test(r.expense_date || ''));
+        const b = [];
+        if (start) {
+            const pre = dated.filter(r => r.expense_date < start), post = dated.filter(r => r.expense_date > end);
+            if (pre.length) b.push({ key: 'pre', label: 'vorher', rows: pre });
+            for (let d = start; d <= end && b.length < 400; d = addD(d, 1)) b.push({ key: d, label: `${d.slice(8, 10)}.${d.slice(5, 7)}.`, rows: dated.filter(r => r.expense_date === d) });
+            if (post.length) b.push({ key: 'post', label: 'nachher', rows: post });
+        } else {
+            const ds = [...new Set(dated.map(r => r.expense_date))].sort();
+            if (ds.length && nDays(ds[0], ds[ds.length - 1]) <= 120) for (let d = ds[0]; d <= ds[ds.length - 1]; d = addD(d, 1)) b.push({ key: d, label: `${d.slice(8, 10)}.${d.slice(5, 7)}.`, rows: dated.filter(r => r.expense_date === d) });
+            else ds.forEach(d => b.push({ key: d, label: `${d.slice(8, 10)}.${d.slice(5, 7)}.`, rows: dated.filter(r => r.expense_date === d) }));
+        }
+        return b;
+    }
+    const isDayKey = k => ISO.test(k);
+    /* ---------- Diagramme ---------- */
+    function donutSvg(list, size) {
+        const g = CATS.map(([k]) => [k, sum(list.filter(r => catOf(r) === k))]).filter(x => x[1] > 0.004).sort((a, b) => b[1] - a[1]);
+        const tot = g.reduce((n, x) => n + x[1], 0), c = size / 2, R = size / 2 - 2, rr = R * .64;
+        let a = -Math.PI / 2;
+        const p = (r0, an) => `${(c + r0 * Math.cos(an)).toFixed(2)} ${(c + r0 * Math.sin(an)).toFixed(2)}`;
+        const arcs = g.length === 1 ? `<circle cx="${c}" cy="${c}" r="${(R + rr) / 2}" fill="none" stroke="${esc(catCol(g[0][0]))}" stroke-width="${R - rr}" class="bd-hit" data-bd="cat" data-k="${g[0][0]}"/>`
+            : g.map(([k, v]) => {
+                const a2 = a + v / tot * Math.PI * 2, big = a2 - a > Math.PI ? 1 : 0, on = !filt.cats.length || filt.cats.includes(k);
+                const d = `M${p(R, a)}A${R} ${R} 0 ${big} 1 ${p(R, a2)}L${p(rr, a2)}A${rr} ${rr} 0 ${big} 0 ${p(rr, a)}Z`; a = a2;
+                return `<path d="${d}" fill="${esc(catCol(k))}" class="bd-hit${on ? '' : ' dim'}" data-bd="cat" data-k="${k}"><title>${esc(CAT[k].l)}: ${esc(money(v))}</title></path>`;
+            }).join('');
+        const shown = filt.cats.length ? list.filter(r => filt.cats.includes(catOf(r))) : list;
+        return { g, tot, svg: `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Anteile nach Kategorie">${arcs}
+            <text x="${c}" y="${c - 4}" text-anchor="middle" class="bd-ax">${filt.cats.length ? 'Auswahl' : filt.person ? 'Anteil' : 'Gesamt'}</text>
+            <text x="${c}" y="${c + 15}" text-anchor="middle" class="bd-big">${esc(short(sum(shown)))}</text></svg>` };
+    }
+    function drawDonut(el, big) {
+        const list = visible('cat'), { g, tot, svg } = donutSvg(list, big ? Math.min(320, el.clientWidth - 20, Math.max(200, window.innerHeight - 260)) : 156);
+        el.innerHTML = g.length ? `<div class="bd-donut">${svg}<ul class="bd-legend">${g.map(([k, v]) => `<li><button type="button" class="${filt.cats.includes(k) ? 'on' : ''}" data-bd="cat" data-k="${k}">${cdot(k)}<span>${esc(CAT[k].l)}</span><em>${esc(short(v))}</em><small>${Math.round(v / (tot || 1) * 100)} %</small></button></li>`).join('')}</ul></div>`
+            : '<p class="note">Keine Ausgaben für diesen Filter.</p>';
+    }
+    function drawDays(el, big) {
+        const list = visible('day'), b = dayBuckets(list);
+        if (!b.length) { el.innerHTML = '<p class="note">Noch keine Ausgaben mit Datum.</p>'; return; }
+        const W = Math.max(240, el.clientWidth), h = big ? Math.max(260, Math.min(620, window.innerHeight - 220)) : W < 500 ? 190 : 230;
+        const vals = b.map(x => sum(x.rows)), max = Math.max(1, ...vals);
+        const nice = [1, 2, 2.5, 5, 10].map(m => m * 10 ** Math.floor(Math.log10(max / 4))).find(s => max / s <= 4.5) || max / 4;
+        const top = Math.ceil(max / nice) * nice, ticks = []; for (let v = 0; v <= top + .001; v += nice) ticks.push(v);
+        const P = { l: Math.max(...ticks.map(v => short(v).length)) * 6.4 + 10, r: 6, t: 8, b: 22 }, iw = W - P.l - P.r, ih = h - P.t - P.b, bw = iw / b.length;
+        const y = v => P.t + ih * (1 - v / top);
+        const every = Math.max(1, Math.ceil(46 / bw));
+        let run = 0; const cum = vals.map(v => (run += v)), yc = v => P.t + ih * (1 - v / (run || 1));
+        const grid = ticks.map(v => `<line class="bd-gl" x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="bd-ax" x="${P.l - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${esc(short(v))}</text>`).join('');
+        const bars = b.map((x, i) => {
+            const x0 = P.l + i * bw, w = Math.max(1, Math.min(bw * .7, 28)), xb = x0 + (bw - w) / 2, on = !filt.day || filt.day === x.key, click = isDayKey(x.key);
+            let yy = y(0);
+            const segs = CATS.map(([k]) => [k, sum(x.rows.filter(r => catOf(r) === k))]).filter(z => z[1] > 0.004).map(([k, v]) => { const hh = y(0) - y(v); yy -= hh; return `<rect x="${xb.toFixed(1)}" y="${yy.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, hh - .5).toFixed(1)}" rx="1.5" fill="${esc(catCol(k))}"/>`; }).join('');
+            const lab = i % every === 0 || !click ? `<text class="bd-ax" x="${(x0 + bw / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle">${esc(x.label)}</text>` : '';
+            return `<g class="${click ? 'bd-hit' : ''}${on ? '' : ' dim'}"${click ? ` data-bd="day" data-k="${x.key}"` : ''}><rect x="${x0.toFixed(1)}" y="${P.t}" width="${bw.toFixed(1)}" height="${ih}" fill="transparent"/>${segs}<title>${esc(isDayKey(x.key) ? fmtD(x.key) : x.label)}: ${esc(money(vals[i]))}</title></g>${lab}`;
+        }).join('');
+        const line = b.length > 1 ? `<polyline class="bd-cum" points="${cum.map((v, i) => `${(P.l + i * bw + bw / 2).toFixed(1)},${yc(v).toFixed(1)}`).join(' ')}"/>` : '';
+        el.innerHTML = `<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="Ausgaben je Tag">${grid}${bars}${line}</svg>
+            <div class="bd-legend-row">${CATS.filter(([k]) => list.some(r => catOf(r) === k)).map(([k, l]) => `<span>${cdot(k)}${esc(l)}</span>`).join('')}${line ? `<span><i class="bd-cum-key"></i>Summe bis zum Tag · ${esc(money(run))}</span>` : ''}</div>`;
+    }
+    const CHARTS = { donut: ['Nach Kategorie', drawDonut], days: ['Verlauf pro Tag', drawDays] };
+    function drawCharts() {
+        if (!root) return;
+        root.querySelectorAll('[data-chart]').forEach(el => { const c = CHARTS[el.dataset.chart]; if (c) c[1](el, false); });
+        if (fsKind) { const d = document.querySelector('.bd-full .bd-full-body'); if (d) CHARTS[fsKind][1](d, true); }
+        lastW = root.clientWidth;
+    }
+    const chartBox = (kind, extra = '') => `<div class="box bd-chart-box"><div class="mh"><h2>${ic(kind === 'days' ? 'calendar' : 'pie')}${CHARTS[kind][0]}</h2>
+        <button type="button" class="bd-fs-btn" data-bd="fs" data-k="${kind}" aria-label="${CHARTS[kind][0]} im Vollbild" title="Vollbild">${ic('expand')}</button></div>
+        <div class="bd-chart" data-chart="${kind}"></div>${extra}</div>`;
+    /* Vollbild: eigenes <dialog>, Diagramm in voller Größe, Antippen filtert wie auf der Seite */
+    function openFull(kind) {
+        let d = document.querySelector('dialog.bd-full');
+        if (!d) {
+            d = document.createElement('dialog'); d.className = 'bd-full';
+            d.addEventListener('close', () => { fsKind = null; d.remove(); });
+            d.addEventListener('click', onClick);
+            document.body.appendChild(d);
+        }
+        fsKind = kind;
+        d.innerHTML = `<div class="bd-full-head"><h2>${ic(kind === 'days' ? 'calendar' : 'pie')}${CHARTS[kind][0]}</h2><button type="button" class="bd-fs-btn" data-bd="fsclose" aria-label="Vollbild schließen">${ic('shrink')}</button></div>
+            <div class="bd-full-chips"></div><div class="bd-full-body"></div>`;
+        if (!d.open) d.showModal();
+        fullChips(); CHARTS[kind][1](d.querySelector('.bd-full-body'), true);
+    }
+    function fullChips() { const c = document.querySelector('.bd-full .bd-full-chips'); if (c) c.innerHTML = activeChips(); }
+    /* aktive Filter als Chips (Antippen entfernt den Filter) */
+    function activeChips() {
+        const a = [];
+        if (filt.person) a.push(['person', '', `${dot(filt.person)}Ansicht ${esc(pName(filt.person))}`]);
+        filt.cats.forEach(k => a.push(['cat', k, `${cdot(k)}${esc(CAT[k].l)}`]));
+        if (filt.status) a.push(['status', '', { planned: 'Offen', paid: 'Bezahlt', none: 'Ohne Beteiligte' }[filt.status]]);
+        if (filt.day) a.push(['day', filt.day, filt.day === '-' ? 'Ohne Datum' : esc(fmtD(filt.day))]);
+        return a.map(([t, k, l]) => `<button type="button" class="bd-chip on" data-bd="unset" data-t="${t}" data-k="${esc(k)}" aria-label="Filter entfernen">${l}${ic('x')}</button>`).join('');
+    }
 
     function render() {
         root = document.getElementById('budget');
         if (!root || !H) return;
-        const tot = rows.reduce((n, r) => n + eur(r), 0), paid = rows.reduce((n, r) => n + paidEur(r), 0), nobody = rows.filter(r => !parts(r).length).length;
-        const ps = persons(), net = balances(), st = settle(net), canW = state === 'ok';
-        tile(tot);
-        if (state === 'error') { root.innerHTML = `<div class="box"><h2>${ic('wallet')}Budget &amp; Kostensplit</h2><p class="note">${esc(errMsg)}</p></div>`; return; }
-        if (state === 'load') { root.innerHTML = `<div class="box"><h2>${ic('wallet')}Budget &amp; Kostensplit</h2><p class="note">Lade Ausgaben …</p></div>`; return; }
-        /* Kategorien */
-        const byCat = CATS.map(([k]) => { const l = rows.filter(r => r.category === k); const pd = l.reduce((n, r) => n + paidEur(r), 0); return { k, paid: pd, plan: l.reduce((n, r) => n + eur(r), 0) - pd, n: l.length }; }).filter(c => c.n);
-        const maxCat = Math.max(1, ...byCat.map(c => c.paid + c.plan));
-        const catHtml = byCat.length ? byCat.map(c => `<button type="button" class="bd-cat${filt.cat === c.k ? ' on' : ''}" data-bd="cat" data-k="${c.k}">
-                <span class="bd-cat-ic">${ic(CAT[c.k].i)}</span>
-                <span class="bd-cat-main"><span class="bd-cat-top"><b>${esc(CAT[c.k].l)}</b><em>${esc(money(c.paid + c.plan))}</em></span>
-                <span class="bd-bar" role="img" aria-label="${esc(`${money(c.paid)} bezahlt, ${money(c.plan)} geplant`)}"><i class="bd-bar-paid" style="width:${(c.paid / maxCat * 100).toFixed(1)}%"></i><i class="bd-bar-plan" style="width:${(c.plan / maxCat * 100).toFixed(1)}%"></i></span>
-                <small>${c.n} ${c.n === 1 ? 'Eintrag' : 'Einträge'}${c.plan ? ` · ${esc(money(c.plan))} geplant` : ''}</small></span></button>`).join('')
-            : '<p class="note">Noch keine Ausgaben.</p>';
-        /* je Person: Anteil (geplant + bezahlt) gesamt und je Kategorie; Ausgelegt/Saldo nur im eingeklappten Ausgleich */
-        const shareAll = {}, sharePaid = {}, shareCat = {}, cntCat = {};
-        rows.forEach(r => {
-            const t = eur(r), f = t > 0.004 ? Math.min(1, paidEur(r) / t) : 0, c = CAT[r.category] ? r.category : 'visa_other';
-            Object.entries(shares(r)).forEach(([p, v]) => {
-                shareAll[p] = (shareAll[p] || 0) + v; sharePaid[p] = (sharePaid[p] || 0) + v * f;
-                (shareCat[p] = shareCat[p] || {})[c] = (shareCat[p][c] || 0) + v;
-                if (v > 0.004) (cntCat[p] = cntCat[p] || {})[c] = (cntCat[p][c] || 0) + 1;
-            });
+        const canW = state === 'ok', ps = persons();
+        tile(rows.reduce((n, r) => n + eur(r), 0));
+        const head = `<h2>${ic('wallet')}Ausgaben &amp; Kosten</h2>`;
+        if (state === 'error') { root.innerHTML = `<div class="box">${head}<p class="note">${esc(errMsg)}</p></div>`; return; }
+        if (state === 'load') { root.innerHTML = `<div class="box">${head}<p class="note">Lade Ausgaben …</p></div>`; return; }
+        if (filt.person && !ps.some(p => p.key === filt.person) && !rows.some(r => r.paid_by === filt.person || shares(r)[filt.person])) filt.person = '';
+        const list = visible(), all = sorted(list), nobody = rows.filter(r => !parts(r).length).length;
+        const tot = sum(list), paid = list.reduce((n, r) => n + valPaid(r), 0);
+        /* je Person: Anteil gesamt und je Kategorie (im aktuellen Filter, ohne Personenfilter) */
+        const base = filt.person ? (() => { const p = filt.person; filt.person = ''; const l = visible(); filt.person = p; return l; })() : list;
+        const shareAll = {}, sharePaid = {}, shareCat = {};
+        base.forEach(r => {
+            const t = eur(r), f = t > 0.004 ? Math.min(1, paidEur(r) / t) : 0, c = catOf(r);
+            Object.entries(shares(r)).forEach(([p, v]) => { shareAll[p] = (shareAll[p] || 0) + v; sharePaid[p] = (sharePaid[p] || 0) + v * f; (shareCat[p] = shareCat[p] || {})[c] = (shareCat[p][c] || 0) + v; });
         });
-        /* ausgelegt = für andere vorgestreckt (ausgelegte Ausgabe ohne den eigenen Anteil); „jeder selbst“ zählt nicht */
         const outlay = {};
-        rows.forEach(r => {
-            if (mode(r) === 'one' && !r.is_planned && r.paid_by) { const v = eur(r) - (shares(r)[r.paid_by] || 0); if (v > 0.004) outlay[r.paid_by] = (outlay[r.paid_by] || 0) + v; }
-        });
+        rows.forEach(r => { if (mode(r) === 'one' && !r.is_planned && r.paid_by) { const v = eur(r) - (shares(r)[r.paid_by] || 0); if (v > 0.004) outlay[r.paid_by] = (outlay[r.paid_by] || 0) + v; } });
+        const net = balances(), st = settle(net);
         const keys = [...new Set([...ps.map(p => p.key), ...Object.keys(shareAll), ...Object.keys(outlay)])];
         const mains = keys.filter(isMain), others = keys.filter(k => !isMain(k));
         const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, v / m * 100)) : 0).toFixed(1);
         const personCard = k => {
-            const all = shareAll[k] || 0, pd = Math.min(all, sharePaid[k] || 0);
+            const a = shareAll[k] || 0, pd = Math.min(a, sharePaid[k] || 0);
             const cats = CATS.map(([c]) => [c, (shareCat[k] || {})[c] || 0]).filter(([, v]) => v > 0.004).sort((x, y) => y[1] - x[1]);
-            const maxC = Math.max(0.01, ...cats.map(([, v]) => v));
-            return `<div class="bd-person" role="button" tabindex="0" data-bd="person" data-k="${esc(k)}" aria-label="${esc(`Details für ${pName(k)}`)}">
-                <div class="bd-p-top"><span class="bd-p-name">${dot(k)}<b>${esc(pName(k))}</b>${ic('chevronRight')}</span><em>${esc(money(all))}</em></div>
-                ${all > 0.004 ? `<span class="bd-bar" role="img" aria-label="${esc(`${money(pd)} bezahlt, ${money(all - pd)} geplant`)}"><i class="bd-bar-paid" style="width:${pct(pd, all)}%"></i><i class="bd-bar-plan" style="width:${pct(all - pd, all)}%"></i></span>
-                <small class="bd-p-sub">${esc(money(pd))} bezahlt${all - pd > 0.004 ? ` · ${esc(money(all - pd))} geplant` : ''}</small>` : '<small class="bd-p-sub">Noch keine Ausgaben.</small>'}
-                ${cats.length ? `<ul class="bd-pc">${cats.map(([c, v]) => `<li><span class="bd-pc-ic">${ic(CAT[c].i)}</span><span class="bd-pc-l">${esc(CAT[c].l)}${(cntCat[k] || {})[c] ? ` <small>${(cntCat[k] || {})[c]}</small>` : ''}</span><span class="bd-pc-bar"><i style="width:${pct(v, maxC)}%"></i></span><em>${esc(money(v))}</em></li>`).join('')}</ul>` : ''}
-            </div>`;
+            return `<button type="button" class="bd-person${filt.person === k ? ' on' : ''}" data-bd="person" data-k="${esc(k)}" aria-pressed="${filt.person === k}" title="Ansicht für ${esc(pName(k))}">
+                <span class="bd-p-top"><span class="bd-p-name">${dot(k)}<b>${esc(pName(k))}</b></span><em>${esc(money(a))}</em></span>
+                ${a > 0.004 ? `<span class="bd-stack" role="img" aria-label="Anteile nach Kategorie">${cats.map(([c, v]) => `<i style="width:${pct(v, a)}%;background:${esc(catCol(c))}" title="${esc(CAT[c].l)}: ${esc(money(v))}"></i>`).join('')}</span>
+                <small class="bd-p-sub">${esc(money(pd))} bezahlt${a - pd > 0.004 ? ` · ${esc(money(a - pd))} offen` : ''}</small>` : '<small class="bd-p-sub">Noch keine Ausgaben.</small>'}</button>`;
         };
         const othersHtml = others.length ? `<details class="bd-fold bd-others"${filt.person && others.includes(filt.person) ? ' open' : ''}><summary>${ic('chevronRight')}<span>Weitere Personen <small>(${others.length})</small></span><em>${esc(money(others.reduce((n, k) => n + (shareAll[k] || 0), 0)))}</em></summary>
                 <ul class="bd-mini">${others.map(k => `<li class="bd-mini-btn" role="button" tabindex="0" data-bd="person" data-k="${esc(k)}">${dot(k)}<span>${esc(pName(k))}</span><em>${esc(money(shareAll[k] || 0))}</em></li>`).join('')}</ul>
-                <p class="note">Kosten dieser Personen werden hier nicht vollständig erfasst. ${H.role === 'admin' && H.setMain ? 'Auswahl über das Personen-Symbol oben.' : ''}</p></details>` : '';
-        const openSettle = st.length;
-        const settleHtml = keys.length > 1 ? `<details class="bd-fold bd-settle-box"><summary>${ic('chevronRight')}<span>Ausgelegt &amp; Ausgleich</span><small class="bd-fold-st${openSettle ? ' warn' : ''}">${openSettle ? `${openSettle} offen` : 'ausgeglichen'}</small></summary>
-                <ul class="bd-mini">${keys.map(k => { const b = r2(net[k] || 0); return `<li>${dot(k)}<span>${esc(pName(k))}</span><small>für andere ausgelegt ${esc(money(outlay[k] || 0))}</small><em class="${b > 0.004 ? 'pos' : b < -0.004 ? 'neg' : ''}">${b > 0.004 ? '+' : ''}${esc(money(b))}</em></li>`; }).join('')}</ul>
-                <h3>Wer schuldet wem?</h3>${settleList(st)}<p class="note">„Ausgelegt“ = was jemand für andere vorgestreckt hat (ohne den eigenen Anteil). Offene Ausgaben und „jeder selbst“ zählen nicht. Saldo: + bekommt Geld, − schuldet.</p></details>` : '';
-        const mainBtn = H.role === 'admin' && H.setMain && ps.length > 1 ? `<button type="button" class="ql-edit" data-bd="main" aria-label="Hauptpersonen wählen" title="Wer steht im Budget im Vordergrund?">${ic('users')}</button>` : '';
-        const personHtml = keys.length ? `${mains.length ? `<div class="bd-people">${mains.map(personCard).join('')}</div>` : ''}${othersHtml}${settleHtml}`
-            : `<p class="note">Lege in den Etappen unter „Reisende“ Personen an, um Kosten aufzuteilen.</p>`;
-        /* Liste */
-        const list = sorted(visible());
-        const th = (k, l, cls = '') => `<th class="${cls}"><button type="button" class="bd-sort${sort.k === k ? ' on' : ''}" data-bd="sort" data-k="${k}">${esc(l)}${sort.k === k ? ic(sort.dir > 0 ? 'chevronUp' : 'chevronDown') : ''}</button></th>`;
-        const stOf = r => { const p = paidEur(r), t = eur(r); return p >= t - 0.004 && !(mode(r) === 'open') ? ['paid', 'Bezahlt'] : p > 0.004 ? ['part', 'Teilweise'] : ['plan', 'Geplant']; };
-        const stPill = r => { const [c, l] = stOf(r); return `<span class="bd-st ${c}">${l}</span>`; };
-        /* Beteiligte als farbige Punkte (gefüllt = hat bezahlt bzw. Auslage, Ring = noch offen); niemand = orange Markierung */
+                <p class="note">Kosten dieser Personen werden hier nicht vollständig erfasst.${H.role === 'admin' && H.setMain ? ' Auswahl über das Personen-Symbol.' : ''}</p></details>` : '';
+        const mainBtn = H.role === 'admin' && H.setMain && ps.length > 1 ? `<button type="button" class="ql-edit" data-bd="main" aria-label="Hauptpersonen wählen" title="Wer steht im Vordergrund?">${ic('users')}</button>` : '';
+        const peopleBox = keys.length ? `<div class="box bd-pers"><div class="mh"><h2>${ic('users')}Ausgaben je Person</h2>${mainBtn}</div>
+                ${mains.length ? `<div class="bd-people">${mains.map(personCard).join('')}</div>` : ''}${othersHtml}<p class="note">Person antippen = Ansicht dieser Person (ihr Anteil, ihr Status).</p></div>`
+            : `<div class="box"><p class="note">Lege in den Etappen unter „Reisende“ Personen an, um Kosten aufzuteilen.</p></div>`;
+        /* Liste: Tabelle (ab 768 px) / Karten (Handy); Antippen klappt die Details auf */
+        const pill = r => { const [c, l] = stOf(r); return `<span class="bd-st ${c}">${esc(l)}</span>`; };
         const dots = r => {
             const ps0 = parts(r), m = mode(r);
             if (!ps0.length) return `<span class="bd-none">${ic('alert')}Niemand ausgewählt</span>`;
             return `<span class="bd-dots">${ps0.map(x => { const done = settled(r, x), t = m === 'one' && !r.is_planned ? (x.person === r.paid_by ? ' · hat ausgelegt' : done ? ' · zurückgezahlt' : ' · schuldet noch') : done ? ' · bezahlt' : ' · offen'; return `<i class="bd-pdot${done ? '' : ' open'}" style="--c:${esc(pColor(x.person))}" title="${esc(pName(x.person) + t)}"></i>`; }).join('')}</span>`;
         };
         const payTxt = r => { const m = mode(r); return m === 'each' ? `jeder selbst · ${parts(r).filter(x => x.paid).length}/${parts(r).length}` : m === 'one' ? (r.paid_by ? pName(r.paid_by) + (parts(r).length && parts(r).every(x => settled(r, x)) ? ' · beglichen' : '') : 'wer?') : 'offen'; };
-        const orig = r => r.currency !== 'EUR' ? `<small class="bd-orig">${esc(money(r.amount, r.currency))}</small>` : '';
+        const amt = r => `<b>${esc(money(val(r)))}</b>${filt.person && Math.abs(val(r) - eur(r)) > 0.004 ? `<small class="bd-orig">von ${esc(money(eur(r)))}</small>` : r.currency !== 'EUR' ? `<small class="bd-orig">${esc(money(r.amount, r.currency))}</small>` : ''}`;
+        const catPill = r => `<span class="bd-catpill"><i class="bd-cat-sw" style="background:${esc(catCol(catOf(r)))}"></i>${ic(CAT[catOf(r)].i)}${esc(CAT[catOf(r)].l)}</span>`;
         const acts = r => `<button class="icon-act sw-edit" type="button" data-bd="edit" data-id="${esc(r.id)}" aria-label="Bearbeiten" title="Bearbeiten"${canW ? '' : ' disabled'}>${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-bd="del" data-id="${esc(r.id)}" aria-label="Löschen" title="Löschen"${canW ? '' : ' disabled'}>${ic('trash')}</button>`;
-        const tableHtml = `<div class="tw bd-table"><table><thead><tr>${th('date', 'Datum')}${th('title', 'Ausgabe')}${th('cat', 'Kategorie')}${th('eur', 'Betrag', 'num')}<th>Beteiligt</th>${th('paid', 'Bezahlt von')}${th('status', 'Status')}<th></th></tr></thead><tbody>${list.map(r => `<tr class="bd-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}" data-bd="edit" data-id="${esc(r.id)}">
-                <td>${esc(fmtD(r.expense_date)) || '–'}</td>
-                <td><b>${esc(strip(r.title))}</b>${r.linked_ref ? `<span class="bd-link" title="Aus ${r.linked_ref.startsWith('st:') ? 'Unterkünften' : r.linked_ref.startsWith('ot:') ? 'Sonstigen Buchungen' : 'Transporten'} übernommen">${ic('link')}</span>` : ''}${r.note ? `<small class="bd-note">${esc(r.note)}</small>` : ''}</td>
-                <td><span class="bd-catpill">${ic((CAT[r.category] || CAT.visa_other).i)}${esc((CAT[r.category] || CAT.visa_other).l)}</span></td>
-                <td class="num"><b>${esc(money(eur(r)))}</b>${orig(r)}</td>
-                <td>${dots(r)}</td>
-                <td>${mode(r) === 'one' && r.paid_by ? dot(r.paid_by) : ''}${esc(payTxt(r))}</td><td>${stPill(r)}</td><td class="bd-acts-td">${acts(r)}</td></tr>`).join('')}</tbody></table></div>`;
-        const cardsHtml = `<ul class="bd-cards">${list.map(r => `<li class="bd-card sw-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}">
-                <button type="button" class="bd-card-main" data-bd="edit" data-id="${esc(r.id)}">
-                    <span class="bd-card-ic">${ic((CAT[r.category] || CAT.visa_other).i)}</span>
+        const detail = r => {
+            const sh = shares(r), src = r.linked_ref ? (r.linked_ref.startsWith('st:') ? 'Unterkünften' : r.linked_ref.startsWith('ot:') ? 'Sonstigen Buchungen' : 'Transporten') : '';
+            return `<div class="bd-det">
+                <dl><dt>Betrag</dt><dd><b>${esc(money(eur(r)))}</b>${r.currency !== 'EUR' ? ` · ${esc(money(r.amount, r.currency))} zu ${esc(String(+r.exchange_rate_eur || 1).replace('.', ','))}` : ''}</dd></dl>
+                <dl><dt>Datum</dt><dd>${esc(fmtD(r.expense_date) || 'ohne Datum')}${r.expense_date && dayTag(r.expense_date) ? ` · ${esc(dayTag(r.expense_date))}` : ''}</dd></dl>
+                <dl><dt>Bezahlung</dt><dd>${mode(r) === 'one' && r.paid_by ? dot(r.paid_by) : ''}${esc(mode(r) === 'one' && r.paid_by ? 'ausgelegt von ' + payTxt(r) : payTxt(r))}</dd></dl>
+                ${parts(r).length ? `<dl class="bd-det-wide"><dt>Anteile</dt><dd class="bd-det-sh">${parts(r).map(x => `<span>${dot(x.person)}${esc(pName(x.person))} ${esc(money(sh[x.person] || 0))} <small>${esc(pState(r, x.person)[1])}</small></span>`).join('')}</dd></dl>` : ''}
+                ${r.note ? `<dl class="bd-det-wide"><dt>Notiz</dt><dd class="bd-det-note">${esc(r.note)}</dd></dl>` : ''}
+                ${src ? `<dl class="bd-det-wide"><dt>Herkunft</dt><dd>${ic('link')}Aus ${src} übernommen</dd></dl>` : ''}
+                <div class="bd-det-acts"><button type="button" class="pl-d-editbtn" data-bd="edit" data-id="${esc(r.id)}"${canW ? '' : ' disabled'}>${ic('pencil')}Bearbeiten</button><button type="button" class="btn-action bd-del-btn" data-bd="del" data-id="${esc(r.id)}"${canW ? '' : ' disabled'}>${ic('trash')}Löschen</button></div></div>`;
+        };
+        const isOpen = r => String(openId) === String(r.id);
+        const trow = (r, withDate) => `<tr class="bd-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}${isOpen(r) ? ' sel' : ''}" data-bd="open" data-id="${esc(r.id)}" aria-expanded="${isOpen(r)}">
+                ${withDate ? `<td class="bd-td-date">${esc(fmtD(r.expense_date)) || '–'}</td>` : ''}
+                <td class="bd-td-title"><b>${esc(strip(r.title))}</b>${r.linked_ref ? `<span class="bd-link" title="Übernommen">${ic('link')}</span>` : ''}${r.note ? `<small class="bd-note">${esc(r.note)}</small>` : ''}</td>
+                <td>${catPill(r)}</td><td class="num">${amt(r)}</td><td>${dots(r)}</td>
+                <td>${pill(r)}<small class="bd-pay">${mode(r) === 'one' && r.paid_by ? dot(r.paid_by) : ''}${esc(payTxt(r))}</small></td><td class="bd-acts-td">${acts(r)}</td></tr>
+                ${isOpen(r) ? `<tr class="bd-detrow"><td colspan="${withDate ? 7 : 6}">${detail(r)}</td></tr>` : ''}`;
+        const thead = withDate => {
+            const th = (k, l, cls = '') => `<th class="${cls}"><button type="button" class="bd-sort${sort.k === k ? ' on' : ''}" data-bd="sort" data-k="${k}">${esc(l)}${sort.k === k ? ic(sort.dir > 0 ? 'chevronUp' : 'chevronDown') : ''}</button></th>`;
+            return `<thead><tr>${withDate ? th('date', 'Datum', 'c-date') : ''}${th('title', 'Ausgabe')}${th('cat', 'Kategorie', 'c-cat')}${th('eur', 'Betrag', 'num c-amt')}<th class="c-dots">Beteiligt</th>${th('status', 'Status · bezahlt von', 'c-st')}<th class="c-acts"></th></tr></thead>`;
+        };
+        const card = r => `<li class="bd-card sw-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}${isOpen(r) ? ' sel' : ''}">
+                <button type="button" class="bd-card-main" data-bd="open" data-id="${esc(r.id)}" aria-expanded="${isOpen(r)}">
+                    <span class="bd-card-ic" style="--cc:${esc(catCol(catOf(r)))}">${ic(CAT[catOf(r)].i)}</span>
                     <span class="bd-card-txt"><b>${esc(strip(r.title))}</b><small>${esc([fmtD(r.expense_date), mode(r) === 'each' ? `${parts(r).filter(x => x.paid).length}/${parts(r).length} bezahlt` : mode(r) === 'one' ? 'ausgelegt: ' + payTxt(r) : ''].filter(Boolean).join(' · '))}</small>${dots(r)}</span>
-                    <span class="bd-card-amt"><b>${esc(money(eur(r)))}</b>${orig(r)}${stPill(r)}</span>
-                </button><div class="sw-acts">${acts(r)}</div></li>`).join('')}</ul>`;
-        const opts = (cur, list0, all) => `<option value="">${all}</option>` + list0.map(([k, l]) => `<option value="${esc(k)}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
-        const seg = [['', 'Alle'], ['planned', 'Offen'], ['paid', 'Bezahlt'], ...(nobody ? [['none', `Ohne Beteiligte (${nobody})`]] : [])].map(([k, l]) => `<button type="button" class="f${filt.status === k ? ' on' : ''}" data-bd="status" data-k="${k}">${l}</button>`).join('');
-        const filtered = filt.cat || filt.person || filt.status;
+                    <span class="bd-card-amt">${amt(r)}${pill(r)}</span>
+                </button><div class="sw-acts">${acts(r)}</div>${isOpen(r) ? detail(r) : ''}</li>`;
+        const listHtml = l => `<div class="tw bd-table"><table>${thead(true)}<tbody>${l.map(r => trow(r, true)).join('')}</tbody></table></div><ul class="bd-cards">${l.map(card).join('')}</ul>`;
+        const empty = `<p class="note">${rows.length ? 'Keine Ausgaben für diesen Filter.' : 'Noch keine Ausgaben. Lege die erste mit „+ Ausgabe“ an oder übernimm die Preise aus Unterkünften, Transporten und Sonstigen Buchungen.'}</p>`;
+        /* Kennzahlen */
+        const { start, end } = span(), inTrip = start ? list.filter(r => r.expense_date && r.expense_date >= start && r.expense_date <= end) : [];
+        const byDay = {}; list.forEach(r => { if (r.expense_date) byDay[r.expense_date] = (byDay[r.expense_date] || 0) + val(r); });
+        const topDay = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
+        const kpi = (l, v, sub, cls = '') => `<div class="bd-kpi ${cls}"><small>${l}</small><b>${v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+        const kpis = `<div class="bd-kpis">
+                ${kpi(filt.person ? `Anteil ${esc(pName(filt.person))}` : 'Gesamt', esc(money(tot)), `${list.length} ${list.length === 1 ? 'Ausgabe' : 'Ausgaben'}`, 'main')}
+                ${kpi(filt.person ? 'Erledigt' : 'Bezahlt', esc(money(paid)), '', 'ok')}
+                ${kpi(filt.person ? 'Noch offen' : 'Geplant', esc(money(tot - paid)), '', 'warn')}
+                ${start ? kpi('Ø pro Reisetag', esc(money(sum(inTrip) / nDays(start, end))), `${nDays(start, end)} Tage`) : ''}
+                ${topDay ? kpi('Teuerster Tag', esc(money(topDay[1])), esc(fmtD(topDay[0]))) : ''}
+            </div>${tot ? `<div class="bd-bar bd-bar-lg" role="img" aria-label="${esc(`${Math.round(paid / tot * 100)} % bezahlt`)}"><i class="bd-bar-paid" style="width:${pct(paid, tot)}%"></i><i class="bd-bar-plan" style="width:${pct(tot - paid, tot)}%"></i></div>` : ''}`;
+        const pSettle = filt.person ? st.filter(x => x.from === filt.person || x.to === filt.person) : [];
+        /* Reiter */
+        const byDate = {}; all.forEach(r => (byDate[r.expense_date || ''] = byDate[r.expense_date || ''] || []).push(r));
+        const dayKeys = Object.keys(byDate).sort((a, b) => !a ? 1 : !b ? -1 : sort.k === 'date' && sort.dir > 0 ? a.localeCompare(b) : b.localeCompare(a));
+        const dayStack = l => { const t = sum(l) || 1; return `<span class="bd-stack thin">${CATS.map(([k]) => [k, sum(l.filter(r => catOf(r) === k))]).filter(z => z[1] > 0.004).map(([k, v]) => `<i style="width:${pct(v, t)}%;background:${esc(catCol(k))}"></i>`).join('')}</span>`; };
+        const dayHead = d => `<span class="bd-dh"><b>${esc(d ? fmtD(d) : 'Ohne Datum')}</b>${d && dayTag(d) ? `<small>${esc(dayTag(d))}</small>` : ''}<em>${esc(money(sum(byDate[d])))}</em>${dayStack(byDate[d])}</span>`;
+        const byCat = CATS.map(([k]) => { const l = list.filter(r => catOf(r) === k), pd = l.reduce((n, r) => n + valPaid(r), 0); return { k, paid: pd, plan: sum(l) - pd, n: l.length }; }).filter(c => c.n);
+        const maxCat = Math.max(1, ...byCat.map(c => c.paid + c.plan));
+        const body = {
+            over: `<div class="box bd-kpi-box">${filt.person ? `<p class="bd-pview">${dot(filt.person)}Ansicht für <b>${esc(pName(filt.person))}</b>: Beträge sind ihr Anteil, der Status zeigt ihre Sicht.</p>` : ''}${kpis}
+                    ${filt.person && keys.length > 1 ? `<h3 class="bd-h3">Ausgleich</h3>${settleList(pSettle)}` : ''}</div>
+                <div class="bd-grid2">${chartBox('donut')}${chartBox('days', '<p class="note">Balken antippen = nur diesen Tag zeigen.</p>')}</div>
+                ${peopleBox}
+                <div class="box bd-list"><div class="mh"><h2>${ic('list')}Letzte Ausgaben</h2>${list.length > 5 ? `<button type="button" class="link-inline" data-bd="tab" data-k="list">Alle ${list.length} anzeigen</button>` : ''}</div>
+                    ${list.length ? listHtml(sorted(list).slice(0, 5)) : empty}</div>`,
+            days: `${chartBox('days')}
+                <div class="box bd-list bd-days">${dayKeys.length ? `<div class="tw bd-table"><table>${thead(false)}<tbody>${dayKeys.map(d => `<tr class="bd-dayrow"><td colspan="6">${dayHead(d)}</td></tr>${byDate[d].map(r => trow(r, false)).join('')}`).join('')}</tbody></table></div>
+                    <div class="bd-cards">${dayKeys.map(d => `<div class="bd-dayc">${dayHead(d)}</div><ul class="bd-cards">${byDate[d].map(card).join('')}</ul>`).join('')}</div>` : empty}</div>`,
+            cats: `<div class="bd-grid2">${chartBox('donut')}
+                <div class="box bd-cats"><div class="mh"><h2>${ic('tag')}Kategorien</h2>${canW && H.setColors ? `<button type="button" class="ql-edit" data-bd="colors" aria-label="Farben der Kategorien anpassen" title="Farben anpassen">${ic('pencil')}</button>` : ''}</div>
+                <div class="bd-cat-list">${byCat.length ? byCat.map(c => `<button type="button" class="bd-cat${filt.cats.includes(c.k) ? ' on' : ''}" data-bd="cat" data-k="${c.k}">
+                    <span class="bd-cat-ic" style="--cc:${esc(catCol(c.k))}">${ic(CAT[c.k].i)}</span>
+                    <span class="bd-cat-main"><span class="bd-cat-top"><b>${esc(CAT[c.k].l)}</b><em>${esc(money(c.paid + c.plan))}</em></span>
+                    <span class="bd-bar" role="img" aria-label="${esc(`${money(c.paid)} bezahlt, ${money(c.plan)} offen (heller Teil)`)}"><i style="width:${pct(c.paid, maxCat)}%;background:${esc(catCol(c.k))}"></i><i class="bd-bar-plan" style="width:${pct(c.plan, maxCat)}%"></i></span>
+                    <small>${c.n} ${c.n === 1 ? 'Eintrag' : 'Einträge'}${c.plan > 0.004 ? ` · ${esc(money(c.plan))} offen` : ''}</small></span></button>`).join('') : '<p class="note">Keine Ausgaben für diesen Filter.</p>'}</div>
+                <p class="note">Kategorie antippen = filtern (mehrere möglich).</p></div></div>`,
+            list: `<div class="box bd-list"><div class="mh"><h2>${ic('list')}Ausgaben <span class="bd-count">${list.length}${list.length !== rows.length ? ` von ${rows.length}` : ''}</span></h2></div>${list.length ? listHtml(all) : empty}</div>`,
+            settle: keys.length > 1 ? `<div class="box bd-settle-box"><h2>${ic('scale')}Ausgelegt &amp; Ausgleich</h2>
+                <ul class="bd-mini">${keys.map(k => { const b = r2(net[k] || 0); return `<li>${dot(k)}<span>${esc(pName(k))}</span><small>für andere ausgelegt ${esc(money(outlay[k] || 0))}</small><em class="${b > 0.004 ? 'pos' : b < -0.004 ? 'neg' : ''}">${b > 0.004 ? '+' : ''}${esc(money(b))}</em></li>`; }).join('')}</ul>
+                <h3 class="bd-h3">Wer schuldet wem?</h3>${settleList(st)}<p class="note">„Ausgelegt“ = was jemand für andere vorgestreckt hat (ohne den eigenen Anteil). Offene Ausgaben und „jeder selbst“ zählen nicht. Saldo: + bekommt Geld, − schuldet. Gilt immer für die ganze Reise, unabhängig vom Filter.</p></div>`
+                : `<div class="box"><h2>${ic('scale')}Ausgelegt &amp; Ausgleich</h2><p class="note">Der Ausgleich braucht mindestens zwei Reisende (Etappen → „Reisende“).</p></div>`
+        }[tab];
+        /* Filter (aufklappbar) */
+        const nF = (filt.person ? 1 : 0) + filt.cats.length + (filt.status ? 1 : 0) + (filt.day ? 1 : 0);
+        const gCat = {}; visible('cat').forEach(r => { gCat[catOf(r)] = (gCat[catOf(r)] || 0) + val(r); });
+        const chip = (a, k, on, l, extra = '') => `<button type="button" class="bd-chip${on ? ' on' : ''}" data-bd="${a}" data-k="${esc(k)}" aria-pressed="${on}"${extra}>${l}</button>`;
+        const days0 = [...new Set(rows.map(r => r.expense_date || '-'))].sort((a, b) => a === '-' ? 1 : b === '-' ? -1 : a.localeCompare(b));
+        const panel = `<div class="bd-fpanel" id="bdFilter"${fOpen ? '' : ' hidden'}>
+                ${ps.length ? `<div class="bd-fg"><span class="bd-fl">Person</span><div class="bd-chips">${chip('person', '', !filt.person, 'Alle')}${[...ps.filter(p => isMain(p.key)), ...ps.filter(p => !isMain(p.key))].map(p => chip('person', p.key, filt.person === p.key, `${dot(p.key)}${esc(p.name || p.key)}`)).join('')}</div></div>` : ''}
+                <div class="bd-fg"><span class="bd-fl">Kategorie</span><div class="bd-chips">${chip('catall', '', !filt.cats.length, 'Alle')}${CATS.map(([k, l]) => chip('cat', k, filt.cats.includes(k), `${cdot(k)}${esc(l)}${gCat[k] ? ` <small>${esc(short(gCat[k]))}</small>` : ''}`)).join('')}</div></div>
+                <div class="bd-fg"><span class="bd-fl">Status</span><div class="bd-chips">${[['', 'Alle'], ['planned', 'Offen'], ['paid', 'Bezahlt'], ...(nobody ? [['none', `Ohne Beteiligte (${nobody})`]] : [])].map(([k, l]) => chip('status', k, filt.status === k, esc(l))).join('')}</div></div>
+                <div class="bd-fg"><span class="bd-fl">Tag</span><select data-bd="fday" aria-label="Tag filtern"><option value="">Alle Tage</option>${days0.map(d => `<option value="${esc(d)}"${filt.day === d ? ' selected' : ''}>${esc(d === '-' ? 'Ohne Datum' : `${fmtD(d)}${dayTag(d) ? ' · ' + dayTag(d) : ''}`)}</option>`).join('')}</select></div>
+            </div>`;
         root.innerHTML = `
             <div class="box bd-head">
-                <div class="mh"><h2>${ic('wallet')}Budget &amp; Kostensplit</h2>
-                    <div class="bd-head-acts"><button type="button" data-bd="sync"${canW ? '' : ' disabled'}>${ic('download')}<span>Kosten aus Buchungen übernehmen</span></button></div></div>
+                <div class="mh">${head}
+                    <div class="bd-head-acts"><button type="button" data-bd="sync"${canW ? '' : ' disabled'} title="Kosten aus Buchungen übernehmen" aria-label="Kosten aus Buchungen übernehmen">${ic('download')}<span>Aus Buchungen übernehmen</span></button>
+                    <button type="button" class="bd-add" data-bd="add"${canW ? '' : ' disabled'}>${ic('plus')}<span>Ausgabe</span></button></div></div>
                 ${state === 'offline' ? `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>` : ''}
-                <div class="bd-kpis">
-                    <div class="bd-kpi main"><small>Gesamt</small><b>${esc(money(tot))}</b></div>
-                    <div class="bd-kpi ok"><small>Bezahlt</small><b>${esc(money(paid))}</b></div>
-                    <div class="bd-kpi warn"><small>Geplant</small><b>${esc(money(tot - paid))}</b></div>
-                </div>
-                ${nobody ? `<button type="button" class="tb-banner bd-nobody" data-bd="status" data-k="none">${ic('alert')}<span><b>${nobody} ${nobody === 1 ? 'Ausgabe' : 'Ausgaben'} ohne Beteiligte</b> – zählen noch bei niemandem. Antippen zum Anzeigen.</span></button>` : ''}
-                ${tot ? `<div class="bd-bar bd-bar-lg" role="img" aria-label="${esc(`${Math.round(paid / tot * 100)} % bezahlt`)}"><i class="bd-bar-paid" style="width:${(paid / tot * 100).toFixed(1)}%"></i><i class="bd-bar-plan" style="width:${((tot - paid) / tot * 100).toFixed(1)}%"></i></div>` : ''}
-            </div>
-            <div class="box bd-pers"><div class="mh"><h2>${ic('users')}Ausgaben je Person</h2>${mainBtn}</div>${personHtml}</div>
-            <div class="box bd-cats"><h2>${ic('pie')}Nach Kategorie</h2><div class="bd-cat-list">${catHtml}</div></div>
-            <div class="box bd-list">
-                <div class="mh"><h2>${ic('list')}Ausgaben <span class="bd-count">${list.length}${filtered ? ` von ${rows.length}` : ''}</span></h2>
-                    <button type="button" class="bd-add" data-bd="add"${canW ? '' : ' disabled'} aria-label="Ausgabe hinzufügen">${ic('plus')}<span>Ausgabe</span></button></div>
-                <div class="bd-filters">
-                    <div class="bd-seg">${seg}</div>
-                    <select data-bd="fcat" aria-label="Kategorie filtern">${opts(filt.cat, CATS.map(([k, l]) => [k, l]), 'Alle Kategorien')}</select>
-                    ${ps.length ? `<select data-bd="fperson" aria-label="Person filtern">${opts(filt.person, [...ps.filter(p => isMain(p.key)), ...ps.filter(p => !isMain(p.key))].map(p => [p.key, p.name || p.key]), 'Alle Personen')}</select>` : ''}
-                    ${filtered ? `<button type="button" class="link-inline" data-bd="reset">Filter zurücksetzen</button>` : ''}
-                </div>
-                ${list.length ? tableHtml + cardsHtml : `<p class="note">${rows.length ? 'Keine Ausgaben für diesen Filter.' : 'Noch keine Ausgaben. Lege die erste mit „+ Ausgabe“ an oder übernimm die Preise aus Unterkünften, Transporten und Sonstigen Buchungen.'}</p>`}
-            </div>`;
+                <div class="bd-fbar"><button type="button" class="bd-fbtn${fOpen ? ' on' : ''}" data-bd="ftoggle" aria-expanded="${fOpen}" aria-controls="bdFilter">${ic('filter')}<span>Filter</span>${nF ? `<b>${nF}</b>` : ''}${ic(fOpen ? 'chevronUp' : 'chevronDown')}</button>
+                    ${activeChips()}${nF ? `<button type="button" class="link-inline" data-bd="reset">Zurücksetzen</button>` : ''}</div>
+                ${panel}
+                ${nobody && filt.status !== 'none' ? `<button type="button" class="tb-banner bd-nobody" data-bd="status" data-k="none">${ic('alert')}<span><b>${nobody} ${nobody === 1 ? 'Ausgabe' : 'Ausgaben'} ohne Beteiligte</b> – zählen noch bei niemandem. Antippen zum Anzeigen.</span></button>` : ''}
+                <div class="bd-tabs" role="tablist">${TABS.map(([k, l, s, i]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-bd="tab" data-k="${k}">${ic(i)}<span class="bd-l-long">${l}</span><span class="bd-l-short">${s}</span>${k === 'list' ? `<small>${list.length}</small>` : ''}</button>`).join('')}</div>
+            </div>${body}`;
+        drawCharts();
+        fullChips();
     }
     function tile(tot) {
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('budget', { text: rows.length ? money(tot).replace(/,\d\d(?=\s?€)/, '') : 'Noch leer' });
+    }
+
+    /* ---------- Farben der Kategorien (admin/member, Daten budgetColors { kategorie: '#rrggbb' }, fehlt = Vorgabe) ---------- */
+    function editColors() {
+        const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
+        if (!PL || !H.setColors || !editable()) return;
+        const hex = c => /^#[0-9a-f]{6}$/i.test(c) ? c : DEF_COL.visa_other;
+        PL.sheet({
+            title: 'Farben der Kategorien',
+            body: `<p class="note">Gilt für alle Mitreisenden dieser Reise: Diagramme, Personenkarten, Liste.</p>
+                <div class="bd-colors">${CATS.map(([k, l, i]) => `<label class="bd-color-row"><span class="bd-cat-ic" style="--cc:${esc(catCol(k))}">${ic(i)}</span><span>${esc(l)}</span>
+                    <input type="color" name="c_${k}" value="${esc(hex(catCol(k)))}" aria-label="Farbe ${esc(l)}"></label>`).join('')}</div>
+                <button type="button" class="link-inline bd-col-reset">Standardfarben</button>`,
+            onOpen: f => {
+                f.querySelector('.bd-col-reset').onclick = () => CATS.forEach(([k]) => { f.elements['c_' + k].value = DEF_COL[k]; f.elements['c_' + k].dispatchEvent(new Event('input')); });
+                f.addEventListener('input', e => { const m = e.target.name && e.target.name.match(/^c_(\w+)$/); if (m) e.target.closest('.bd-color-row').querySelector('.bd-cat-ic').style.setProperty('--cc', e.target.value); });
+            },
+            done: f => {
+                const out = {};
+                CATS.forEach(([k]) => { const v = String(f.elements['c_' + k].value || '').toLowerCase(); if (/^#[0-9a-f]{6}$/.test(v) && v !== DEF_COL[k]) out[k] = v; });
+                Promise.resolve(H.setColors(Object.keys(out).length ? out : null)).then(() => render());
+            }
+        });
     }
 
     /* ---------- Ausgabe bearbeiten ---------- */
@@ -361,49 +557,6 @@
             }
         });
     }
-    /* ---------- Detailansicht einer Person (Personenkarte antippen) ----------
-       nur die Ausgaben, an denen die Person beteiligt ist oder die sie ausgelegt hat, je Kategorie; Betrag = ihr Anteil;
-       Status aus ihrer Sicht; Zeile antippen = Ausgabe bearbeiten */
-    function personSheet(k) {
-        const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
-        if (!PL) { filt.person = k; render(); return; }
-        const mine = rows.filter(r => r.paid_by === k || (shares(r)[k] || 0) > 0.004);
-        const shareOf = r => shares(r)[k] || 0;
-        const myState = r => {
-            const m = mode(r), x = parts(r).find(y => y.person === k);
-            if (m === 'open' || (m === 'one' && r.is_planned)) return ['plan', 'Offen'];
-            if (m === 'each') return x && x.paid ? ['paid', 'Bezahlt'] : ['plan', 'Offen'];
-            if (r.paid_by === k) return ['paid', x ? 'Ausgelegt' : 'Für andere ausgelegt'];
-            return x && x.paid ? ['paid', 'Zurückgezahlt'] : ['owe', `Schuldet ${pName(r.paid_by)}`];
-        };
-        const tot = mine.reduce((n, r) => n + shareOf(r), 0);
-        const done = mine.filter(r => myState(r)[0] === 'paid').reduce((n, r) => n + shareOf(r), 0);
-        const st = settle(balances()).filter(x => x.from === k || x.to === k);
-        const kpi = (l, v, cls = '') => `<div class="bd-kpi ${cls}"><small>${l}</small><b>${esc(money(v))}</b></div>`;
-        const groups = CATS.map(([c]) => [c, mine.filter(r => (CAT[r.category] ? r.category : 'visa_other') === c)]).filter(([, l]) => l.length);
-        const row = r => { const [c, l] = myState(r), sh = shareOf(r); return `<li><button type="button" class="bd-ps-row" data-id="${esc(r.id)}">
-                <span class="bd-ps-txt"><b>${esc(strip(r.title))}</b><small>${esc([fmtD(r.expense_date), Math.abs(sh - eur(r)) > 0.004 ? `Anteil von ${money(eur(r))}` : ''].filter(Boolean).join(' · '))}</small></span>
-                <span class="bd-ps-amt"><b>${esc(money(sh))}</b><span class="bd-st ${c}">${esc(l)}</span></span></button></li>`; };
-        PL.sheet({
-            title: pName(k),
-            submit: 'Fertig',
-            body: `<div class="bd-ps">
-                <div class="bd-kpis">${kpi('Anteil gesamt', tot, 'main')}${kpi('Erledigt', done, 'ok')}${kpi('Noch offen', tot - done, 'warn')}</div>
-                ${st.length ? `<div class="bd-ps-settle"><h3>Ausgleich (verrechnet)</h3>${settleList(st)}</div>` : ''}
-                ${groups.length ? groups.map(([c, l]) => `<section class="bd-ps-grp"><h3>${ic(CAT[c].i)}${esc(CAT[c].l)} <small>${l.length}</small><em>${esc(money(l.reduce((n, r) => n + shareOf(r), 0)))}</em></h3>
-                    <ul>${sorted(l).map(row).join('')}</ul></section>`).join('') : '<p class="note">Noch keine Ausgaben für diese Person.</p>'}
-                </div>`,
-            onOpen: f => {
-                const c = f.querySelector('.pl-cancel'); if (c) c.hidden = true;
-                f.querySelectorAll('.bd-ps-row').forEach(btn => btn.addEventListener('click', () => {
-                    const r = rows.find(x => String(x.id) === btn.dataset.id);
-                    f.closest('dialog').close();
-                    if (r && state === 'ok') setTimeout(() => editExpense(r), 0); else editable();
-                }));
-            }
-        });
-    }
-
     function removeExpense(r) {
         if (!r || !editable() || !confirm(`„${strip(r.title)}“ löschen?`)) return;
         write(async () => { await q(TB.sb.from('travelbase_expenses').delete().eq('id', r.id)); rows = rows.filter(x => x !== r); });
@@ -440,11 +593,11 @@
         const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
         if (!PL || !editable()) return;
         const { fresh, known } = candidates();
-        if (!fresh.length) { alert(known ? `Alle ${known} Preise aus Unterkünften, Transporten und Sonstigen Buchungen sind schon im Budget.` : 'Bei den Unterkünften, Transporten und Sonstigen Buchungen sind noch keine Preise eingetragen (Feld „Preis“).'); return; }
+        if (!fresh.length) { alert(known ? `Alle ${known} Preise aus Unterkünften, Transporten und Sonstigen Buchungen sind schon bei den Ausgaben.` : 'Bei den Unterkünften, Transporten und Sonstigen Buchungen sind noch keine Preise eingetragen (Feld „Preis“).'); return; }
         const curs = [...new Set(fresh.map(c => c.currency).filter(c => c !== 'EUR'))];
         PL.sheet({
             title: 'Kosten übernehmen', submit: `${fresh.length} übernehmen`,
-            body: `<p class="note">Diese Preise stehen bei Unterkünften, Transporten und Sonstigen Buchungen und sind noch nicht im Budget${known ? ` (${known} schon übernommen)` : ''}. Danach sind noch keine Beteiligten ausgewählt; das trägst du je Ausgabe nach (orange markiert).</p>
+            body: `<p class="note">Diese Preise stehen bei Unterkünften, Transporten und Sonstigen Buchungen und sind noch nicht bei den Ausgaben${known ? ` (${known} schon übernommen)` : ''}. Danach sind noch keine Beteiligten ausgewählt; das trägst du je Ausgabe nach (orange markiert).</p>
                 <fieldset class="pl-who bd-sync"><legend>Übernehmen</legend>${fresh.map((c, i) => `<label class="pl-check bd-sync-row"><input type="checkbox" name="c${i}" checked><span>${ic(CAT[c.category].i)}<b>${esc(c.title)}</b><small>${esc([fmtD(c.expense_date), c.is_planned ? 'geplant' : 'bezahlt'].filter(Boolean).join(' · '))}</small><em>${esc(money(c.amount, c.currency))}</em></span></label>`).join('')}</fieldset>
                 ${curs.map(c => PL.ui.field(`Kurs: 1 ${esc(c)} = … EUR`, PL.ui.inp('rate_' + c, lastRate(c) ? String(lastRate(c)).replace('.', ',') : '', 'inputmode="decimal" required'))).join('')}`,
             done: async f => {
@@ -464,7 +617,7 @@
         if (!PL || !H.setMain || H.role !== 'admin' || !all.length) return;
         if (!editable()) return;
         PL.sheet({
-            title: 'Wer steht im Budget im Vordergrund?',
+            title: 'Wer steht bei den Ausgaben im Vordergrund?',
             body: `<p class="note">Die gewählten Personen bekommen eine eigene Karte mit ihren Ausgaben je Kategorie. Alle anderen stehen verkleinert unter „Weitere Personen“ – gut für Mitreisende, deren Kosten hier nicht erfasst werden. Gerechnet wird für alle gleich.</p>
                 <fieldset class="pl-who">${all.map((x, i) => `<label class="pl-check"><input type="checkbox" name="bm${i}"${isMain(x.key) ? ' checked' : ''}><span>${esc(x.name || x.key)}</span></label>`).join('')}</fieldset>`,
             done: f => {
@@ -478,24 +631,33 @@
     /* ---------- Ereignisse ---------- */
     function onClick(e) {
         const b = e.target.closest('[data-bd]');
-        if (!b || !root.contains(b) || b.tagName === 'SELECT') return;
-        const a = b.dataset.bd, byId = () => rows.find(r => String(r.id) === b.dataset.id);
+        if (!b || b.tagName === 'SELECT' || !(root && root.contains(b)) && !b.closest('.bd-full')) return;
+        const a = b.dataset.bd, k = b.dataset.k || '', byId = () => rows.find(r => String(r.id) === b.dataset.id);
+        const refilter = () => { openId = null; render(); };
         if (a === 'edit') { e.stopPropagation(); if (state === 'ok') editExpense(byId()); else editable(); }
         else if (a === 'del') { e.stopPropagation(); removeExpense(byId()); }
+        else if (a === 'open') { if (e.target.closest('.sw-acts, .bd-acts-td')) return; openId = String(openId) === b.dataset.id ? null : b.dataset.id; render(); }
         else if (a === 'add') editExpense(null);
         else if (a === 'sync') syncDialog();
         else if (a === 'main') editMain();
-        else if (a === 'person') personSheet(b.dataset.k);
-        else if (a === 'status') { filt.status = b.dataset.k; render(); }
-        else if (a === 'cat') { filt.cat = filt.cat === b.dataset.k ? '' : b.dataset.k; render(); }
-        else if (a === 'reset') { filt.cat = filt.person = filt.status = ''; render(); }
-        else if (a === 'sort') { if (sort.k === b.dataset.k) sort.dir *= -1; else { sort.k = b.dataset.k; sort.dir = b.dataset.k === 'eur' || b.dataset.k === 'date' ? -1 : 1; } render(); }
+        else if (a === 'colors') editColors();
+        else if (a === 'tab') { tab = k; openId = null; try { localStorage.setItem(TAB_KEY, k); } catch (x) {} render(); }
+        else if (a === 'ftoggle') { fOpen = !fOpen; render(); }
+        else if (a === 'person') { filt.person = filt.person === k ? '' : k; refilter(); }
+        else if (a === 'cat') { filt.cats = filt.cats.includes(k) ? filt.cats.filter(x => x !== k) : [...filt.cats, k]; refilter(); }
+        else if (a === 'catall') { filt.cats = []; refilter(); }
+        else if (a === 'status') { filt.status = filt.status === k && k ? '' : k; refilter(); }
+        else if (a === 'day') { filt.day = filt.day === k ? '' : k; refilter(); }
+        else if (a === 'unset') { const t = b.dataset.t; if (t === 'cat') filt.cats = filt.cats.filter(x => x !== k); else filt[t] = ''; refilter(); }
+        else if (a === 'reset') { filt.cats = []; filt.person = filt.status = filt.day = ''; refilter(); }
+        else if (a === 'fs') openFull(k);
+        else if (a === 'fsclose') { const d = b.closest('dialog'); if (d) d.close(); }
+        else if (a === 'sort') { if (sort.k === k) sort.dir *= -1; else { sort.k = k; sort.dir = k === 'eur' || k === 'date' ? -1 : 1; } render(); }
     }
     function onChange(e) {
         const s = e.target.closest('select[data-bd]');
         if (!s) return;
-        if (s.dataset.bd === 'fcat') filt.cat = s.value;
-        if (s.dataset.bd === 'fperson') filt.person = s.value;
+        if (s.dataset.bd === 'fday') { filt.day = s.value; openId = null; }
         render();
     }
 
@@ -507,7 +669,9 @@
         if (!el) return;
         if (!el.dataset.bdBound) {
             el.dataset.bdBound = '1'; el.addEventListener('click', onClick); el.addEventListener('change', onChange);
-            el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-bd]')) { e.preventDefault(); onClick(e); } });
+            el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-bd], tr[data-bd]')) { e.preventDefault(); onClick(e); } });
+            /* Diagramme neu zeichnen, wenn sich die Breite ändert (Drehen, Seitenleiste, Bereich wird sichtbar) */
+            if (window.ResizeObserver) new ResizeObserver(() => { if (root && root.clientWidth && Math.abs(root.clientWidth - lastW) > 4) drawCharts(); }).observe(el);
         }
         window.TBBudget.ready = true;
         render();
