@@ -8,6 +8,7 @@
      Schalter Etikett sortiert die Anzeige je Ort nach Kategorie (tb_list_cat, nur Anzeige, Vorgabe aus)
    - „In Ablauf übernehmen“ (Kalender-Knopf, braucht shared/planner.js): im Konfigurator Auswahl am Tag ({ idea: ID }),
      sonst Titel als Pille im Tag und planned_day = "<planId>:<Zeilen-ID>"
+   - Kopieren/Verschieben zu einer anderen Etappe (Knopf in den Aktionen, Formular .act-move, onMove)
    - Verknüpfung über trip_id + location_name; nur admin/member (Gäste sehen den Bereich nicht, RLS sichert ab)
    Aufruf: TBIdeas.init({ tripId, slug, role, stops: [{ num, name, color, hide }] }), danach setStops(stops) / renameLocation(alt, neu). */
 (function () {
@@ -90,6 +91,19 @@
     const areasFor = name => [...new Set(forLoc(name).map(a => (a.area || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
     const dlId = name => 'idea-areas-' + esc(String(name).replace(/\W+/g, '-'));
 
+    /* Kopieren/Verschieben: Ziel = jede andere Etappe (auch „nicht im Ideenspeicher“; mit Eintrag erscheint sie wieder) bzw. jeder andere Ideen-Ort */
+    function targets(from) {
+        const seen = new Set([from]), out = [];
+        [...stopsIn, ...places].forEach(p => { if (p.name && !seen.has(p.name)) { seen.add(p.name); out.push(p); } });
+        return out;
+    }
+    const moveForm = a => {
+        const xs = targets(a.location_name);
+        if (!xs.length) return `<p class="note act-move">Es gibt keine andere Etappe. <button class="f" type="button" data-idea="cancel">Schließen</button></p>`;
+        return `<form class="act-pick act-move" data-id="${esc(a.id)}"><select name="to" required aria-label="Ziel-Etappe"><option value="">Etappe wählen …</option>${xs.map(p => `<option value="${esc(p.name)}">${p.num != null && p.num !== '' ? esc(p.num) + '. ' : ''}${esc(p.name)}</option>`).join('')}</select>
+            <button class="f on" type="submit" name="op" value="move">${ic('route')}Verschieben</button><button class="f" type="submit" name="op" value="copy">${ic('copy')}Kopieren</button><button class="f" type="button" data-idea="cancel">Abbrechen</button></form>`;
+    };
+
     /* Inhalt eines Orts: Liste + Formular (neu oder bearbeiten) */
     function body(name) {
         const all = forLoc(name), af = areaFilter[name] || '';
@@ -127,11 +141,12 @@
                     <b>${esc(a.title)}</b>
                     <div class="act-meta"><span class="pill act-tag" data-cat="${k}">${ic(i)}${esc(l)}</span>${fitTags(k, a.tags).map(t => `<span class="pill act-sub-tag" data-cat="${k}">${esc(subLabel(k, t))}</span>`).join('')}${a.area && !grouped ? `<span class="pill act-area">${ic('pin')}${esc(a.area)}</span>` : ''}${a.duration ? `<span class="pill">${ic('clock')}${esc(a.duration)}</span>` : ''}${a.cost_info ? `<span class="pill">${esc(a.cost_info)}</span>` : ''}${d ? `<span class="pill act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : ''}</div>
                     ${a.note ? `<div class="act-note">${note(a.note)}</div>` : ''}
+                    ${editing && editing.move === a.id ? moveForm(a) : ''}
                     ${editing && editing.pick === a.id ? `<form class="act-pick" data-id="${esc(a.id)}"><select name="day" required aria-label="Tag"><option value="">Tag wählen …</option>${pl.dayOptions().map(o => `<option value="${esc(o.ref)}"${o.ref === a.planned_day ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><button class="f on" type="submit">${ic('check')}Übernehmen</button><button class="f" type="button" data-idea="cancel">Abbrechen</button></form>` : ''}
                 </div>
                 ${u ? `<a class="idea-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Link öffnen" title="Link öffnen">${ic('external')}</a>` : ''}
                 ${pl && pl.canEdit() && pl.dayOptions().length ? `<button type="button" data-idea="plan" data-id="${esc(a.id)}" aria-label="In Ablauf übernehmen" title="In Ablauf übernehmen">${ic('calendarPlus')}</button>` : ''}
-                <span class="sw-acts"><button type="button" class="sw-edit" data-idea="edit" data-id="${esc(a.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-idea="del" data-id="${esc(a.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>
+                <span class="sw-acts"><button type="button" class="sw-move" data-idea="move" data-id="${esc(a.id)}" aria-label="Zu anderer Etappe kopieren oder verschieben" title="Zu anderer Etappe kopieren oder verschieben">${ic('copy')}</button><button type="button" class="sw-edit" data-idea="edit" data-id="${esc(a.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-idea="del" data-id="${esc(a.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>
             </li>`;
         };
         const adding = editing && editing.loc === name && !editing.id && !editing.pick;
@@ -213,6 +228,7 @@
             a.done = b.checked;
             write(() => q(TB.sb.from('travelbase_ideas').update({ done: a.done }).eq('id', a.id)));
         } else if (act === 'plan' && a) { editing = { loc, pick: a.id }; render(); }
+        else if (act === 'move' && a) { editing = { loc, move: a.id }; render(); const s = box.querySelector('.act-move select'); if (s) s.focus(); }
         else if (act === 'add') { editing = { loc }; render(); focusForm(box); }
         else if (act === 'edit' && a) { editing = { loc, id: a.id }; render(); focusForm(box); }
         else if (act === 'del' && a && confirm(`„${a.title}“ löschen?`)) {
@@ -285,7 +301,23 @@
         a.planned_day = real;
         write(() => q(TB.sb.from('travelbase_ideas').update({ planned_day: real }).eq('id', a.id)));
     }
+    /* Idee zu einer anderen Etappe: verschieben (location_name ändern) oder kopieren (neuer Eintrag ohne erledigt/Ablauf-Tag), jeweils ans Ende */
+    function onMove(f, op) {
+        const a = list.find(x => x.id === f.dataset.id), to = f.elements.to.value;
+        if (!a || !to || !editable()) return;
+        editing = null;
+        const sort_order = forLoc(to).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
+        if (op === 'copy') {
+            const { id, done, planned_day, ...rest } = a;
+            write(async () => list.push(await q(TB.sb.from('travelbase_ideas').insert({ ...rest, trip_id: tripId, location_name: to, sort_order }).select(sel()).single())));
+        } else {
+            Object.assign(a, { location_name: to, sort_order });
+            write(() => q(TB.sb.from('travelbase_ideas').update({ location_name: to, sort_order }).eq('id', a.id)));
+        }
+    }
     function onSubmit(e) {
+        const mv = e.target.closest('.act-move');
+        if (mv && mv.closest('[data-iloc]')) { e.preventDefault(); onMove(mv, e.submitter && e.submitter.value === 'copy' ? 'copy' : 'move'); return; }
         const pick = e.target.closest('.act-pick');
         if (pick && pick.closest('[data-iloc]')) { e.preventDefault(); onPick(pick); return; }
         const f = e.target.closest('.idea-form');
