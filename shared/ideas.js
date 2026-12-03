@@ -51,6 +51,8 @@
                 <button class="f on" type="submit">${ic('check')}Speichern</button>
                 <button class="f" type="button" data-idea="cancel">Abbrechen</button>
             </form>`;
+        /* im möglichen Ablauf ausgewählt (Konfigurator, shared/planner.js) */
+        const day = a => window.TBPlanner && TBPlanner.ready && TBPlanner.pickedDay ? TBPlanner.pickedDay('ideas', a.id) || '' : '';
         const row = a => {
             if (editing && editing.id === a.id) return `<li class="act-edit">${form(a)}</li>`;
             const [, l, i, t] = kind(a.kind), u = safeUrl(a.url);
@@ -58,7 +60,7 @@
                 <label class="act-done" title="Erledigt"><input type="checkbox" data-idea="done" data-id="${esc(a.id)}"${a.done ? ' checked' : ''} aria-label="Erledigt: ${esc(a.title)}"><span></span></label>
                 <div class="act-main">
                     <b>${esc(a.title)}</b>
-                    <div class="act-meta"><span class="pill act-tag" data-tag="${t}">${ic(i)}${esc(l)}</span></div>
+                    <div class="act-meta"><span class="pill act-tag" data-tag="${t}">${ic(i)}${esc(l)}</span>${day(a) ? `<span class="pill act-day">${ic('calendar')}Im Ablauf: ${esc(day(a))}</span>` : ''}</div>
                     ${a.note ? `<p>${esc(a.note)}</p>` : ''}
                 </div>
                 ${u ? `<a class="idea-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Link öffnen" title="Link öffnen">${ic('external')}</a>` : ''}
@@ -96,6 +98,8 @@
         const hidden = new Set(stopsIn.filter(x => x.hide && !forLoc(x.name).length).map(x => x.name));
         document.querySelectorAll('.act-modal [data-iloc]').forEach(b => { b.innerHTML = hidden.has(b.dataset.iloc) && !b.closest('.act-modal').dataset.all ? '' : `<h3 class="idea-sub">${ic('bulb')}Ideenspeicher</h3>` + body(b.dataset.iloc); });
         if (pane) pane.querySelectorAll('[data-idea-filter]').forEach(b => b.onclick = () => { filter = b.dataset.ideaFilter; render(); });
+        /* der Ablauf zeigt die Zahl der Ideen je Tag */
+        document.dispatchEvent(new CustomEvent('tb:ideas'));
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('ideas', { text: list.length ? `${list.length} ${list.length === 1 ? 'Idee' : 'Ideen'}` : 'Noch leer' });
     }
 
@@ -172,5 +176,19 @@
         load();
     }
 
-    window.TBIdeas = { init, setStops, renameLocation, refresh: () => render(), forLocation: name => forLoc(name), ready: false };
+    /* neue Idee anlegen (Konfigurator im Ablauf); gibt den Eintrag zurück oder null */
+    async function create(loc, fields) {
+        if (!tripId || !loc || !fields || !fields.title || !editable()) return null;
+        const sort_order = forLoc(loc).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
+        try {
+            const a = await q(TB.sb.from('travelbase_ideas').insert({ trip_id: tripId, location_name: loc, sort_order, kind: 'other', ...fields }).select(FIELDS).single());
+            list.push(a); TB.cacheSet(cacheKey, list); render();
+            return a;
+        } catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); return null; }
+    }
+
+    window.TBIdeas = {
+        init, setStops, renameLocation, create, refresh: () => render(), forLocation: name => forLoc(name), byId: id => list.find(a => a.id === id),
+        kinds: KINDS.map(k => [k[0], k[1]]), kindIcon: k => kind(k)[2], ready: false
+    };
 })();

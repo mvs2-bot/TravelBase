@@ -66,7 +66,8 @@
                 <button class="f" type="button" data-act="cancel">Abbrechen</button>
             </form>`;
         const pl = planner();
-        const day = a => a.planned_day && pl ? pl.dayLabel(a.planned_day) : '';
+        /* Konfigurator im Ablauf: dort ausgewählt (pickedDay), sonst das alte planned_day */
+        const day = a => { const x = pl && pl.pickedDay ? pl.pickedDay('acts', a.id) : null; return x !== null ? x : a.planned_day && pl ? pl.dayLabel(a.planned_day) : ''; };
         const row = a => editing && editing.id === a.id ? `<li class="act-edit">${form(a)}</li>` : `
             <li class="todo-item act-item sw-row${a.done ? ' done' : ''}">
                 ${ext ? `<label class="act-done" title="Erledigt"><input type="checkbox" data-act="done" data-id="${esc(a.id)}"${a.done ? ' checked' : ''} aria-label="Erledigt: ${esc(a.title)}"><span></span></label>` : ''}
@@ -155,8 +156,10 @@
         const a = list.find(x => x.id === f.dataset.id), ref = f.elements.day.value, pl = planner();
         if (!a || !ref || !pl || !editable()) return;
         editing = null;
-        const got = await pl.addToDay(ref, a.title);
-        if (!got) { renderAll(); return; }
+        /* Konfigurator: Aktivität im Tag auswählen (ID), planned_day bleibt unberührt */
+        const cfg = pl.cfgOn && pl.cfgOn();
+        const got = await pl.addToDay(ref, cfg ? { act: a.id } : a.title);
+        if (!got || cfg) { renderAll(); return; }
         /* Etappen-Tag ohne Eintrag: der Planer legt ihn an und gibt die echte Referenz zurück */
         const real = typeof got === 'string' ? got : ref;
         a.planned_day = real;
@@ -327,5 +330,16 @@
         load();
     }
 
-    window.TBActivities = { init, open, close, setStops, renameLocation, ideas, forLocation: name => forLoc(name), ready: false };
+    /* neue Aktivität anlegen (Konfigurator im Ablauf); gibt den Eintrag zurück oder null */
+    async function create(loc, fields) {
+        if (!tripId || !loc || !fields || !fields.title || !editable()) return null;
+        const sort_order = forLoc(loc).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
+        try {
+            const a = await q(TB.sb.from('travelbase_activities').insert({ trip_id: tripId, location_name: loc, sort_order, ...fields }).select(sel()).single());
+            list.push(a); TB.cacheSet(cacheKey, list); renderAll();
+            return a;
+        } catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); return null; }
+    }
+
+    window.TBActivities = { init, open, close, setStops, renameLocation, ideas, create, refresh: () => { if (tripId) renderAll(); }, byId: id => list.find(a => a.id === id), forLocation: name => forLoc(name), ready: false };
 })();
