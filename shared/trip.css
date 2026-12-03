@@ -2056,8 +2056,6 @@ ol.tb-fmt { list-style: decimal; }
 .tb-fmt-bar button:hover { background: var(--hover); }
 .tb-fmt-bar button:focus-visible { outline: 2px solid var(--p1); outline-offset: 1px; }
 .tb-fmt-bar button .ic { width: 16px; height: 16px; }
-.tb-fmt-hint { margin-left: auto; font-size: var(--fs-2xs); font-weight: 400; color: var(--mute); }
-@media (max-width: 767px) { .tb-fmt-hint { display: none; } }
 
 /* ---------- Ideenspeicher & mögliche Aktivitäten: Gegend, Schalter, Ziehgriffe ---------- */
 .mh .pl-head-acts button.tb-tg { color: var(--mute); padding: 6px 9px; }

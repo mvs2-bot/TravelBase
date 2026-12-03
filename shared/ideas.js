@@ -4,7 +4,8 @@
    - Kategorie (kind, genau eine) + Unterkategorien (tags, beliebig viele, nur die der Kategorie, CATS unten),
      Filter in zwei Stufen (Kategorie, darunter ihre Unterkategorien) mit Anzahl, „Erledigte ausblenden“
    - Felder: Titel (Pflicht), Notiz (Formatierung über TB.fmt / textarea[data-fmt]), Gegend (area), Dauer, Kosten, Link, erledigt
-   - Gegend gruppiert bzw. filtert je Ort (Schalter Stecknadel, tb_list_area), Ziehgriffe (tb_list_drag), TB.saveOrder('ideas', …)
+   - Gegend gruppiert bzw. filtert je Ort (Schalter Stecknadel, tb_list_area), Ziehgriffe (tb_list_drag), TB.saveOrder('ideas', …),
+     Schalter Etikett sortiert die Anzeige je Ort nach Kategorie (tb_list_cat, nur Anzeige, Vorgabe aus)
    - „In Ablauf übernehmen“ (Kalender-Knopf, braucht shared/planner.js): im Konfigurator Auswahl am Tag ({ idea: ID }),
      sonst Titel als Pille im Tag und planned_day = "<planId>:<Zeilen-ID>"
    - Verknüpfung über trip_id + location_name; nur admin/member (Gäste sehen den Bereich nicht, RLS sichert ab)
@@ -17,9 +18,9 @@
     const EXT = ', duration, cost_info, planned_day, tags';
     /* Kategorien mit Unterkategorien (Schlüssel werden gespeichert, Texte nur angezeigt); neue Unterkategorie = Eintrag ergänzen */
     const CATS = [
-        ['activity', 'Aktivität', 'sparkles', [['outdoor', 'Outdoor/Natur'], ['sport', 'Sport'], ['water', 'Wasser'], ['tour', 'Tour/Ausflug'], ['course', 'Kurs/Workshop'], ['wellness', 'Wellness'], ['rain', 'Schlechtwetter'], ['half', 'Halbtags'], ['full', 'Ganztags']]],
+        ['activity', 'Aktivität', 'sparkles', [['outdoor', 'Outdoor/Natur'], ['sport', 'Sport'], ['water', 'Wasser'], ['tour', 'Tour/Ausflug'], ['course', 'Kurs/Workshop'], ['wellness', 'Wellness'], ['rain', 'Schlechtwetter'], ['half', 'Halbtags'], ['full', 'Ganztags'], ['spontan', 'Spontan'], ['stroll', 'Bummeln']]],
         ['sight', 'Sehenswürdigkeit', 'building', [['temple', 'Tempel/Religiös'], ['museum', 'Museum'], ['viewpoint', 'Aussichtspunkt'], ['oldtown', 'Altstadt/Architektur'], ['park', 'Park/Natur'], ['market', 'Markt'], ['rain', 'Schlechtwetter']]],
-        ['food', 'Essen', 'utensils', [['restaurant', 'Restaurant'], ['streetfood', 'Streetfood'], ['cafe', 'Café'], ['bar', 'Bar/Rooftop'], ['local', 'Spezialität']]],
+        ['food', 'Kulinarik', 'utensils', [['breakfast', 'Frühstück'], ['brunch', 'Brunch'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['veggie', 'Veggie'], ['vegan', 'Vegan'], ['restaurant', 'Restaurant'], ['streetfood', 'Streetfood'], ['cafe', 'Café'], ['bar', 'Bar/Rooftop'], ['local', 'Spezialität']]],
         ['accommodation', 'Unterkunft', 'bed', [['hotel', 'Hotel'], ['hostel', 'Hostel'], ['apartment', 'Ferienwohnung'], ['resort', 'Resort'], ['special', 'Besonders']]],
         ['transport', 'Transport', 'bus', [['flight', 'Flug'], ['train', 'Zug'], ['bus', 'Bus'], ['ferry', 'Fähre'], ['car', 'Mietwagen'], ['transfer', 'Transfer']]],
         ['other', 'Sonstiges', 'bulb', [['shopping', 'Einkaufen'], ['nightlife', 'Nachtleben'], ['practical', 'Praktisches']]]
@@ -29,6 +30,10 @@
     const subLabel = (k, t) => (subsOf(k).find(s => s[0] === t) || [t, t])[1];
     /* nur Unterkategorien, die zur Kategorie passen */
     const fitTags = (k, tags) => (tags || []).filter(t => subsOf(k).some(s => s[0] === t));
+    /* Schalter „Nach Kategorie sortieren“ (tb_list_cat): Anzeige in CATS-Reihenfolge, innerhalb einer Kategorie die gespeicherte Reihenfolge */
+    const catOn = () => TB.pref ? TB.pref('tb_list_cat', false) : false;
+    const catRank = k => { const i = CATS.findIndex(x => x[0] === k); return i < 0 ? CATS.length : i; };
+    const byCat = xs => catOn() ? xs.map((a, i) => [a, i]).sort((x, y) => catRank(x[0].kind) - catRank(y[0].kind) || x[1] - y[1]).map(x => x[0]) : xs;
 
     let tripId = null, cacheKey = '', list = [], online = false, editing = null, stopsIn = [], places = [], ext = true, modal = null;
     let filter = { cat: '', sub: '', hideDone: false };
@@ -88,7 +93,7 @@
     /* Inhalt eines Orts: Liste + Formular (neu oder bearbeiten) */
     function body(name) {
         const all = forLoc(name), af = areaFilter[name] || '';
-        const items = all.filter(a => visible(a) && (!af || (af === '-' ? !a.area : a.area === af)));
+        const items = byCat(all.filter(a => visible(a) && (!af || (af === '-' ? !a.area : a.area === af))));
         const areas = [...new Set(all.map(a => (a.area || '').trim()).filter(Boolean))];
         const grouped = TB.listAreaOn && TB.listAreaOn() && areas.length > 0;
         const pl = planner();
@@ -146,10 +151,11 @@
         places = stopsIn.filter(s => s.name && !seen.has(s.name) && seen.add(s.name) && (!s.hide || forLoc(s.name).length));
         list.forEach(a => { if (a.location_name && !seen.has(a.location_name)) { seen.add(a.location_name); places.push({ name: a.location_name }); } });
     }
-    /* Schalter oben rechts: Ziehgriffe und Gruppierung nach Gegend */
+    /* Schalter oben rechts: Sortieren nach Kategorie, Ziehgriffe und Gruppierung nach Gegend */
     const toggles = () => {
-        const d = TB.listDragOn && TB.listDragOn(), g = TB.listAreaOn && TB.listAreaOn();
-        return `<button type="button" class="tb-tg${d ? ' on' : ''}" data-list-tg="drag" aria-pressed="${!!d}" title="Griffe zum Verschieben ein- oder ausblenden">${ic('grip')}</button>`
+        const d = TB.listDragOn && TB.listDragOn(), g = TB.listAreaOn && TB.listAreaOn(), c = catOn();
+        return `<button type="button" class="tb-tg${c ? ' on' : ''}" data-list-tg="cat" aria-pressed="${c}" title="Automatisch nach Kategorie sortieren">${ic('tag')}</button>`
+            + `<button type="button" class="tb-tg${d ? ' on' : ''}" data-list-tg="drag" aria-pressed="${!!d}" title="Griffe zum Verschieben ein- oder ausblenden">${ic('grip')}</button>`
             + (list.some(a => a.area) ? `<button type="button" class="tb-tg${g ? ' on' : ''}" data-list-tg="area" aria-pressed="${!!g}" title="Nach Gegend / Stadtteil gruppieren">${ic('pin')}</button>` : '');
     };
     /* Filter in zwei Stufen: Kategorien mit Anzahl, darunter die Unterkategorien der gewählten Kategorie */
