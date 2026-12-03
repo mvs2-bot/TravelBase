@@ -38,6 +38,13 @@
     const stored = () => { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } };
     const store = v => { try { sessionStorage.setItem(KEY, v); } catch (e) {} };
 
+    /* Route anzeigen (auch beim Neuladen mit #route, siehe switchTab in trip.js) */
+    function showRoute() {
+        document.body.classList.remove('m-home');
+        document.body.classList.add('m-route');
+        document.querySelectorAll('.tabs .tab, .pop-btn').forEach(x => x.classList.remove('on'));
+        store('route'); current = 'route'; mark();
+    }
     function setHome(on) {
         document.body.classList.toggle('m-home', on);
         if (on) document.body.classList.remove('m-route');
@@ -72,7 +79,7 @@
         }
         current = id; mark();
         /* eigener Verlaufseintrag: Zurück (Knopf, Wischgeste, App-Leiste) führt einen Schritt zurück zur Übersicht der Reise */
-        if (mq.matches) history[replace ? 'replaceState' : 'pushState']({ tbView: id }, '', location.pathname + location.search + (id === 'route' ? location.hash : '#' + id));
+        if (mq.matches) history[replace ? 'replaceState' : 'pushState']({ tbView: id }, '', location.pathname + location.search + '#' + id);
     }
     function tab(id) {
         if (id === 'home') { if (document.body.classList.contains('m-home')) window.scrollTo({ top: 0, behavior: 'smooth' }); else stepBack(); return; }
@@ -208,7 +215,8 @@
                     + GROUPS.map(([g, name]) => { const L = items.filter(i => i.group === g && i.id !== 'stops' && (i.id === 'route' || btnOf(i.id))); return L.length ? `<div class="d-sec" data-g="${g}"><div class="d-grp">${name}</div>` + L.map(one).join('') + '</div>' : ''; }).join('');
             }
             const inRoute = document.body.classList.contains('m-route');
-            if (inRoute && !hasRoute()) document.body.classList.remove('m-route');
+            /* erst nach dem Laden entscheiden: vorher gibt es noch keine Stationen (Neuladen auf #route) */
+            if (inRoute && !hasRoute() && !document.body.classList.contains('tb-loading')) document.body.classList.remove('m-route');
             side.querySelectorAll('button[data-t]').forEach(x => { const o = bs.find(b => b.dataset.t === x.dataset.t); x.classList.toggle('on', !inRoute && !!(o && o.classList.contains('on'))); });
             const r = side.querySelector('[data-route]');
             if (r) r.classList.toggle('on', inRoute);
@@ -235,10 +243,9 @@
             });
         };
         const goRoute = () => {
-            document.body.classList.remove('m-home');
-            document.body.classList.add('m-route');
-            document.querySelectorAll('.tabs .tab, .pop-btn').forEach(x => x.classList.remove('on'));
-            store('route'); mark('route'); window.scrollTo(0, 0);
+            showRoute();
+            if (location.hash !== '#route') history.replaceState(history.state, '', location.pathname + location.search + '#route');
+            window.scrollTo(0, 0);
         };
         document.addEventListener('click', e => {
             if (e.target.closest('.nav-popover [data-route]')) { goRoute(); const pop = document.getElementById('navPopover'); if (pop) pop.classList.remove('open'); later(); return; }
@@ -407,6 +414,7 @@
         setTile(id, t) { data.tiles = Object.assign({}, data.tiles, { [id]: t }); render(); },
         /* die Seite hat selbst den Bereich gewechselt (z. B. Stopp → Karte) */
         mark(id) { if (document.body.classList.contains('m-home') || document.body.classList.contains('m-route')) return; mark(id); },
+        showRoute,
         a11yOverlay
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
