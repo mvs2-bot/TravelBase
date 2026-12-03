@@ -68,8 +68,19 @@
         catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); await load(); }
     }
 
-    /* Unterkategorien als Chips im Formular (wechseln mit der Kategorie) */
-    const subChips = (k, on) => `<legend>Unterkategorien (optional)</legend>${subsOf(k).map(([t, l]) => `<label class="pl-chip act-tchip" data-cat="${esc(k)}"><input type="checkbox" name="tags" value="${t}"${(on || []).includes(t) ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}`;
+    /* Formular: Eigenschaften als Pillen-Zeile; Antippen öffnet ein kleines Menü darunter (<details>, Felder bleiben im Formular) */
+    const subChecks = (k, on) => subsOf(k).map(([t, l]) => `<label class="idea-ck"><input type="checkbox" name="tags" value="${t}"${(on || []).includes(t) ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('');
+    const PILL = { tags: ['tag', 'Unterkategorie'], area: ['pin', 'Gegend'], duration: ['clock', 'Dauer'], cost_info: ['wallet', 'Kosten'] };
+    const pillText = (key, v) => v ? `${ic(PILL[key][0])}<span>${esc(v)}</span>` : `${ic('plus')}<span>${PILL[key][1]}</span>`;
+    const pop = (key, v, inner, k) => `<details class="idea-pop" data-pop="${key}"${k ? ` data-cat="${esc(k)}"` : ''}><summary class="idea-pill${v ? ' on' : ''}" aria-label="${PILL[key][1]}">${pillText(key, v)}</summary><div class="idea-pop-box">${inner}</div></details>`;
+    const tagsText = (k, on) => fitTags(k, on).map(t => subLabel(k, t)).join(', ');
+    /* Text der Pille nach Änderung im Menü */
+    function syncPill(d) {
+        const key = d.dataset.pop, f = d.closest('form'), sm = d.querySelector('summary');
+        const v = key === 'tags' ? tagsText(f.elements.kind.value, [...f.querySelectorAll('[name=tags]:checked')].map(x => x.value)) : (f.elements[key].value || '').trim();
+        sm.innerHTML = pillText(key, v);
+        sm.classList.toggle('on', !!v);
+    }
     /* Gegenden eines Orts (Vorschläge im Formular) */
     const areasFor = name => [...new Set(forLoc(name).map(a => (a.area || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
     const dlId = name => 'idea-areas-' + esc(String(name).replace(/\W+/g, '-'));
@@ -85,16 +96,15 @@
             const k = a ? a.kind : (filter.cat || 'activity');
             return `<form class="pack-add-form idea-form" data-id="${a ? esc(a.id) : ''}">
                 <input type="text" name="title" placeholder="Titel *" required maxlength="200" value="${esc(a && a.title)}" aria-label="Titel">
-                <div class="idea-cats">
-                    <select name="kind" aria-label="Kategorie">${CATS.map(([c, l]) => `<option value="${c}"${k === c ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-                    ${ext ? `<fieldset class="act-tags">${subChips(k, a && a.tags)}</fieldset>` : ''}
+                <div class="idea-pills">
+                    <label class="idea-pill idea-kind on" data-cat="${esc(k)}">${ic(cat(k)[2])}<select name="kind" aria-label="Kategorie">${CATS.map(([c, l]) => `<option value="${c}"${k === c ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+                    ${ext ? pop('tags', tagsText(k, a && a.tags), `<fieldset class="act-tags"><legend>Unterkategorien</legend>${subChecks(k, a && a.tags)}</fieldset>`, k) : ''}
+                    ${pop('area', a && a.area, `<input type="text" name="area" placeholder="Gegend / Stadtteil" maxlength="80" value="${esc(a && a.area)}" list="${dlId(name)}" aria-label="Gegend / Stadtteil"><datalist id="${dlId(name)}">${areasFor(name).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`)}
+                    ${ext ? pop('duration', a && a.duration, `<input type="text" name="duration" placeholder="Dauer, z. B. 2 Std." maxlength="80" value="${esc(a && a.duration)}" aria-label="Dauer">`) : ''}
+                    ${ext ? pop('cost_info', a && a.cost_info, `<input type="text" name="cost_info" placeholder="Kosten, z. B. 30 THB" maxlength="80" value="${esc(a && a.cost_info)}" aria-label="Kosten">`) : ''}
                 </div>
                 ${ext ? '<small class="note idea-drop" hidden></small>' : ''}
                 <div class="idea-note-row"><textarea name="note" rows="8" placeholder="Notiz (optional)" maxlength="2000" data-fmt aria-label="Notiz">${esc(a && a.note)}</textarea></div>
-                <input type="text" name="area" placeholder="Gegend / Stadtteil (optional)" maxlength="80" value="${esc(a && a.area)}" list="${dlId(name)}" aria-label="Gegend / Stadtteil">
-                <datalist id="${dlId(name)}">${areasFor(name).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-                ${ext ? `<div class="idea-pair"><input type="text" name="duration" placeholder="Dauer (optional)" maxlength="80" value="${esc(a && a.duration)}" aria-label="Dauer">
-                <input type="text" name="cost_info" placeholder="Kosten (optional)" maxlength="80" value="${esc(a && a.cost_info)}" aria-label="Kosten"></div>` : ''}
                 <input type="text" inputmode="url" name="url" placeholder="Link (optional)" maxlength="1000" value="${esc(a && a.url)}" aria-label="Link">
                 <div class="idea-btns"><button class="f on" type="submit">${ic('check')}Speichern</button>
                 <button class="f" type="button" data-idea="cancel">Abbrechen</button></div>
@@ -207,19 +217,40 @@
     function onInput(e) {
         const t = e.target.closest && e.target.closest('.idea-form textarea[name=note]');
         if (t) grow(t);
+        const d = e.target.closest && e.target.closest('.idea-pop');
+        if (d) syncPill(d);
     }
     function onChange(e) {
         const h = e.target.closest('[data-idea-hide]');
         if (h) { filter.hideDone = h.checked; render(); return; }
+        const d = e.target.closest('.idea-pop');
+        if (d) { syncPill(d); return; }
         /* Kategorie gewechselt: passende Unterkategorien zeigen, nicht passende fallen beim Speichern weg */
         const k = e.target.closest('.idea-form select[name=kind]');
         if (!k) return;
-        const f = k.form, fs = f.querySelector('.act-tags');
-        if (!fs) return;
+        const f = k.form, kp = k.closest('.idea-kind');
+        kp.dataset.cat = k.value;
+        kp.querySelector('svg')?.remove();
+        kp.insertAdjacentHTML('afterbegin', ic(cat(k.value)[2]));
+        const tp = f.querySelector('.idea-pop[data-pop=tags]');
+        if (!tp) return;
         const on = [...f.querySelectorAll('[name=tags]:checked')].map(x => x.value), keep = fitTags(k.value, on), lost = on.length - keep.length;
-        fs.innerHTML = subChips(k.value, keep);
+        tp.dataset.cat = k.value;
+        tp.querySelector('.act-tags').innerHTML = `<legend>Unterkategorien</legend>${subChecks(k.value, keep)}`;
+        syncPill(tp);
         const hint = f.querySelector('.idea-drop');
-        if (hint) { hint.hidden = !lost; hint.textContent = lost ? `${lost} Unterkategorie${lost === 1 ? '' : 'n'} passt nicht zur neuen Kategorie und fällt beim Speichern weg.` : ''; }
+        if (hint) { hint.hidden = !lost; hint.textContent = lost ? `${lost === 1 ? '1 Unterkategorie passt' : lost + ' Unterkategorien passen'} nicht zur neuen Kategorie und ${lost === 1 ? 'fällt' : 'fallen'} beim Speichern weg.` : ''; }
+    }
+    /* Pillen-Menüs: immer nur eins offen, Feld darin fokussieren, Tippen daneben/Escape/Enter schließt */
+    function onToggle(e) {
+        const d = e.target;
+        if (!d.classList || !d.classList.contains('idea-pop') || !d.open) return;
+        d.closest('form').querySelectorAll('.idea-pop[open]').forEach(x => { if (x !== d) x.open = false; });
+        const inp = d.querySelector('input[type=text]');
+        if (inp) inp.focus();
+    }
+    function closePops(except) {
+        document.querySelectorAll('.idea-pop[open]').forEach(x => { if (x !== except) x.open = false; });
     }
     /* Seite und Fenster zeigen das Formular beide; Fokus dorthin, wo geklickt wurde */
     function focusForm(box) {
@@ -287,6 +318,7 @@
     }
     const rowsOf = g => [...g.closest('ul').children].filter(li => li.querySelector(':scope > .tb-handle'));
     function onPointer(e) {
+        closePops(e.target.closest && e.target.closest('.idea-pop'));
         const g = e.target.closest && e.target.closest('.tb-handle[data-list="ideas"]');
         if (!g || e.button > 0 || !TB.listDragOn() || g.closest('.act-modal')) return;
         if (!editable()) { e.preventDefault(); return; }
@@ -294,6 +326,10 @@
         TB.dragSort(e, g, items, (from, to) => move(loc, items, from, to));
     }
     function onKey(e) {
+        const d = e.target.closest && e.target.closest('.idea-pop[open]');
+        if (d && (e.key === 'Escape' || (e.key === 'Enter' && e.target.matches('input[type=text]')))) {
+            e.preventDefault(); e.stopPropagation(); d.open = false; d.querySelector('summary').focus(); return;
+        }
         if (e.key === 'Escape' && modal && modal.classList.contains('open')) { e.stopPropagation(); close(); return; }
         const g = e.target.closest && e.target.closest('.tb-handle[data-list="ideas"]');
         if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !TB.listDragOn()) return;
@@ -438,6 +474,7 @@
         document.addEventListener('click', onClick);
         document.addEventListener('change', onChange);
         document.addEventListener('input', onInput);
+        document.addEventListener('toggle', onToggle, true);
         document.addEventListener('submit', onSubmit);
         document.addEventListener('pointerdown', onPointer);
         document.addEventListener('keydown', onKey, true);

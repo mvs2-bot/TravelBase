@@ -626,24 +626,37 @@ td:has(> .qty-btn) span { display: inline-block; min-width: 22px; text-align: ce
 .act-edit .idea-form { margin: 0; }
 .act-empty { margin: 8px 0 10px; }
 .act-add { margin-top: 10px; }
-/* Formular: Titel · Kategorie + Unterkategorien nebeneinander · Notiz (Formatleiste rechts) · Gegend · Dauer + Kosten · Link */
+/* Formular: Titel · Pillen-Zeile (Kategorie, Unterkategorien, Gegend, Dauer, Kosten; Antippen = kleines Menü) · Notiz (Formatleiste rechts) · Link */
 .idea-form { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.idea-form input[type=text], .idea-form select { width: 100%; min-width: 0; }
-.idea-cats { display: flex; align-items: flex-start; gap: 8px; }
-.idea-cats select { flex: 0 0 auto; width: auto; max-width: 42%; }
-.idea-cats .act-tags { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; }
-.idea-cats .act-tags legend { display: none; }
+.idea-form input[type=text] { width: 100%; min-width: 0; }
+.idea-pills { position: relative; display: flex; flex-wrap: wrap; gap: 6px; }
+.idea-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 11px; border-radius: 99px; background: var(--card); color: var(--mute); font-size: var(--fs-s); cursor: pointer; max-width: 100%; border: 1px dashed var(--line); }
+.idea-pill.on { color: var(--ink); border-style: solid; border-color: transparent; }
+.idea-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idea-pill .ic { width: 14px; height: 14px; flex: 0 0 auto; }
+.idea-pill:focus-visible, .idea-kind:focus-within { outline: 2px solid var(--p1); outline-offset: 1px; }
+.idea-kind { position: relative; background: color-mix(in srgb, var(--tc, var(--p1)) 14%, var(--card)); color: var(--tc, var(--p1)); font-weight: 600; padding-right: 26px; }
+.idea-kind::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+.idea-form .idea-kind select { flex: 0 1 auto; width: auto; min-width: 0; appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0; min-height: 30px; color: inherit; font: inherit; font-size: 16px; cursor: pointer; }
+.idea-form .idea-kind select:focus { outline: 0; }
+.idea-pop > summary { list-style: none; }
+.idea-pop > summary::-webkit-details-marker { display: none; }
+.idea-pop[open] > summary { border-style: solid; border-color: var(--p1); color: var(--ink); }
+/* Menü unter der ganzen Pillen-Zeile (nie seitlich aus dem Fenster) */
+.idea-pop-box { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 5; background: var(--card); border-radius: var(--radius-s); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 8px; }
+.idea-pop-box input[type=text] { background: var(--well); }
+.idea-pop-box .act-tags { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0 4px; }
+.idea-pop-box .act-tags legend { display: none; }
+.idea-ck { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; font-size: var(--fs-s); cursor: pointer; }
+.idea-ck:hover { background: var(--hover); }
+.idea-ck input { width: 18px; height: 18px; margin: 0; accent-color: var(--tc, var(--p1)); }
 .idea-note-row { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 6px; }
 .idea-note-row > .tb-fmt-bar { flex: 0 0 auto; flex-direction: column; margin: 0; }
-.idea-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .idea-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-.idea-form textarea { flex: 1 1 auto; min-width: 0; min-height: 200px; background: var(--card); border: 0; color: var(--ink); padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 16px; resize: vertical; }
+.idea-form textarea { flex: 1 1 auto; min-width: 0; min-height: 240px; background: var(--card); border: 0; color: var(--ink); padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 16px; resize: vertical; }
 .idea-form textarea:focus { outline: 2px solid var(--p1); outline-offset: 0; }
 :root[data-theme="dark"] .idea-form textarea { background: #3a3a3c; }
 .idea-drop { color: var(--warn); }
-.idea-form .pl-chip span { background: var(--card); min-height: 28px; padding: 3px 9px; font-size: var(--fs-xs); }
-.idea-cats .act-tags { gap: 4px; }
-.idea-form .pl-chip input:checked + span { background: var(--tc, var(--p1)); color: var(--on-p1); }
 /* Expanding Modal: Panel wächst aus dem Routen-Punkt; --dx = Abstand des Punkts vom linken Panelrand */
 .act-modal { display: none; position: fixed; inset: 0; z-index: 10001; background: rgba(0, 0, 0, .32); }
 .act-modal.open { display: block; }
@@ -1464,7 +1477,6 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 .act-fchip.on .ic { color: inherit; }
 .act-tag { color: var(--tc, var(--p1)); background: color-mix(in srgb, var(--tc, var(--p1)) 12%, transparent); font-size: var(--fs-2xs); padding: 1px 7px; }
 .act-tag .ic { width: 11px; height: 11px; }
-.act-tchip span .ic { width: 13px; height: 13px; color: var(--tc, var(--p1)); margin-right: 3px; vertical-align: -2px; }
 /* „+“ rechts neben der Suchleiste bzw. in der Überschrift (To-Dos, Packliste, Infos, Ablauf): Akzentfarbe */
 .add-plus { flex: 0 0 auto; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--p1); color: var(--on-p1); display: inline-grid; place-items: center; padding: 0; cursor: pointer; box-shadow: 0 2px 6px color-mix(in srgb, var(--p1) 35%, transparent); }
 .add-plus:hover { filter: brightness(1.08); }
