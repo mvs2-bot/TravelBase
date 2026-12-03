@@ -381,6 +381,9 @@
         #tripList .trip-section:is(.past, .archive) .trip-facts { display: none; }
         #tripList .trip-section:is(.past, .archive) .trip-more { top: 50%; right: 6px; transform: translateY(-50%); }
         #tripList .trip-section:is(.past, .archive) .trip-card::after { top: 50%; margin-top: -4px; }
+        /* Handy-Kacheln: Countdown/Status in eigener Zeile statt Umbruch mitten im Zeitraum */
+        #tripList .trip-section:not(.past, .archive) .trip-sep { display: none; }
+        #tripList .trip-section:not(.past, .archive) .trip-sub .trip-st { display: block; width: fit-content; margin-top: 2px; }
     }
     /* Wechsel-Animation: View Transitions (Kacheln gleiten an ihren neuen Platz), sonst kurzes Einblenden */
     ::view-transition-group(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
@@ -698,6 +701,10 @@
     /* Datum immer mit Wochentag in Klammern: „14.04.2027 (So)“ */
     const wdOf = iso => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(iso.slice(0, 10) + 'T12:00:00Z').getUTCDay()];
     const fmtDate = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)} (${wdOf(iso)})` : '';
+    const fmtDM = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}. (${wdOf(iso)})` : '';
+    /* Zeitraum: gleiches Jahr → Jahr nur am Ende („22.03. (Mo) – 27.05.2027 (Do)“), gleicher Tag → nur ein Datum */
+    const fmtRange = (a, b) => !a ? 'Zeitraum offen' : !b || b === a ? fmtDate(a)
+        : (a.slice(0, 4) === b.slice(0, 4) ? fmtDM(a) : fmtDate(a)) + ' – ' + fmtDate(b);
     function tripStatus(t) {
         if (!t.start_date) return { text: 'Datum offen', cls: 'status', past: false };
         const now = dayNum(todayISO), s = dayNum(t.start_date), e = t.end_date ? dayNum(t.end_date) : s;
@@ -746,7 +753,7 @@
             .sort((a, b) => (a.st.past - b.st.past) || (a.st.past ? (b.start_date || '').localeCompare(a.start_date || '') : (a.start_date || '9').localeCompare(b.start_date || '9')) || a.sort_order - b.sort_order);
         const card = t => {
             const more = t.role === 'admin' || APP_ADMIN;
-            const dates = t.start_date ? fmtDate(t.start_date) + (t.end_date ? ' – ' + fmtDate(t.end_date) : '') : 'Zeitraum offen';
+            const dates = fmtRange(t.start_date, t.end_date);
             const st = t.archived ? '<span class="trip-st past">Archiviert</span>'
                 : t.tentative && !t.st.past ? '<span class="trip-st maybe">Vielleicht</span>'
                 : t.start_date ? `<span class="trip-st ${t.st.past ? 'past' : t.st.cls}">${esc(t.st.text)}</span>` : '';
@@ -755,7 +762,7 @@
                 <div class="trip-flags">${(t.flags || []).map(esc).join('')}</div>
                 ${more ? `<button type="button" class="trip-more" data-more="${esc(t.id)}" aria-label="Mehr zu ${esc(t.title)}" title="Mehr">${tbIcon('more')}</button>` : ''}
                 <div class="trip-title">${esc(t.title)}</div>
-                <div class="trip-sub">${dates}${st ? '&nbsp;· ' + st : ''}</div>
+                <div class="trip-sub"><span class="trip-dates">${dates}</span>${st ? '<span class="trip-sep">&nbsp;· </span>' + st : ''}</div>
                 <div class="trip-facts" data-sum="${esc(t.id)}"></div>
             </a>`;
         };
@@ -815,7 +822,6 @@
 
     /* ---------- Neue Reise, Varianten, Kennzahlen (Live-Planung) ---------- */
     let APP_ADMIN = false, TRIPS = [], ARCH_OPEN = false;
-    const fmtDM = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}. (${wdOf(iso)})` : '';
     document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
     /* Kennung aus dem Titel: „Japan Rundreise 2028“ → japan-rundreise-2028 */
     const slugify = t => String(t || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
@@ -905,7 +911,7 @@
         const r = SUMS[t.id], people = PEOPLE[t.id] || [], stays = r ? r.stays_booked + r.stays_open : 0;
         $('#tFlags').textContent = (t.flags || []).join('');
         $('#tTitle').textContent = t.title;
-        $('#tSub').textContent = (t.start_date ? fmtDate(t.start_date) + (t.end_date ? ' – ' + fmtDate(t.end_date) : '') : 'Zeitraum offen') + (t.st.text && t.start_date ? ' · ' + t.st.text : '');
+        $('#tSub').textContent = fmtRange(t.start_date, t.end_date) + (t.st.text && t.start_date ? ' · ' + t.st.text : '');
         $('#tFacts').innerHTML = `<span class="chip">${ROLE_LABEL[t.role] || esc(t.role)}</span>`
             + (t.tentative ? '<span class="chip maybe">Vielleicht</span>' : '')
             + (r && r.stops ? `<span class="chip soft">${tbIcon('pin')}${r.stops} Stopps</span>` : '')

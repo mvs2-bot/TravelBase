@@ -240,6 +240,13 @@
         if (id === 'bookings') id = SECTIONS.some(s => s.id === 'acc') ? 'acc' : 'flights';
         /* alte Thailand-Links (#thailand / #srilanka) öffnen den Ablauf */
         if ((id === 'thailand' || id === 'srilanka') && !SECTIONS.some(s => s.id === id)) id = 'ablauf';
+        /* #route (Neuladen in der Route): darunter bleibt der bisherige Bereich bzw. die Karte, die Route liegt darüber */
+        if (id === 'route' && window.TBTripMobile && TBTripMobile.showRoute) {
+            if (!CURRENT) switchTab(SECTIONS.some(s => s.id === 'mapview') ? 'mapview' : SECTIONS[0].id);
+            TBTripMobile.showRoute();
+            if (location.hash !== '#route') history.replaceState(history.state, '', location.pathname + location.search + '#route');
+            return;
+        }
         if (!SECTIONS.some(s => s.id === id)) id = SECTIONS[0].id;
         CURRENT = id;
         document.querySelectorAll('.tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.t === id));
