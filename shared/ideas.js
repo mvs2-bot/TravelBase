@@ -85,16 +85,19 @@
             const k = a ? a.kind : (filter.cat || 'activity');
             return `<form class="pack-add-form idea-form" data-id="${a ? esc(a.id) : ''}">
                 <input type="text" name="title" placeholder="Titel *" required maxlength="200" value="${esc(a && a.title)}" aria-label="Titel">
-                <select name="kind" aria-label="Kategorie">${CATS.map(([c, l]) => `<option value="${c}"${k === c ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-                <textarea name="note" rows="3" placeholder="Notiz (optional)" maxlength="2000" data-fmt aria-label="Notiz">${esc(a && a.note)}</textarea>
+                <div class="idea-cats">
+                    <select name="kind" aria-label="Kategorie">${CATS.map(([c, l]) => `<option value="${c}"${k === c ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                    ${ext ? `<fieldset class="act-tags">${subChips(k, a && a.tags)}</fieldset>` : ''}
+                </div>
+                ${ext ? '<small class="note idea-drop" hidden></small>' : ''}
+                <div class="idea-note-row"><textarea name="note" rows="8" placeholder="Notiz (optional)" maxlength="2000" data-fmt aria-label="Notiz">${esc(a && a.note)}</textarea></div>
                 <input type="text" name="area" placeholder="Gegend / Stadtteil (optional)" maxlength="80" value="${esc(a && a.area)}" list="${dlId(name)}" aria-label="Gegend / Stadtteil">
                 <datalist id="${dlId(name)}">${areasFor(name).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-                ${ext ? `<input type="text" name="duration" placeholder="Dauer (optional)" maxlength="80" value="${esc(a && a.duration)}" aria-label="Dauer">
-                <input type="text" name="cost_info" placeholder="Kosten (optional)" maxlength="80" value="${esc(a && a.cost_info)}" aria-label="Kosten">` : ''}
+                ${ext ? `<div class="idea-pair"><input type="text" name="duration" placeholder="Dauer (optional)" maxlength="80" value="${esc(a && a.duration)}" aria-label="Dauer">
+                <input type="text" name="cost_info" placeholder="Kosten (optional)" maxlength="80" value="${esc(a && a.cost_info)}" aria-label="Kosten"></div>` : ''}
                 <input type="text" inputmode="url" name="url" placeholder="Link (optional)" maxlength="1000" value="${esc(a && a.url)}" aria-label="Link">
-                ${ext ? `<fieldset class="act-tags">${subChips(k, a && a.tags)}</fieldset><small class="note idea-drop" hidden></small>` : ''}
-                <button class="f on" type="submit">${ic('check')}Speichern</button>
-                <button class="f" type="button" data-idea="cancel">Abbrechen</button>
+                <div class="idea-btns"><button class="f on" type="submit">${ic('check')}Speichern</button>
+                <button class="f" type="button" data-idea="cancel">Abbrechen</button></div>
             </form>`;
         };
         /* Konfigurator im Ablauf: dort ausgewählt (pickedDay), sonst das alte planned_day */
@@ -201,6 +204,10 @@
             write(() => q(TB.sb.from('travelbase_ideas').delete().eq('id', a.id)));
         }
     }
+    function onInput(e) {
+        const t = e.target.closest && e.target.closest('.idea-form textarea[name=note]');
+        if (t) grow(t);
+    }
     function onChange(e) {
         const h = e.target.closest('[data-idea-hide]');
         if (h) { filter.hideDone = h.checked; render(); return; }
@@ -217,8 +224,16 @@
     /* Seite und Fenster zeigen das Formular beide; Fokus dorthin, wo geklickt wurde */
     function focusForm(box) {
         const m = box.closest('.act-modal'), scope = m || document.getElementById('ideas');
-        const i = scope && scope.querySelector(`[data-iloc="${CSS.escape(box.dataset.iloc)}"] .idea-form input`);
-        if (i) i.focus();
+        const f = scope && scope.querySelector(`[data-iloc="${CSS.escape(box.dataset.iloc)}"] .idea-form`);
+        if (!f) return;
+        grow(f.elements.note);
+        f.elements.title.focus();
+    }
+    /* Notizfeld wächst mit dem Text (mindestens die Höhe aus dem CSS) */
+    function grow(t) {
+        if (!t) return;
+        t.style.height = 'auto';
+        t.style.height = Math.min(t.scrollHeight + 2, window.innerHeight * 0.7) + 'px';
     }
     /* „In Ablauf übernehmen“: im Konfigurator am Tag auswählen, sonst Titel als Pille in den Tag und planned_day merken */
     async function onPick(f) {
@@ -422,6 +437,7 @@
         if (o.cat) filter.cat = o.cat;
         document.addEventListener('click', onClick);
         document.addEventListener('change', onChange);
+        document.addEventListener('input', onInput);
         document.addEventListener('submit', onSubmit);
         document.addEventListener('pointerdown', onPointer);
         document.addEventListener('keydown', onKey, true);

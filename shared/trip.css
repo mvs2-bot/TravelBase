@@ -626,14 +626,23 @@ td:has(> .qty-btn) span { display: inline-block; min-width: 22px; text-align: ce
 .act-edit .idea-form { margin: 0; }
 .act-empty { margin: 8px 0 10px; }
 .act-add { margin-top: 10px; }
-.idea-form { margin-top: 10px; }
-.idea-form input[type=text], .idea-form select { flex: 1 1 140px; min-width: 120px; }
-.idea-form input[name=title] { flex: 3 1 220px; }
-.idea-form textarea { flex: 1 1 100%; background: var(--card); border: 0; color: var(--ink); padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 16px; resize: vertical; }
+/* Formular: Titel · Kategorie + Unterkategorien nebeneinander · Notiz (Formatleiste rechts) · Gegend · Dauer + Kosten · Link */
+.idea-form { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.idea-form input[type=text], .idea-form select { width: 100%; min-width: 0; }
+.idea-cats { display: flex; align-items: flex-start; gap: 8px; }
+.idea-cats select { flex: 0 0 auto; width: auto; max-width: 42%; }
+.idea-cats .act-tags { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; }
+.idea-cats .act-tags legend { display: none; }
+.idea-note-row { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 6px; }
+.idea-note-row > .tb-fmt-bar { flex: 0 0 auto; flex-direction: column; margin: 0; }
+.idea-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.idea-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.idea-form textarea { flex: 1 1 auto; min-width: 0; min-height: 200px; background: var(--card); border: 0; color: var(--ink); padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 16px; resize: vertical; }
 .idea-form textarea:focus { outline: 2px solid var(--p1); outline-offset: 0; }
 :root[data-theme="dark"] .idea-form textarea { background: #3a3a3c; }
-.idea-drop { flex: 1 1 100%; color: var(--warn); }
-.idea-form .pl-chip span { background: var(--card); min-height: 32px; padding: 4px 11px; }
+.idea-drop { color: var(--warn); }
+.idea-form .pl-chip span { background: var(--card); min-height: 28px; padding: 3px 9px; font-size: var(--fs-xs); }
+.idea-cats .act-tags { gap: 4px; }
 .idea-form .pl-chip input:checked + span { background: var(--tc, var(--p1)); color: var(--on-p1); }
 /* Expanding Modal: Panel wächst aus dem Routen-Punkt; --dx = Abstand des Punkts vom linken Panelrand */
 .act-modal { display: none; position: fixed; inset: 0; z-index: 10001; background: rgba(0, 0, 0, .32); }
@@ -1197,11 +1206,10 @@ button.pl-leg:hover .ic { color: var(--p1); }
 .bk-missing small { font-size: var(--fs-xs); }
 .bk-missing .btn-action { min-height: 28px; padding: 3px 10px; font-size: var(--fs-s); }
 
-/* Mögliche Aktivitäten */
-#activities .box { padding: 12px 14px; margin-bottom: 10px; }
-#activities .box > .note { font-size: var(--fs-xs); line-height: 1.4; margin-bottom: 6px; }
-.act-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; margin: 6px -14px 0; padding: 0 14px 2px; }
-.act-filter::-webkit-scrollbar { display: none; }
+/* Ideenspeicher: Filter brechen um (kein seitliches Scrollen) */
+#ideas .box { padding: 12px 14px; margin-bottom: 10px; }
+#ideas .box > .note { font-size: var(--fs-xs); line-height: 1.4; margin-bottom: 6px; }
+.act-filter { flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
 .act-filter .f { flex: 0 0 auto; min-height: 28px; padding: 3px 10px; font-size: var(--fs-s); white-space: nowrap; }
 .act-hide { flex: 0 0 auto; font-size: var(--fs-s); margin-left: 4px; white-space: nowrap; }
 .act-hide input { width: 16px; height: 16px; }
