@@ -15,6 +15,11 @@
     const localISO = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const dayNum = iso => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5);
     const fmtDM = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+    /* Anzeige immer mit Wochentag in Klammern: „14.04. (So)“ bzw. „14.04.2027 (So)“ */
+    const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    const wdOf = iso => WDS[new Date(iso + 'T12:00:00Z').getUTCDay()];
+    const fmtD = iso => `${fmtDM(iso)} (${wdOf(iso)})`;
+    const fmtDY = iso => `${fmtDM(iso)}${iso.slice(0, 4)} (${wdOf(iso)})`;
     /* Linien-Symbol aus shared/icons.js (ältere Seite aus dem Cache ohne icons.js → leer) */
     const ic = n => window.tbIcon ? tbIcon(n) : '';
     /* Inhalte, die Mitreisende schreiben: HTML säubern, Farben prüfen (ältere travelbase.js aus dem Cache → escapen) */
@@ -93,7 +98,7 @@
         Object.values(P).forEach(p => { const o = p && p.same && P[p.same]; if (o && p.date && o !== p) o.date = [o.date, p.date].filter(Boolean).join(' · '); });
         if (L.end && (!m.end || m.end === m.start) && L.total > 0) {
             m.end = L.end; LEG_END = true;
-            m.period = `${fmtDM(m.start)} – ${fmtDM(m.end)}${m.end.slice(0, 4)}`;
+            m.period = `${fmtD(m.start)} – ${fmtDY(m.end)}`;
         }
     }
 
@@ -119,7 +124,7 @@
         const m = DATA.meta = DATA.meta || {};
         if (!m.start) {
             m.start = s0; m.end = trip.end_date || s0;
-            const range = `${fmtDM(m.start)} – ${fmtDM(m.end)}${m.end.slice(0, 4)}`;
+            const range = `${fmtD(m.start)} – ${fmtDY(m.end)}`;
             m.period = m.period ? m.period.replace(/^Zeitraum offen/, range) : range;
         }
     }
@@ -160,7 +165,9 @@
         const m = DATA.meta || {};
         document.title = (m.title || 'Reise') + ' · TravelBase';
         $('#tripTitle').textContent = (m.icon || '🌍') + ' ' + (m.title || '');
-        $('#tripPeriod').textContent = m.period || '';
+        /* Zeitraum aus meta.start/end mit Wochentagen; Zusatz nach „·“ (z. B. „14 Tage“) aus dem gespeicherten Text */
+        const isoRx = /^\d{4}-\d{2}-\d{2}$/, extra = String(m.period || '').split(' · ').slice(1);
+        $('#tripPeriod').textContent = isoRx.test(m.start || '') ? [`${fmtD(m.start)}${isoRx.test(m.end || '') && m.end !== m.start ? ` – ${fmtDY(m.end)}` : ''}`, ...extra].join(' · ') : m.period || '';
         updateCountdown();
         if (!renderHeader.timer) renderHeader.timer = setInterval(updateCountdown, 30000);
     }
@@ -508,9 +515,9 @@
         const shown = new Set(), names = keys => (keys || []).map(k => (DATA.places[k] || {}).name);
         const html = items.map(x => PL.ablaufHtml(x.v ? {
             virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
-            date: fmtDM(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso
+            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso
         } : {
-            attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: x.r.date, who: whoBadge(x.r),
+            attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: /^\d{4}-\d{2}-\d{2}$/.test(x.r.from || '') ? fmtD(x.r.from) : x.r.date, who: whoBadge(x.r),
             regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: PL.ablaufIdeas(names(x.r.focus), shown),
             transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
         }));
@@ -537,7 +544,7 @@
         for (let d = 0; d < n; d++) {
             const dt = new Date((d0 + d) * 864e5), iso = dt.toISOString().slice(0, 10);
             const we = [0, 6].includes(dt.getUTCDay());
-            const lab = `${'So Mo Di Mi Do Fr Sa'.split(' ')[dt.getUTCDay()]} ${fmtDM(iso)}`;
+            const lab = fmtD(iso);
             h += `<div class="cr${we ? ' we' : ''}${iso === TODAY ? ' today' : ''}"><div class="cd">Tag ${d + 1}<small>${lab}</small></div>`;
             ps.forEach(p => {
                 const a = dayNum(p.start) - d0, b = dayNum(p.end) - d0, back = dayNum(homeOf(p)) - d0;
@@ -589,7 +596,7 @@
         const ps = (DATA.persons || []).map(p => { const r = PLr ? PLr.get(p.key) : p.start && homeOf(p) ? { start: p.start, end: homeOf(p) } : null; return r && r.start && r.end ? { p, r } : null; }).filter(Boolean);
         $('#statsBox').hidden = !ps.length;
         if (ps.length) {
-            $('#stats').innerHTML = ps.map(({ p, r }) => `<div class="stat"><span style="color:${p.color}">●</span> ${esc(p.name)}<b>${dayNum(r.end) - dayNum(r.start) + 1} Tage</b>${fmtDM(r.start)} – ${fmtDM(r.end)}</div>`).join('');
+            $('#stats').innerHTML = ps.map(({ p, r }) => `<div class="stat"><span style="color:${p.color}">●</span> ${esc(p.name)}<b>${dayNum(r.end) - dayNum(r.start) + 1} Tage</b>${fmtD(r.start)} – ${fmtD(r.end)}</div>`).join('');
         }
         /* Arbeitstage (shared/planner.js: Feiertage je Region, Urlaubstage, Admins richten ein); ohne Planer die alte feste Liste */
         const w = DATA.workdays;
@@ -603,7 +610,7 @@
                     const wd = cur.getDay();
                     if (wd && wd !== 6 && !r.holidays.includes(localISO(cur))) n++;
                 }
-                return `<div class="stat"><span style="color:${esc(col(r.color))}">●</span> ${esc(r.label)}<b>${n} Tage</b>bis Abflug ${fmtDM(w.until)}</div>`;
+                return `<div class="stat"><span style="color:${esc(col(r.color))}">●</span> ${esc(r.label)}<b>${n} Tage</b>bis Abflug ${fmtD(w.until)}</div>`;
             }).join('');
             $('#workHolidays').textContent = w.note || '';
         }
@@ -804,7 +811,7 @@
         else if (s != null && now < s && rows[0]) today = { ...rows[0], label: 'Los geht’s' };
         /* Route: Tagesplan-Zeilen nach Ort zusammenfassen; ohne Tagesplan (Gäste) die Orte nach Nummer */
         let route = [];
-        const fmt = iso => iso ? fmtDM(iso) : '';
+        const fmt = iso => iso ? fmtD(iso) : '';
         const placeStops = Object.entries(P).filter(([, p]) => p && p.num != null).sort((a, b) => a[1].num - b[1].num).map(([k, p]) => ({ k, num: p.label ?? p.num, name: p.name, color: placeColor(k), when: p.date || '' }));
         if (rows.length) {
             rows.forEach(r => (r.focus || []).forEach((k, i, all) => {

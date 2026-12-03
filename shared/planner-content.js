@@ -285,7 +285,7 @@
             : 'Noch nicht eingerichtet – über den Stift wählst du, für wen die Arbeitstage bis zur Reise gezählt werden.';
         E.stats.innerHTML = stats.join('');
         if (E.holidays) E.holidays.textContent = used.size ? '* Abgezogene Feiertage (Mo–Fr): ' + [...used].sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([d, u]) => `${[...u.names].join(' / ')} ${d.slice(8)}.${d.slice(5, 7)}.${u.who.length < rows.length ? ` (nur ${u.who.join(', ')})` : ''}`).join(', ') : '';
+            .map(([d, u]) => `${[...u.names].join(' / ')} ${fmt(d)}${u.who.length < rows.length ? ` (nur ${u.who.join(', ')})` : ''}`).join(', ') : '';
         return true;
     }
     function editWorkdays() {

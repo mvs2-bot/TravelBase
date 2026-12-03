@@ -112,6 +112,7 @@ Module greifen defensiv aufeinander zu (`window.tbIcon ? tbIcon(n) : ''`), weil 
 - Mobil (< 768 px, Media Query in `trip.css`): schwebende Tabbar `.m-tabbar` mit aktiver Seite als Pille, Safe-Area-Insets beachten.
 - **Icons ausschließlich über `tbIcon('name')`** (JS) bzw. `<svg class="ic"><use href="#i-name"></use></svg>` (HTML) aus `shared/icons.js`. Neue Symbole dort in `P` ergänzen (24er viewBox, Linienstil, kein fill). Keine Emojis als UI-Symbole – Flaggen/Emojis in Reisedaten sind Inhalt.
 - Nutzerdaten vor dem Einfügen in HTML immer mit `esc()` escapen.
+- **Datumsanzeige immer mit Wochentag in Klammern:** „14.04. (So)“ bzw. „14.04.2027 (So)“ (`fmt`/`fmtY` in `planner.js`, `fmtD`/`fmtDY` in `trip.js`, `fmtDate`/`fmtDM` in `index.html`, `fmtD` in `budget.js`, `flights.js`); neue Datumsausgaben nur über diese Helfer.
 
 ## Rollen & Sicherheit
 
