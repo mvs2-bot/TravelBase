@@ -257,8 +257,13 @@
         if (window.TBTripMobile && TBTripMobile.mark) TBTripMobile.mark(id);
         if (id === 'mapview' && sizeMap) requestAnimationFrame(sizeMap);
     }
-    /* ohne Hash startet die Seite weiter auf der Karte (Etappen stehen nur oben im Menü) */
-    function tabFromHash() { switchTab(location.hash.replace('#', '') || (SECTIONS.some(s => s.id === 'mapview') ? 'mapview' : SECTIONS[0].id)); }
+    /* ohne Hash startet die Seite ab Tablet in der Route (gibt es keine Stationen, bleibt darunter die Karte, siehe desktopNav);
+       am Handy steuert trip-mobile.js die Start-Übersicht, dort weiter die Karte */
+    function tabFromHash() {
+        const h = location.hash.replace('#', '');
+        if (!h && window.TBTripMobile && TBTripMobile.showRoute && matchMedia('(min-width: 768px)').matches) return switchTab('route');
+        switchTab(h || (SECTIONS.some(s => s.id === 'mapview') ? 'mapview' : SECTIONS[0].id));
+    }
 
     /* ---------- Karte ---------- */
     const DEFAULT_STYLES = {
