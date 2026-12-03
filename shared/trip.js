@@ -204,9 +204,9 @@
         // To-Dos als eigener Bereich; eine ältere Seite aus dem Cache ohne #todos zeigt sie weiter unter „Infos & mehr“
         const todoPane = DATA.todos && !!$('#todos');
         if (todoPane) s.push({ id: 'todos', icon: ic('checkCircle'), label: 'To-Dos' });
-        /* Budget & Kostensplit (shared/budget.js): nur Admins und Mitreisende, Gäste nie */
+        /* Ausgaben & Kosten (shared/budget.js): nur Admins und Mitreisende, Gäste nie */
         if (canEdit() && window.TBPack) s.push({ id: 'pack', icon: ic('backpack'), label: 'Packliste & Gewicht' });
-        if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Budget & Kosten' });
+        if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Ausgaben & Kosten' });
         if ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
         if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
         /* Sonstige Buchungen (Aktivitäten, Tickets …, shared/planner.js): nur Admins und Mitreisende, Daten im Abschnitt member */
@@ -944,13 +944,16 @@
             focusPlace: k => focusPlaces([k])
         });
     }
-    /* Budget & Kostensplit: Reisende, Unterkünfte und Transporte kommen live aus RAW */
+    /* Ausgaben & Kosten: Reisende, Unterkünfte und Transporte kommen live aus RAW */
     function initBudget() {
         if (!window.TBBudget || !canEdit() || !RES) return;
         const stations = () => Array.isArray(RAW.stations) ? RAW.stations : RAW.stations && typeof RAW.stations === 'object' ? Object.values(RAW.stations).filter(Array.isArray).flat() : [];
         TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [], others: () => RAW.others || [],
             /* Hauptpersonen im Budget (budgetMain, fehlt = alle) */
-            main: () => RAW.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { RAW.budgetMain = list; }) });
+            main: () => RAW.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { RAW.budgetMain = list; }),
+            /* Reisezeitraum und eigene Kategorie-Farben (budgetColors, Mitreisende dürfen sie ändern) */
+            range: () => ({ start: (DATA.meta || {}).start, end: (DATA.meta || {}).end }),
+            colors: () => RAW.budgetColors, setColors: obj => TBPlanner.saveKeys(['budgetColors'], () => { RAW.budgetColors = obj; }) });
     }
     function initPack() {
         if (window.TBPack && canEdit() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, persons: () => DATA.persons || [],

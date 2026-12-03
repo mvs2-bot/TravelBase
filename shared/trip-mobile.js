@@ -26,7 +26,7 @@
 
     /* Gruppen und Farben der Zeilen; unbekannte Bereiche (z. B. Tagespläne) landen bei „Reise“ */
     /* Gruppen: Reise (Route · Karte · Ideenspeicher · Mögliche Aktivitäten · Ablauf/Tagespläne) · Buchungen (Unterkünfte · Flüge & Transporte · Sonstige Buchungen)
-       · Organisation (To-Dos · Packliste · Budget) · Infos (Anwesenheit · Infos & mehr · Klima & Wetter); unbekannte Ids (Tagespläne) = Reise */
+       · Organisation (To-Dos · Packliste · Ausgaben & Kosten) · Infos (Anwesenheit · Infos & mehr · Klima & Wetter); unbekannte Ids (Tagespläne) = Reise */
     const GROUP = { mapview: 'trip', stops: 'trip', activities: 'trip', ideas: 'trip', route: 'trip', bookings: 'book', acc: 'book', flights: 'book', others: 'book', todos: 'org', pack: 'org', budget: 'org', cal: 'info', misc: 'info', climate: 'info' };
     /* Reihenfolge innerhalb der Gruppe (fehlt = 5, d. h. Tagespläne nach den Aktivitäten) */
     const RANK = { stops: 0, route: 1, mapview: 2, ideas: 3, activities: 4, bookings: 1, acc: 1, flights: 2, others: 3, todos: 1, pack: 2, budget: 3, cal: 1, misc: 2, climate: 3 };
