@@ -534,6 +534,8 @@
             regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: CFG ? '' : PL.ablaufIdeas(names(x.r.focus), shown), cfg: CFG && /^\d{4}-\d\d-\d\d$/.test(x.r.from || '') ? PL.dayInfo(p.id, x.r.from, x.r) : null,
             transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
         }));
+        /* Region-Spalte nur, wenn es überhaupt Regionen gibt */
+        tbody.closest('table').classList.toggle('no-reg', !(RGN() ? RGN().regionList().length : p.rows.some(r => (r.regions || []).length)));
         tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
         cards.innerHTML = html.map(h => h.card).join('');
         /* Antippen = Hinweis auf Bearbeiten (Stift blinkt bzw. am Handy der Wisch-Rand), kein Sprung zur Karte mehr */

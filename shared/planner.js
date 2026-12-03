@@ -2504,11 +2504,11 @@
         const night = legs().list.find(g => needsStay(g) && g.from && g.from <= iso && iso < g.to);
         return { stays, trs, ots, night, miss: !!night && !stays.length };
     }
-    const goBtn = (t, cls, icn, text, title) => `<button type="button" class="pill ab-bk ${cls}" data-pl="go-tab" data-t="${t}" title="${esc(title)}">${ic(icn)}<span>${esc(text)}</span></button>`;
+    const goBtn = (t, cls, icn, text, title) => `<button type="button" class="pill ab-bk ${cls}" data-pl="go-tab" data-t="${t}" title="${esc(text + ' · ' + title)}">${ic(icn)}<span>${esc(text)}</span></button>`;
     function bookingPills(b) {
         const stay = b.stays.map(s => goBtn('acc', S.status(s) === 'booked' ? 'ok' : 'warn', 'bed', S.name(s) || 'Unterkunft', 'Zu den Unterkünften')).join('')
             + (b.miss ? goBtn('acc', 'miss', 'bed', 'Unterkunft fehlt', 'Zu den Unterkünften') : '');
-        const tr = b.trs.map(f => { const m = MODES.find(x => x[0] === f.mode) || MODES[0]; return goBtn('flights', f.info ? 'mute' : f.planned ? 'warn' : 'ok', m[2], [endTxt(f.from), endTxt(f.to)].filter(Boolean).join(' → ') + (f.from.time && f.from.date ? ' · ' + f.from.time : '') || m[1], 'Zu Flüge & Transporte'); }).join('');
+        const tr = b.trs.map(f => { const m = MODES.find(x => x[0] === f.mode) || MODES[0]; return goBtn('flights', f.info ? 'mute' : f.planned ? 'warn' : 'ok', m[2], [endTxt(f.from), endTxt(f.to)].filter(Boolean).join('\u00a0→ ') + (f.from.time && f.from.date ? '\u00a0·\u00a0' + f.from.time : '') || m[1], 'Zu Flüge & Transporte'); }).join('');
         const ot = b.ots.map(o => goBtn('others', ostat(o) === 'booked' ? 'ok' : 'warn', okind(o)[2], o.title || okind(o)[1], 'Zu Sonstige Buchungen')).join('');
         return { stay, tr, ot };
     }
