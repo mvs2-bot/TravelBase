@@ -93,6 +93,8 @@
             return false;
         } finally { busy = false; }
     }
+    /* Hinweis, was ein Schalter oben rechts gemacht hat (TB.hint; ältere travelbase.js aus dem Cache: nichts) */
+    const tbHint = (t, i) => { if (window.TB && TB.hint) TB.hint(t, i); };
     /* kleiner Hinweis unten: „Gespeichert“ */
     let toastEl = null, toastT = 0;
     function status(s) {
@@ -444,6 +446,7 @@
         try { localStorage.setItem(INS_KEY, on ? '1' : '0'); } catch (e) {}
         document.querySelectorAll('.pl-ins-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-noins', !on);
+        tbHint(on ? '„+“ zwischen den Etappen eingeblendet' : '„+“ zwischen den Etappen ausgeblendet', 'plus');
     }
     /* Verkehrsmittel-Pillen zwischen den Etappen ein-/ausblenden (je Gerät gemerkt) */
     const LEGS_KEY = 'tb_stops_legs';
@@ -453,6 +456,7 @@
         try { localStorage.setItem(LEGS_KEY, on ? '1' : '0'); } catch (e) {}
         document.querySelectorAll('.pl-legs-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-nolegs', !on);
+        tbHint(on ? 'Wege zwischen den Etappen eingeblendet' : 'Wege zwischen den Etappen ausgeblendet', 'car');
     }
     /* Glühbirnen je Etappe (Fenster „Ideenspeicher“ wie in der Route) ein-/ausblenden (je Gerät gemerkt) */
     const ACTS_KEY = 'tb_stops_acts';
@@ -463,6 +467,7 @@
         try { localStorage.setItem(ACTS_KEY, on ? '1' : '0'); } catch (e) {}
         document.querySelectorAll('.pl-acts-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-noacts', !on);
+        tbHint(on ? 'Glühbirnen (Ideen) eingeblendet' : 'Glühbirnen (Ideen) ausgeblendet', 'bulb');
     }
     /* ideas.js wird nachgeladen: sobald es bereit ist, die Etappen mit Glühbirnen neu zeichnen */
     document.addEventListener('tb:ideas', () => { const el = document.getElementById('stopPanel'); if (el && !el.querySelector('.pl-acts-tg') && actsReady()) renderStops(el); });
@@ -478,6 +483,7 @@
         try { localStorage.setItem(DRAG_KEY, on ? '1' : '0'); } catch (e) {}
         document.querySelectorAll('.pl-drag-tg').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle('pl-nodrag', !on);
+        tbHint(on ? 'Verschieben per Ziehen an' : 'Verschieben per Ziehen gesperrt', 'grip');
     }
     /* Flüge & Transporte: Ziehgriffe (Vorgabe wie Etappen: am Touch-Gerät aus) und Kompaktansicht, je Gerät gemerkt */
     const TR_DRAG_KEY = 'tb_tr_drag', TR_VIEW_KEY = 'tb_tr_compact';
