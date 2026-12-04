@@ -151,7 +151,7 @@
        sections() liefert die aktuell angezeigten Bereiche (RES.sections, von planner.js beim Speichern aktualisiert). */
     function watchTrip(slug, sections) {
         let hiddenAt = 0, busy = false;
-        const compare = r => { if (r && !r.denied && newer(r.sections, sections())) notifyUpdate('Neue Änderungen an dieser Reise'); };
+        const compare = r => { if (r && !r.denied && newer(r.sections, sections())) notifyUpdate('Reise wurde geändert', 'Neuen Stand laden'); };
         if (pending[slug]) pending[slug].then(compare);
         document.addEventListener('visibilitychange', async () => {
             if (document.hidden) { hiddenAt = Date.now(); return; }
@@ -162,26 +162,33 @@
     }
 
     /* Kleiner Hinweis unten mit „Neu laden“ (neue Daten bzw. neue App-Version); erscheint nur einmal */
-    function notifyUpdate(text) {
+    /* Hinweis unten als Karte: Symbol, Titel + Unterzeile, „Neu laden“, Schließen; volle Breite am Handy (über der Tabbar), max. 420 px */
+    function notifyUpdate(text, sub) {
         if (document.getElementById('tbUpdate')) return;
         if (!document.getElementById('tbUpdateCss')) {
             const st = document.createElement('style'); st.id = 'tbUpdateCss';
-            st.textContent = '.tb-update{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:10003;display:flex;align-items:center;gap:10px;max-width:calc(100% - 20px);padding:8px 8px 8px 16px;border-radius:999px;background:var(--ink);color:var(--bg);font:600 var(--fs-s,14px)/1.3 var(--font,system-ui);box-shadow:var(--shadow-lg,var(--shadow))}'
-                + '.tb-update button{border:0;border-radius:999px;padding:7px 14px;font:inherit;cursor:pointer;background:var(--p1);color:var(--on-p1,#fff)}.tb-update .tb-update-x{background:transparent;color:inherit;padding:7px 9px;opacity:.7;display:inline-flex}.tb-update .ic{width:16px;height:16px}'
-                + '@media (max-width:767px){.tb-update{bottom:calc(96px + env(safe-area-inset-bottom,0px))}}';
+            st.textContent = '.tb-update{position:fixed;left:10px;right:10px;margin:0 auto;max-width:420px;box-sizing:border-box;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:10003;display:flex;align-items:center;gap:12px;padding:10px 6px 10px 12px;border-radius:var(--radius,18px);background:var(--card);color:var(--ink);border:1px solid var(--line);font:var(--fs-s,14px)/1.3 var(--font,system-ui);box-shadow:0 10px 30px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08);animation:tbUpdIn .25s ease-out}'
+                + '@keyframes tbUpdIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}'
+                + '.tb-update-ic{flex:0 0 36px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--p1-soft);color:var(--p1)}.tb-update-ic .ic{width:18px;height:18px}'
+                + '.tb-update-t{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}.tb-update-t b{font-weight:600}.tb-update-t small{color:var(--mute);font-size:var(--fs-xs,12.5px)}'
+                + '.tb-update button{border:0;font:inherit;cursor:pointer}.tb-update .tb-update-go{flex:0 0 auto;white-space:nowrap;border-radius:999px;padding:8px 14px;font-weight:600;background:var(--p1);color:var(--on-p1,#fff)}'
+                + '.tb-update .tb-update-x{flex:0 0 auto;background:transparent;color:var(--mute);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;padding:0}.tb-update .tb-update-x:hover{background:var(--hover)}.tb-update-x .ic{width:16px;height:16px}'
+                + '@media (max-width:767px){.tb-update{bottom:calc(96px + env(safe-area-inset-bottom,0px))}}@media (prefers-reduced-motion:reduce){.tb-update{animation:none}}';
             document.head.appendChild(st);
         }
+        const ic = n => window.tbIcon ? tbIcon(n) : '';
         const el = document.createElement('div');
         el.id = 'tbUpdate'; el.className = 'tb-update'; el.setAttribute('role', 'status');
-        el.innerHTML = '<span></span><button type="button" class="tb-update-go">Neu laden</button><button type="button" class="tb-update-x" aria-label="Hinweis schließen">' + (window.tbIcon ? tbIcon('x') : '×') + '</button>';
-        el.firstChild.textContent = text;
+        el.innerHTML = '<span class="tb-update-ic">' + ic('refresh') + '</span><span class="tb-update-t"><b></b><small></small></span><button type="button" class="tb-update-go">Neu laden</button><button type="button" class="tb-update-x" aria-label="Hinweis schließen">' + (ic('x') || '×') + '</button>';
+        el.querySelector('b').textContent = text;
+        if (sub) el.querySelector('small').textContent = sub; else el.querySelector('small').remove();
         el.querySelector('.tb-update-go').onclick = () => location.reload();
         el.querySelector('.tb-update-x').onclick = () => el.remove();
         document.body.appendChild(el);
     }
     /* Service Worker meldet eine neue Version der App-Dateien (sw.js lädt sie im Hintergrund) */
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
-        if (e.data && e.data.type === 'tb-update') notifyUpdate('Neue Version von TravelBase');
+        if (e.data && e.data.type === 'tb-update') notifyUpdate('Neue Version verfügbar', 'Jetzt aktualisieren');
     });
     if ('serviceWorker' in navigator) window.addEventListener('load', () => setTimeout(() => {
         const c = navigator.serviceWorker.controller; if (c) c.postMessage({ type: 'tb-check' });
@@ -401,7 +408,7 @@
         });
     }
     fmtInit();
-    /* Schalter des Ideenspeichers: Ziehgriffe / Sortieren nach Kategorie / Gruppierung nach Gegend, die Liste zeichnet neu */
+    /* Schalter des Ideenspeichers: Ziehgriffe / Sortieren nach Kategorie / Sortieren nach Gegend, die Liste zeichnet neu */
     if (typeof document !== 'undefined') document.addEventListener('click', e => {
         const b = e.target.closest('[data-list-tg]');
         if (!b) return;
@@ -418,14 +425,6 @@
     /* Ziehgriffe: Vorgabe wie die Etappen – am Touch-Gerät aus, mit Maus an */
     const listDragOn = () => pref('tb_list_drag', !(window.matchMedia && matchMedia('(pointer: coarse)').matches));
     const listAreaOn = () => pref('tb_list_area', true);
-    /* Einträge nach Gegend gruppieren (Reihenfolge = erste Nennung, „Ohne Gegend“ zuletzt); ohne jede Gegend eine Gruppe '' */
-    function areaGroups(items) {
-        const map = new Map();
-        items.forEach(a => { const k = (a.area || '').trim(); if (!map.has(k)) map.set(k, []); map.get(k).push(a); });
-        const keys = [...map.keys()].filter(Boolean);
-        if (map.has('')) keys.push('');
-        return keys.map(area => ({ area, items: map.get(area) }));
-    }
     /* Neue Reihenfolge eines Orts: die gezogenen (sichtbaren) IDs nehmen in neuer Reihenfolge die Plätze ein, die sie vorher hatten */
     function reorderIds(all, moved) {
         const set = new Set(moved), out = all.slice();
@@ -622,7 +621,7 @@
     }
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
-        appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, areaGroups, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
+        appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
         leaflet, mapSize, mapTiles,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();
