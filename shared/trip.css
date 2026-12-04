@@ -373,7 +373,7 @@ a.btn.ql { min-width: 0; max-width: 100%; white-space: nowrap; }
    ========================================================================== */
 /* kein eigener Scrollbereich (sonst Scrollen im Scrollen); clip statt auto, damit die Kopfzeile an der Seite klebt */
 .cal { border: 1px solid var(--line); border-radius: var(--radius-s); overflow: clip; background: var(--card); }
-.cr { display: grid; grid-template-columns: 76px repeat(var(--pc, 4), 1fr); border-bottom: 1px solid var(--sep); align-items: center; }
+.cr { display: grid; grid-template-columns: 96px repeat(var(--pc, 4), minmax(0, 1fr)); border-bottom: 1px solid var(--sep); align-items: center; }
 .cr:last-child { border-bottom: 0; }
 /* Wochenende: leicht getönt, Wochentag farbig */
 .cr.we { background: color-mix(in srgb, #ff9f0a 9%, var(--card)); }
@@ -383,7 +383,7 @@ a.btn.ql { min-width: 0; max-width: 100%; white-space: nowrap; }
 .cr.hd div { padding: 9px 4px; font-size: var(--fs-xs); }
 .cr.today { outline: 2px solid var(--p1); outline-offset: -2px; background: var(--p1-soft); }
 .cd { padding: 4px 8px; font-weight: 600; font-size: var(--fs-xs); border-right: 1px solid var(--sep); color: var(--ink); }
-.cd small { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--mute); }
+.cd small { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--mute); white-space: nowrap; }
 .cc { padding: 3px; height: 30px; display: flex; }
 .bar { flex: 1; min-width: 0; border-radius: 6px; color: #fff; font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 3px; }
 .bar.fl { background: transparent !important; border: 1.5px dashed; }
@@ -547,11 +547,10 @@ body.tb-loading .pane.on { display: none; }
     #climate .tw { display: none; }
     .climate-cards { display: flex; }
 
-    /* Kalender: Tag-Spalte breit genug für „Tag 12 · Do 25.03.“ in einer Zeile */
-    .cr { grid-template-columns: 112px repeat(var(--pc, 4), minmax(0, 1fr)); }
+    /* Kalender: Tag-Spalte zweizeilig wie am Desktop („Tag 12“ / „25.03. (Do)“), Datum nie getrennt */
+    .cr { grid-template-columns: 86px repeat(var(--pc, 4), minmax(0, 1fr)); }
     .cr.hd div { padding: 7px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cd { display: flex; align-items: baseline; gap: 5px; padding: 2px 8px; white-space: nowrap; }
-    .cd small { display: inline; }
+    .cd { padding: 3px 8px; line-height: 1.25; white-space: nowrap; }
     .cc { height: 26px; padding: 2px; }
     .bar { font-size: var(--fs-2xs); }
     .bar.fl { border-width: 1px; }
