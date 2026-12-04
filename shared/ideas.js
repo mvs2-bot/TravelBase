@@ -5,7 +5,9 @@
      Filter in zwei Stufen (Kategorie, darunter ihre Unterkategorien) mit Anzahl, „Erledigte ausblenden“
    - Felder: Titel (Pflicht), Notiz (Formatierung über TB.fmt / textarea[data-fmt]), Gegend (area), Dauer, Kosten, Link, erledigt
    - Gegend gruppiert bzw. filtert je Ort (Schalter Stecknadel, tb_list_area), Ziehgriffe (tb_list_drag), TB.saveOrder('ideas', …),
-     Schalter Etikett sortiert die Anzeige je Ort nach Kategorie (tb_list_cat, nur Anzeige, Vorgabe aus)
+     Schalter Etikett gruppiert je Ort nach Kategorie und darin nach erster Unterkategorie (tb_list_cat, nur Anzeige, Vorgabe aus, Gruppen einklappbar)
+   - Zeile: Farbstreifen der Kategorie, Unterkategorien als farbiger Text, Gegend/Dauer/Kosten dezent, Notiz auf 2 Zeilen (Antippen klappt auf)
+   - Zu Etappe springen: Leiste oben (bis 1099 px, Fenster mit allen Etappen) bzw. Etappen-Liste links (ab 1100 px); Orte einklappbar, „Leere ausblenden“ (tb_list_empty)
    - „In Ablauf übernehmen“ (Kalender-Knopf, braucht shared/planner.js): im Konfigurator Auswahl am Tag ({ idea: ID }),
      sonst Titel als Pille im Tag und planned_day = "<planId>:<Zeilen-ID>"
    - Kopieren/Verschieben zu einer anderen Etappe (Knopf in den Aktionen, Formular .act-move, onMove)
@@ -31,10 +33,13 @@
     const subLabel = (k, t) => (subsOf(k).find(s => s[0] === t) || [t, t])[1];
     /* nur Unterkategorien, die zur Kategorie passen */
     const fitTags = (k, tags) => (tags || []).filter(t => subsOf(k).some(s => s[0] === t));
-    /* Schalter „Nach Kategorie sortieren“ (tb_list_cat): Anzeige in CATS-Reihenfolge, innerhalb einer Kategorie die gespeicherte Reihenfolge */
+    /* Schalter „Nach Kategorie gruppieren“ (tb_list_cat): Gruppen in CATS-Reihenfolge, darin je erster Unterkategorie (Reihenfolge wie im Formular) */
     const catOn = () => TB.pref ? TB.pref('tb_list_cat', false) : false;
-    const catRank = k => { const i = CATS.findIndex(x => x[0] === k); return i < 0 ? CATS.length : i; };
-    const byCat = xs => catOn() ? xs.map((a, i) => [a, i]).sort((x, y) => catRank(x[0].kind) - catRank(y[0].kind) || x[1] - y[1]).map(x => x[0]) : xs;
+    const emptyOff = () => TB.pref ? TB.pref('tb_list_empty', false) : false;
+    const subIdx = (k, t) => { const i = subsOf(k).findIndex(s => s[0] === t); return i < 0 ? 1e6 : i; };
+    const firstTag = (k, tags) => fitTags(k, tags).sort((x, y) => subIdx(k, x) - subIdx(k, y))[0] || '';
+    /* eingeklappt (nur für diese Sitzung): Kategorien je Ort „Ort|kind“ und ganze Orte */
+    const foldCat = new Set(), foldLoc = new Set();
 
     let tripId = null, cacheKey = '', list = [], online = false, editing = null, stopsIn = [], places = [], ext = true, modal = null;
     let filter = { cat: '', sub: '', hideDone: false };
@@ -107,9 +112,9 @@
     /* Inhalt eines Orts: Liste + Formular (neu oder bearbeiten) */
     function body(name) {
         const all = forLoc(name), af = areaFilter[name] || '';
-        const items = byCat(all.filter(a => visible(a) && (!af || (af === '-' ? !a.area : a.area === af))));
+        const items = all.filter(a => visible(a) && (!af || (af === '-' ? !a.area : a.area === af)));
         const areas = [...new Set(all.map(a => (a.area || '').trim()).filter(Boolean))];
-        const grouped = TB.listAreaOn && TB.listAreaOn() && areas.length > 0;
+        const byKind = catOn(), grouped = !byKind && TB.listAreaOn && TB.listAreaOn() && areas.length > 0;
         const pl = planner();
         const form = a => {
             const k = a ? a.kind : (filter.cat || 'activity');
@@ -131,16 +136,25 @@
         };
         /* Konfigurator im Ablauf: dort ausgewählt (pickedDay), sonst das alte planned_day */
         const day = a => { const x = pl && pl.pickedDay ? pl.pickedDay('ideas', a.id) : null; return x !== null ? x : a.planned_day && pl ? pl.dayLabel(a.planned_day) : ''; };
-        const row = a => {
+        /* gtag = Unterkategorie der Gruppe (steht schon in der Überschrift, daher hier nicht noch einmal) */
+        const row = (a, gtag) => {
             if (editing && editing.id === a.id) return `<li class="act-edit">${form(a)}</li>`;
-            const [k, l, i] = cat(a.kind), u = safeUrl(a.url), d = day(a);
-            return `<li class="todo-item act-item sw-row${a.done ? ' done' : ''}" data-id="${esc(a.id)}">
+            const [k, l] = cat(a.kind), u = safeUrl(a.url), d = day(a);
+            const tags = fitTags(k, a.tags).filter(t => t !== gtag).sort((x, y) => subIdx(k, x) - subIdx(k, y));
+            const meta = [
+                tags.length ? `<span class="act-sub">${tags.map(t => esc(subLabel(k, t))).join(' · ')}</span>` : byKind ? '' : `<span class="act-sub">${esc(l)}</span>`,
+                a.area && !grouped ? `<span class="act-m">${ic('pin')}${esc(a.area)}</span>` : '',
+                a.duration ? `<span class="act-m">${ic('clock')}${esc(a.duration)}</span>` : '',
+                a.cost_info ? `<span class="act-m">${ic('wallet')}${esc(a.cost_info)}</span>` : '',
+                d ? `<span class="act-m act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : ''
+            ].filter(Boolean).join('');
+            return `<li class="todo-item act-item sw-row${a.done ? ' done' : ''}" data-id="${esc(a.id)}" data-cat="${esc(k)}">
                 <button type="button" class="tb-handle" data-list="ideas" aria-label="Verschieben: ${esc(a.title)} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>
                 <label class="act-done" title="Erledigt"><input type="checkbox" data-idea="done" data-id="${esc(a.id)}"${a.done ? ' checked' : ''} aria-label="Erledigt: ${esc(a.title)}"><span></span></label>
                 <div class="act-main">
                     <b>${esc(a.title)}</b>
-                    <div class="act-meta"><span class="pill act-tag" data-cat="${k}">${ic(i)}${esc(l)}</span>${fitTags(k, a.tags).map(t => `<span class="pill act-sub-tag" data-cat="${k}">${esc(subLabel(k, t))}</span>`).join('')}${a.area && !grouped ? `<span class="pill act-area">${ic('pin')}${esc(a.area)}</span>` : ''}${a.duration ? `<span class="pill">${ic('clock')}${esc(a.duration)}</span>` : ''}${a.cost_info ? `<span class="pill">${esc(a.cost_info)}</span>` : ''}${d ? `<span class="pill act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : ''}</div>
-                    ${a.note ? `<div class="act-note">${note(a.note)}</div>` : ''}
+                    ${meta ? `<div class="act-meta">${meta}</div>` : ''}
+                    ${a.note ? `<div class="act-note" title="Antippen zum Auf- und Zuklappen">${note(a.note)}</div>` : ''}
                     ${editing && editing.move === a.id ? moveForm(a) : ''}
                     ${editing && editing.pick === a.id ? `<form class="act-pick" data-id="${esc(a.id)}"><select name="day" required aria-label="Tag"><option value="">Tag wählen …</option>${pl.dayOptions().map(o => `<option value="${esc(o.ref)}"${o.ref === a.planned_day ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><button class="f on" type="submit">${ic('check')}Übernehmen</button><button class="f" type="button" data-idea="cancel">Abbrechen</button></form>` : ''}
                 </div>
@@ -151,9 +165,23 @@
         };
         const adding = editing && editing.loc === name && !editing.id && !editing.pick;
         const chips = areas.length ? `<div class="act-areas" role="group" aria-label="Nach Gegend filtern">${[['', 'Alle'], ...areas.map(x => [x, x]), ...(all.some(a => !a.area) ? [['-', 'Ohne Gegend']] : [])].map(([k, l]) => `<button type="button" class="act-fchip${af === k ? ' on' : ''}" data-idea-area="${esc(k)}">${k && k !== '-' ? ic('pin') : ''}${esc(l)}</button>`).join('')}</div>` : '';
-        const lists = grouped
-            ? TB.areaGroups(items).map(g => `<div class="area-h">${g.area ? ic('pin') : ''}${esc(g.area || 'Ohne Gegend')}<small>· ${g.items.length}</small></div><ul class="todo-list act-list">${g.items.map(row).join('')}</ul>`).join('')
-            : `<ul class="todo-list act-list">${items.map(row).join('')}</ul>`;
+        const ul = (xs, g) => `<ul class="todo-list act-list">${xs.map(a => row(a, g)).join('')}</ul>`;
+        /* Kategorie → erste Unterkategorie (Reihenfolge wie im Formular), „Ohne Unterkategorie“ zuletzt; Ziehen bleibt innerhalb einer Gruppe */
+        const kindGroups = () => `<div class="idea-groups">${CATS.map(([k, l, i]) => {
+            const xs = items.filter(a => cat(a.kind)[0] === k);
+            if (!xs.length) return '';
+            const by = new Map();
+            xs.forEach(a => { const g = firstTag(k, a.tags); if (!by.has(g)) by.set(g, []); by.get(g).push(a); });
+            const keys = [...by.keys()].sort((x, y) => (x ? subIdx(k, x) : 2e6) - (y ? subIdx(k, y) : 2e6));
+            const key = name + '|' + k, shut = foldCat.has(key);
+            const inner = keys.length === 1 && !keys[0] ? `<div class="idea-sub">${ul(xs, '')}</div>`
+                : keys.map(g => `<div class="idea-sub"><div class="idea-sh">${esc(g ? subLabel(k, g) : 'Ohne Unterkategorie')}<small>· ${by.get(g).length}</small></div>${ul(by.get(g), g)}</div>`).join('');
+            const sum = keys.map(g => g ? subLabel(k, g) : 'Ohne Unterkategorie').join(' · ');
+            return `<section class="idea-grp" data-cat="${k}"><button type="button" class="idea-gh" data-idea-fold="${esc(key)}" aria-expanded="${!shut}">${ic(i)}<span>${esc(l)}</span><small>· ${xs.length}</small>${ic('chevronDown')}</button>${shut ? `<button type="button" class="idea-shut" data-idea-fold="${esc(key)}">${esc(sum)}</button>` : inner}</section>`;
+        }).join('')}</div>`;
+        const lists = byKind ? kindGroups() : grouped
+            ? TB.areaGroups(items).map(g => `<div class="area-h">${g.area ? ic('pin') : ''}${esc(g.area || 'Ohne Gegend')}<small>· ${g.items.length}</small></div>${ul(g.items, '')}`).join('')
+            : ul(items, '');
         return chips + (items.length ? lists : (adding ? '' : `<p class="note act-empty">${all.length ? 'Keine Ideen mit diesem Filter.' : 'Noch keine Ideen gespeichert.'}</p>`))
             + (adding ? form(null) : `<button class="btn-action act-add" type="button" data-idea="add">${ic('plus')}Idee hinzufügen</button>`);
     }
@@ -169,7 +197,7 @@
     /* Schalter oben rechts: Sortieren nach Kategorie, Ziehgriffe und Gruppierung nach Gegend */
     const toggles = () => {
         const d = TB.listDragOn && TB.listDragOn(), g = TB.listAreaOn && TB.listAreaOn(), c = catOn();
-        return `<button type="button" class="tb-tg${c ? ' on' : ''}" data-list-tg="cat" aria-pressed="${c}" title="Automatisch nach Kategorie sortieren">${ic('tag')}</button>`
+        return `<button type="button" class="tb-tg${c ? ' on' : ''}" data-list-tg="cat" aria-pressed="${c}" title="Nach Kategorie und Unterkategorie gruppieren">${ic('tag')}</button>`
             + `<button type="button" class="tb-tg${d ? ' on' : ''}" data-list-tg="drag" aria-pressed="${!!d}" title="Griffe zum Verschieben ein- oder ausblenden">${ic('grip')}</button>`
             + (list.some(a => a.area) ? `<button type="button" class="tb-tg${g ? ' on' : ''}" data-list-tg="area" aria-pressed="${!!g}" title="Nach Gegend / Stadtteil gruppieren">${ic('pin')}</button>` : '');
     };
@@ -188,23 +216,76 @@
                 <label class="act-hide"><input type="checkbox" data-idea-hide${filter.hideDone ? ' checked' : ''}> Erledigte ausblenden</label>
                 <span class="act-count">${list.filter(a => a.done).length}/${list.length} erledigt</span></div>${subs}`;
     }
+    /* ---------- Zu Etappe springen ---------- */
+    let jumpDlg = null, cur = '';
+    const jumpLabel = p => p ? `${head(p)}<small>· ${nIdeas(forLoc(p.name).length)}</small>${ic('chevronDown')}` : '';
+    const jumpItems = xs => xs.map(p => `<button type="button" class="idea-go${p.name === cur ? ' cur' : ''}${forLoc(p.name).length ? '' : ' zero'}" data-idea-go="${esc(p.name)}">${head(p)}<small>${forLoc(p.name).length}</small></button>`).join('');
+    const jumpTools = () => `<button type="button" class="idea-tool" data-idea-foldall>${places.length && places.every(p => foldLoc.has(p.name)) ? 'Alle aufklappen' : 'Alle einklappen'}</button><button type="button" class="idea-tool${emptyOff() ? ' on' : ''}" data-idea-empty aria-pressed="${emptyOff()}">Leere ausblenden</button>`;
+    const jumpSheet = () => `<div class="idea-go-grid">${jumpItems(emptyOff() ? places.filter(p => forLoc(p.name).length) : places)}</div><div class="idea-jump-ft">${jumpTools()}</div>`;
+    function openJump() {
+        if (!jumpDlg) {
+            jumpDlg = document.createElement('dialog');
+            jumpDlg.className = 'pl-sheet idea-jump-dlg';
+            jumpDlg.setAttribute('aria-label', 'Zu Etappe springen');
+            jumpDlg.innerHTML = `<div class="idea-jump-in"><div class="idea-jump-hd"><h3>Zu Etappe springen</h3><button type="button" class="idea-jump-x" data-idea-jumpx aria-label="Schließen">${ic('x')}</button></div><div class="idea-jump-body"></div></div>`;
+            /* Klick auf den Hintergrund schließt */
+            jumpDlg.addEventListener('click', e => { if (e.target === jumpDlg) jumpDlg.close(); });
+            document.body.appendChild(jumpDlg);
+        }
+        jumpDlg.querySelector('.idea-jump-body').innerHTML = jumpSheet();
+        jumpDlg.showModal();
+        const c = jumpDlg.querySelector('.idea-go.cur') || jumpDlg.querySelector('.idea-go');
+        if (c) c.focus();
+    }
+    function goTo(name) {
+        if (jumpDlg && jumpDlg.open) jumpDlg.close();
+        if (foldLoc.delete(name)) render();
+        const el = document.querySelector(`#ideas [data-icard="${CSS.escape(name)}"]`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+        cur = name;
+        markCurrent(name);
+    }
+    /* aktuelle Etappe = letzte Karte, deren Oberkante unter der Kopfzeile + Sprungleiste liegt */
+    function markCurrent(force) {
+        const pane = document.getElementById('ideas');
+        if (!pane || !pane.offsetParent) return;
+        const hd = document.querySelector('.sticky-header'), top = (hd ? hd.getBoundingClientRect().bottom : 0);
+        document.documentElement.style.setProperty('--hdr-h', (hd ? hd.offsetHeight : 0) + 'px');
+        const cards = [...pane.querySelectorAll('[data-icard]')];
+        if (!cards.length) return;
+        let name = force || cards[0].dataset.icard;
+        const jb = pane.querySelector('.idea-jump'), jr = jb && jb.offsetParent ? jb.getBoundingClientRect() : null;
+        const line = Math.max(top, jr ? jr.bottom : 0) + 40;
+        if (!force) for (const c of cards) { if (c.getBoundingClientRect().top <= line) name = c.dataset.icard; else break; }
+        cur = name;
+        const p = places.find(x => x.name === name), j = jb;
+        if (j && j.dataset.cur !== name) { j.dataset.cur = name; j.innerHTML = jumpLabel(p); }
+        pane.querySelectorAll('.idea-toc .idea-go').forEach(b => b.classList.toggle('cur', b.dataset.ideaGo === name));
+    }
+    let raf = 0;
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; markCurrent(); }); };
+
     function render() {
         if (!tripId) return;
         buildPlaces();
         document.body.classList.toggle('tb-nolistdrag', !(TB.listDragOn && TB.listDragOn()));
         const pane = document.getElementById('ideas');
-        if (pane) pane.innerHTML = `<div class="box">
+        const shown = emptyOff() ? places.filter(p => forLoc(p.name).length) : places;
+        if (pane) pane.innerHTML = `<div class="idea-layout">${shown.length > 1 ? `<nav class="idea-toc" aria-label="Etappen"><h3>Etappen</h3>${jumpItems(shown)}<div class="idea-toc-ft">${jumpTools()}</div></nav>` : ''}<div class="idea-main"><div class="box">
                 <div class="mh"><h2>${ic('bulb')}Ideenspeicher</h2>${list.length ? `<span class="pl-head-acts">${toggles()}</span>` : ''}</div>
                 <p class="note">Alles, was ihr an einem Ort machen, besichtigen, essen, buchen oder ausprobieren könntet. Orte, die mehrfach in der Route vorkommen, teilen sich ihre Ideen. Mit dem Kalender-Knopf landet eine Idee direkt in einem Tag des Ablaufs.</p>
                 ${online ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>`}
                 ${list.length ? filters() : ''}
-            </div>` + places.map(p => {
-                const xs = forLoc(p.name), dn = xs.filter(a => a.done).length;
-                return `<div class="box act-card">
-                <div class="mh"><h2>${head(p)}</h2><small class="act-count">${xs.length ? (dn ? dn + '/' : '') + xs.length : ''}</small></div>
-                <div data-iloc="${esc(p.name)}">${body(p.name)}</div>
+            </div>${shown.length > 1 ? `<button type="button" class="idea-jump" data-idea-jump aria-haspopup="dialog">${jumpLabel(shown[0])}</button>` : ''}` + shown.map(p => {
+                const xs = forLoc(p.name), dn = xs.filter(a => a.done).length, shut = foldLoc.has(p.name);
+                return `<div class="box act-card${shut ? ' folded' : ''}" data-icard="${esc(p.name)}">
+                <div class="mh"><h2>${head(p)}</h2><small class="act-count">${xs.length ? (dn ? dn + '/' : '') + xs.length : ''}</small><button type="button" class="idea-fold-loc" data-idea-foldloc="${esc(p.name)}" aria-expanded="${!shut}" aria-label="${shut ? 'Aufklappen' : 'Einklappen'}: ${esc(p.name)}" title="${shut ? 'Aufklappen' : 'Einklappen'}">${ic('chevronDown')}</button></div>
+                ${shut ? '' : `<div data-iloc="${esc(p.name)}">${body(p.name)}</div>`}
             </div>`;
-            }).join('');
+            }).join('') + `</div></div>`;
+        if (pane) markCurrent();
+        if (jumpDlg && jumpDlg.open) jumpDlg.querySelector('.idea-jump-body').innerHTML = jumpSheet();
         if (modal && modal.classList.contains('open')) { const box = modal.querySelector('[data-iloc]'); box.innerHTML = body(box.dataset.iloc); }
         /* Ablauf und Etappen zeichnen Zähler/Glühbirnen neu */
         document.dispatchEvent(new CustomEvent('tb:ideas'));
@@ -213,6 +294,21 @@
 
     /* Klicks und Formulare überall (Seite + Fenster) über Delegation */
     function onClick(e) {
+        const jx = e.target.closest('[data-idea-jump], [data-idea-jumpx], [data-idea-go], [data-idea-foldall], [data-idea-empty], [data-idea-fold], [data-idea-foldloc]');
+        if (jx) {
+            const ds = jx.dataset;
+            if ('ideaJump' in ds) openJump();
+            else if ('ideaJumpx' in ds) jumpDlg.close();
+            else if (ds.ideaGo) goTo(ds.ideaGo);
+            else if ('ideaFoldall' in ds) { const all = places.every(p => foldLoc.has(p.name)); places.forEach(p => all ? foldLoc.delete(p.name) : foldLoc.add(p.name)); render(); }
+            else if ('ideaEmpty' in ds) { TB.setPref('tb_list_empty', !emptyOff()); render(); }
+            else if (ds.ideaFold) { foldCat.has(ds.ideaFold) ? foldCat.delete(ds.ideaFold) : foldCat.add(ds.ideaFold); render(); }
+            else if (ds.ideaFoldloc) { foldLoc.has(ds.ideaFoldloc) ? foldLoc.delete(ds.ideaFoldloc) : foldLoc.add(ds.ideaFoldloc); render(); }
+            return;
+        }
+        /* Notiz antippen: auf 2 Zeilen gekürzt ↔ ganz (Links und markierter Text bleiben unberührt) */
+        const nt = e.target.closest('.act-item .act-note');
+        if (nt && !e.target.closest('a') && !String(getSelection && getSelection()).trim()) { nt.classList.toggle('open'); return; }
         const ff = e.target.closest('[data-idea-filter]');
         if (ff) { filter.cat = ff.dataset.ideaFilter; filter.sub = ''; render(); return; }
         const fs = e.target.closest('[data-idea-sub]');
@@ -518,6 +614,8 @@
         document.addEventListener('keydown', onKey, true);
         /* Zurück-Geste/-Taste (Android, Browser) schließt das Fenster mit */
         window.addEventListener('popstate', () => close(true));
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll, { passive: true });
         window.TBIdeas.ready = true;
         render();
         load();
