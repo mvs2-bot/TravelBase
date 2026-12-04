@@ -294,7 +294,7 @@
             else if ('ideaJumpx' in ds) jumpDlg.close();
             else if (ds.ideaGo) goTo(ds.ideaGo);
             else if ('ideaFoldall' in ds) { const all = places.every(p => foldLoc.has(p.name)); places.forEach(p => all ? foldLoc.delete(p.name) : foldLoc.add(p.name)); closeJump(); render(); }
-            else if ('ideaEmpty' in ds) { TB.setPref('tb_list_empty', !emptyOff()); closeJump(); render(); }
+            else if ('ideaEmpty' in ds) { const off = !emptyOff(); TB.setPref('tb_list_empty', off); closeJump(); render(); if (TB.hint) TB.hint(off ? 'Etappen ohne Ideen ausgeblendet' : 'Alle Etappen sichtbar', 'eye'); }
             else if (ds.ideaFoldloc) { foldLoc.has(ds.ideaFoldloc) ? foldLoc.delete(ds.ideaFoldloc) : foldLoc.add(ds.ideaFoldloc); render(); }
             return;
         }
