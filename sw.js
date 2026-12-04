@@ -5,7 +5,7 @@
    - Bibliotheken/Schriften: aus dem Speicher
    - Kartenkacheln: gespeichert (max. 500); ist der Speicher voll, kommt die Kachel trotzdem vom Netz
    - Supabase-Anfragen werden NICHT gespeichert (die App merkt sich die Daten selbst, pro Benutzer) */
-const P="travelbase-",V=P+"v150";
+const P="travelbase-",V=P+"v151";
 const CORE=['./','index.html','reise/','manifest.json','shared/config.js','shared/travelbase.js','shared/overall-account.js','shared/profile.js','shared/ios-nav.js','shared/icons.js','shared/flags.css','shared/trip.css','shared/trip.js','shared/trip-mobile.js','shared/flights.js','shared/ideas.js','shared/planner.js','shared/planner-content.js','shared/presence-export.js','shared/budget.js','shared/packlist.js','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','icons/favicon-32.png'];
 const EXTRA=["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js","https://unpkg.com/leaflet@1.9.4/dist/leaflet.css","https://unpkg.com/leaflet@1.9.4/dist/leaflet.js","https://unpkg.com/leaflet@1.9.4/dist/images/layers.png","https://unpkg.com/leaflet@1.9.4/dist/images/layers-2x.png","https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1.10/dist/TwemojiCountryFlags.woff2"];
 const RULES=[["unpkg.com|fonts.googleapis.com|fonts.gstatic.com|cdn.jsdelivr.net","cf"],["openstreetmap|opentopomap|arcgisonline","tile"]];
