@@ -62,36 +62,82 @@
         return H.sections.find(s => s.key === want) || H.sections.find(s => s.min_role === want)
             || { key: want, min_role: want, keys: [], updated_at: null, isNew: true };
     }
-    let busy = false;
-    /* Ändern → sofort neu zeichnen → speichern; bei Fehler alten Stand zurück */
-    async function commit(keys, mutate) {
-        if (busy) { alert('Einen Moment – die letzte Änderung wird noch gespeichert.'); return false; }
-        const before = {};
-        keys.forEach(k => { before[k] = clone(raw()[k]); });
-        try { mutate(); } catch (e) { console.error(e); return false; }
+    /* Ändern → sofort neu zeichnen → speichern (Warteschlange); bei Fehler alten Stand zurück.
+       Änderungen während eines laufenden Speicherns werden gesammelt und danach in einem Aufruf gespeichert
+       (gesendet wird immer der aktuelle Stand von raw()[k]); busy = es wird noch gespeichert. */
+    let busy = false, run = null, next = null, submitting = false, sheetSeq = 0;
+    function commit(keys, mutate) {
+        const snap = {};
+        keys.forEach(k => { snap[k] = clone(raw()[k]); });
+        try { mutate(); } catch (e) { console.error(e); return Promise.resolve(false); }
         H.refresh(keys);
+        /* Eingaben sind geprüft und übernommen: das Sheet schließt sofort, gespeichert wird im Hintergrund */
+        let saved = null;
+        if (submitting && dlg && dlg.open) { submitting = false; saved = opener; dlg.close(); }
+        if (!next) { next = { keys: new Set(), before: {} }; next.p = new Promise(r => { next.done = r; }); }
+        const b = next;
+        keys.forEach(k => { b.keys.add(k); if (!(k in b.before)) b.before[k] = snap[k]; });
         busy = true; status('saving');
-        try {
-            const bySec = new Map();
-            keys.forEach(k => { const s = sectionFor(k); if (!bySec.has(s)) bySec.set(s, {}); bySec.get(s)[k] = raw()[k] === undefined ? null : raw()[k]; });
-            for (const [sec, patch] of bySec) {
-                const r = await TB.saveSection(H.tripId, sec.key, patch, sec.min_role, sec.updated_at);
-                sec.updated_at = r.updated_at;
-                Object.keys(patch).forEach(k => { if (patch[k] === null) sec.keys = sec.keys.filter(x => x !== k); else if (!sec.keys.includes(k)) sec.keys.push(k); });
-                if (sec.isNew) { delete sec.isNew; H.sections.push(sec); }
+        if (!run) flush();
+        if (saved) b.p.then(ok => { if (ok) flashSaved(saved); });
+        return b.p;
+    }
+    /* Bestätigung am Element: Knopf wechselt kurz den Zustand (z. B. Kopieren → Häkchen, trip.css .pl-ok),
+       bearbeitete Karte leuchtet nach dem Speichern kurz auf (.pl-saved) */
+    function confirmEl(el, ms = 1200) {
+        el.classList.remove('pl-ok'); void el.offsetWidth; el.classList.add('pl-ok');
+        clearTimeout(el._okT); el._okT = setTimeout(() => el.classList.remove('pl-ok'), ms);
+    }
+    /* Knopf, über den das aktuelle Bearbeiten-Sheet geöffnet wurde (data-pl + data-*), um danach seine Karte zu finden */
+    const EDITS = new Set(['stop-edit', 'row-edit', 'acc-edit', 'tr-edit', 'ot-edit']);
+    let opener = null;
+    function flashSaved(o) {
+        const q = v => `"${CSS.escape(String(v))}"`;
+        const sel = o.pl === 'stop-edit' ? `.pl-stop [data-k=${q(o.ds.k)}], .pl-stop[data-k=${q(o.ds.k)}]`
+            : `[data-pl="${o.pl}"]` + ['i', 'g', 'plan', 'k'].filter(x => o.ds[x] != null).map(x => `[data-${x}=${q(o.ds[x])}]`).join('');
+        const seen = new Set();
+        document.querySelectorAll(sel).forEach(el => {
+            if (el.closest('dialog')) return;
+            const c = el.closest('.pl-stop, .bk-card, .card, .sw-row, li, tr') || el;
+            if (seen.has(c)) return; seen.add(c);
+            c.classList.remove('pl-saved'); void c.offsetWidth; c.classList.add('pl-saved');
+            setTimeout(() => c.classList.remove('pl-saved'), 1300);
+        });
+    }
+    async function flush() {
+        while (next) {
+            run = next; next = null;
+            const keys = [...run.keys];
+            let ok = false;
+            try {
+                const bySec = new Map();
+                keys.forEach(k => { const s = sectionFor(k); if (!bySec.has(s)) bySec.set(s, {}); bySec.get(s)[k] = raw()[k] === undefined ? null : raw()[k]; });
+                for (const [sec, patch] of bySec) {
+                    const r = await TB.saveSection(H.tripId, sec.key, patch, sec.min_role, sec.updated_at);
+                    sec.updated_at = r.updated_at;
+                    Object.keys(patch).forEach(k => { if (patch[k] === null) sec.keys = sec.keys.filter(x => x !== k); else if (!sec.keys.includes(k)) sec.keys.push(k); });
+                    if (sec.isNew) { delete sec.isNew; H.sections.push(sec); }
+                }
+                TB.updateTripCache(H.slug, c => { keys.forEach(k => { c.data[k] = raw()[k]; }); c.sections = H.sections; });
+                ok = true;
+            } catch (e) {
+                /* gesammelte Änderungen bauen auf der fehlgeschlagenen auf: erst sie, dann diese zurücknehmen */
+                const back = [next, run].filter(Boolean);
+                back.forEach(x => Object.entries(x.before).forEach(([k, v]) => { if (v === undefined) delete raw()[k]; else raw()[k] = v; }));
+                const all = [...new Set(back.flatMap(x => [...x.keys]))];
+                H.refresh(all);
+                if (next) { next.done(false); next = null; }
+                busy = false; run.done(false); run = null;
+                status('err');
+                const m = TB.errorText(e);
+                if (/Konflikt/.test(m)) { if (confirm('Jemand hat die Reise inzwischen geändert. Jetzt neu laden?')) location.reload(); }
+                else alert('Speichern fehlgeschlagen: ' + m);
+                return;
             }
-            TB.updateTripCache(H.slug, c => { keys.forEach(k => { c.data[k] = raw()[k]; }); c.sections = H.sections; });
-            status('ok');
-            return true;
-        } catch (e) {
-            keys.forEach(k => { if (before[k] === undefined) delete raw()[k]; else raw()[k] = before[k]; });
-            H.refresh(keys);
-            status('err');
-            const m = TB.errorText(e);
-            if (/Konflikt/.test(m)) { if (confirm('Jemand hat die Reise inzwischen geändert. Jetzt neu laden?')) location.reload(); }
-            else alert('Speichern fehlgeschlagen: ' + m);
-            return false;
-        } finally { busy = false; }
+            const done = run; run = null;
+            if (!next) { busy = false; status('ok'); }
+            done.done(ok);
+        }
     }
     /* Hinweis, was ein Schalter oben rechts gemacht hat (TB.hint; ältere travelbase.js aus dem Cache: nichts) */
     const tbHint = (t, i) => { if (window.TB && TB.hint) TB.hint(t, i); };
@@ -122,11 +168,13 @@
                 e.preventDefault();
                 const f = e.target, b = f.querySelector('.pl-save');
                 if (!onSubmit) return dlg.close();
-                b.disabled = true;
-                try { if (await onSubmit(f) !== false) dlg.close(); } finally { b.disabled = false; }
+                const my = sheetSeq;
+                b.disabled = true; submitting = true;
+                /* commit() schließt das Sheet schon vor dem Speichern; ein inzwischen neu geöffnetes Sheet bleibt offen */
+                try { if (await onSubmit(f) !== false && my === sheetSeq && dlg.open) dlg.close(); } finally { b.disabled = false; submitting = false; }
             });
         }
-        onSubmit = done;
+        onSubmit = done; sheetSeq++; submitting = false;
         /* große Formulare (Transport, Unterkunft, Stopp, Tag, Ausgabe) nutzen am Desktop die Breite (trip.css .pl-wide) */
         dlg.classList.toggle('pl-wide', !!wide);
         const f = dlg.querySelector('form');
@@ -1679,7 +1727,7 @@
     }
     const mapsHref = s => { const m = (s.maps || '').trim(); return !m ? '' : url(m) || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m); };
     const money = (v, cur) => v === '' || v == null || !isFinite(+v) ? '' : (+v).toLocaleString('de-DE', { minimumFractionDigits: +v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ' + (cur || '€');
-    const copyBtn = (text, lab = 'Kopieren') => text ? `<button type="button" class="pl-copy" data-copy="${esc(text)}" aria-label="${esc(lab)}: ${esc(text)}" title="${esc(lab)}">${ic('copy')}</button>` : '';
+    const copyBtn = (text, lab = 'Kopieren') => text ? `<button type="button" class="pl-copy" data-copy="${esc(text)}" aria-label="${esc(lab)}: ${esc(text)}" title="${esc(lab)}">${ic('copy')}${ic('check')}</button>` : '';
 
     let accFilter = { q: '', st: 'all' };
     let accPane = null;
@@ -2238,11 +2286,12 @@
     /* ---------- Klicks (Delegation) ---------- */
     document.addEventListener('click', async e => {
         const cp = e.target.closest('.pl-copy');
-        if (cp) { e.preventDefault(); e.stopPropagation(); if (await TB.copyText(cp.dataset.copy)) status('copied'); return; }
+        if (cp) { e.preventDefault(); e.stopPropagation(); if (await TB.copyText(cp.dataset.copy)) { status('copied'); confirmEl(cp); } return; }
         const b = e.target.closest('[data-pl]');
         if (!b || !H) return;
         const a = b.dataset.pl, i = b.dataset.i != null ? +b.dataset.i : null;
         if (a !== 'stop-focus' && a !== 'acc-filter' && a !== 'tr-filter') { e.preventDefault(); e.stopPropagation(); }
+        opener = EDITS.has(a) ? { pl: a, ds: { ...b.dataset } } : null;
         if (ACT[a]) return ACT[a](i, b);
         switch (a) {
             case 'stop-add': closeFab(); return editStop(null, b.dataset.at != null ? +b.dataset.at : null);

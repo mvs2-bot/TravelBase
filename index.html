@@ -176,6 +176,13 @@
     .tsheet-list small { margin-left: auto; color: var(--mute); font-size: var(--fs-s); }
     .date-dlg { margin: auto; border: 0; border-radius: var(--radius); padding: 20px; width: min(340px, calc(100vw - 32px)); background: var(--card); color: var(--text); box-shadow: var(--shadow-lg); }
     .date-dlg::backdrop { background: var(--scrim); }
+    /* Fokus: Hintergrund leicht weichgezeichnet, Fenster blenden ein und aus (ohne @starting-style: sofort) */
+    .date-dlg { opacity: 0; transform: scale(.97); transition: opacity .18s ease, transform .18s ease, overlay .18s allow-discrete, display .18s allow-discrete; }
+    .date-dlg[open] { opacity: 1; transform: none; }
+    .date-dlg::backdrop { opacity: 0; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: opacity .18s ease, overlay .18s allow-discrete, display .18s allow-discrete; }
+    .date-dlg[open]::backdrop { opacity: 1; }
+    @starting-style { .date-dlg[open] { opacity: 0; transform: scale(.97); } .date-dlg[open]::backdrop { opacity: 0; } }
+    @media (prefers-reduced-transparency: reduce) { .date-dlg::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; } }
     .date-dlg h2 { font-size: var(--fs-h); margin: 0 0 4px; color: var(--ink); }
     .date-dlg form { display: flex; flex-direction: column; gap: 12px; }
     .date-dlg .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

@@ -32,7 +32,8 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; background: var(--bg); -webkit-text-size-adjust: 100%; }
+/* kein scroll-behavior: smooth – Bereichswechsel (scrollTo) und Ziehen am Rand sollen sofort sitzen; gewollte Sprünge geben behavior: 'smooth' selbst an */
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
 body { font-family: 'Twemoji Country Flags', var(--font); font-size: var(--fs); background: var(--bg); color: var(--text); line-height: 1.45; letter-spacing: -.005em; padding: 0 20px 48px; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -113,7 +114,7 @@ header p { font-size: var(--fs-s); font-weight: 500; color: var(--mute); }
 .popover-content { position: relative; background: var(--bg); width: 100%; max-width: 560px; max-height: 88vh; padding: 22px 16px calc(18px + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, .15); display: flex; flex-direction: column; overflow-y: auto; animation: slideUpBottom .28s cubic-bezier(.2, .8, .2, 1); }
 .popover-content::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: color-mix(in srgb, var(--mute) 45%, transparent); }
 @keyframes slideUpBottom { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .popover-content { animation: none; } html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { .popover-content { animation: none; } }
 .popover-header { display: flex; justify-content: space-between; align-items: center; margin: 0 4px 12px; }
 .popover-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .popover-header h2 { font-size: var(--fs-h); font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 8px; }
@@ -826,6 +827,16 @@ body:has(.pl-dragging) { user-select: none; -webkit-user-select: none; }
 .pl-sheet { margin: auto; border: 0; padding: 0; width: min(600px, calc(100vw - 32px)); max-height: min(88vh, 900px); border-radius: var(--radius); background: var(--sheet); color: var(--text); box-shadow: var(--shadow-lg); overflow: hidden; }
 .pl-sheet[open] { display: flex; }
 .pl-sheet::backdrop { background: var(--scrim); }
+/* Fokus: Hintergrund leicht weichgezeichnet; Sheets blenden ein und aus (ohne @starting-style: sofort, wie bisher) */
+.pl-sheet, .bd-full { opacity: 0; transform: scale(.97); transition: opacity .18s ease, transform .18s ease, overlay .18s allow-discrete, display .18s allow-discrete; }
+.pl-sheet[open], .bd-full[open] { opacity: 1; transform: none; }
+.pl-sheet::backdrop, .bd-full::backdrop { opacity: 0; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: opacity .18s ease, overlay .18s allow-discrete, display .18s allow-discrete; }
+.pl-sheet[open]::backdrop, .bd-full[open]::backdrop { opacity: 1; }
+@starting-style {
+    .pl-sheet[open], .bd-full[open] { opacity: 0; transform: scale(.97); }
+    .pl-sheet[open]::backdrop, .bd-full[open]::backdrop { opacity: 0; }
+}
+@media (prefers-reduced-transparency: reduce) { .pl-sheet::backdrop, .bd-full::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 /* Große Formulare (sheet({ wide: true })): am Desktop breit, Abfahrt/Ankunft nebeneinander (.pl-pair), .half = halbe Zeile */
 .pl-pair { display: flex; flex-direction: column; gap: 12px; }
 .pl-field.half { flex: 1 1 260px; }
@@ -902,6 +913,17 @@ body:has(.pl-dragging) { user-select: none; -webkit-user-select: none; }
 .pl-copy { border: 0; background: none; color: var(--p1); width: 32px; height: 32px; border-radius: 8px; display: inline-grid; place-items: center; padding: 0; flex: 0 0 auto; }
 .pl-copy:hover { background: var(--p1-soft); }
 .pl-copy .ic { width: 16px; height: 16px; }
+/* Bestätigung am Element: Kopieren-Symbol blendet mit Weichzeichner zum Häkchen über und pulsiert (planner.js confirmEl) */
+.pl-copy .ic { grid-area: 1 / 1; transition: opacity .18s ease, filter .18s ease, transform .18s ease; }
+.pl-copy .ic + .ic { opacity: 0; filter: blur(4px); transform: scale(.5); color: var(--ok); }
+.pl-copy.pl-ok .ic:first-child { opacity: 0; filter: blur(4px); transform: scale(.5); }
+.pl-copy.pl-ok .ic + .ic { opacity: 1; filter: none; transform: none; }
+.pl-copy.pl-ok { animation: plPulse .45s ease; }
+/* bearbeitete Karte leuchtet nach dem Speichern kurz auf (planner.js flashSaved) */
+.pl-saved { animation: plSaved 1.2s ease; }
+.pl-toast.ok .ic { animation: plPulse .45s ease; }
+@keyframes plPulse { 40% { transform: scale(1.18); } }
+@keyframes plSaved { 0% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 55%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .pl-price { font-size: var(--fs-s); font-weight: 600; color: var(--ink); margin-top: 4px; }
 .pl-addr { display: flex; align-items: flex-start; gap: 4px; }
 .pl-addr > span { display: inline-flex; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
@@ -942,6 +964,7 @@ ul.fl-list li.pl-empty::before { content: none; }
 @media (max-width: 767.98px) {
     .pl-sheet { width: 100vw; max-width: 100vw; max-height: 92vh; margin: auto 0 0; border-radius: 20px 20px 0 0; }
     .pl-sheet[open] { animation: pl-up .25s cubic-bezier(.2, .8, .2, 1); }
+    .pl-sheet:not([open]) { opacity: 1; transform: translateY(100%); transition-duration: .22s; }
     .pl-grip { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 8px auto 0; }
     .pl-head { padding-top: 8px; }
     .pl-foot .btn-action { min-height: 44px; }
@@ -2187,4 +2210,13 @@ ol.tb-fmt { list-style: decimal; }
     .idea-toc .idea-go .act-num { flex-basis: 20px; width: 20px; height: 20px; }
     .idea-toc-ft { margin: 8px 4px 2px; }
     .act-card[data-icard] { scroll-margin-top: calc(var(--hdr-h, 0px) + 12px); }
+}
+
+/* Trefferflächen am Touch-Gerät mind. ~44 px, Optik bleibt gleich (unsichtbare Fläche um kleine Knöpfe) */
+@media (pointer: coarse) {
+    .row-edit, .qty-btn, #closePopover, .pl-x, .pl-nights button, .theme-toggle-sm, .pl-copy { position: relative; }
+    .row-edit::after, .qty-btn::after, #closePopover::after, .pl-x::after, .pl-nights button::after, .theme-toggle-sm::after, .pl-copy::after { content: ""; position: absolute; inset: -6px; }
+    .row-edit::after { inset: -8px; }
+    .qty-btn::after { inset: -9px -6px; }
+    .sw-acts .row-edit::after { content: none; }
 }
