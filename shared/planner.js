@@ -1382,7 +1382,8 @@
         return ps.map(x => {
             const key = pkey(x), on = L.list.filter(g => g.from && whoOf(g).includes(key)).sort((a, b) => a.from.localeCompare(b.from));
             /* Transporte (flights mit Datum) dieser Person: Reisetage, dürfen Aufenthalte anderer überlappen */
-            const trs = (raw().flights || []).filter(f => f && f.from && ISO.test(f.from.date || '') && (!Array.isArray(f.who) || !f.who.length || f.who.some(w => w === x.name || w === key)));
+            const trs = (raw().flights || []).map((f, i) => ({ f, i })).filter(({ f }) => f && f.from && ISO.test(f.from.date || '') && (!Array.isArray(f.who) || !f.who.length || f.who.some(w => w === x.name || w === key)))
+                .sort((a, b) => (a.f.from.date + (a.f.from.time || '')).localeCompare(b.f.from.date + (b.f.from.time || '')));
             if (!on.length && !trs.length) return null;
             const days = new Map(), put = (iso, v) => { if (v === 'fl' || !days.has(iso)) days.set(iso, v); };
             on.forEach(g => {
@@ -1396,31 +1397,56 @@
                 if (a.p.kind !== 'arrive') days.set(a.from, 'fl');
                 if (!b.p.kind && b.n) days.set(b.to, 'fl');
             }
-            trs.forEach(f => { const e = ISO.test(f.to && f.to.date || '') && f.to.date >= f.from.date ? f.to.date : f.from.date; for (let d = dn(f.from.date); d <= dn(e) && d - dn(f.from.date) < 30; d++) days.set(isoOf(d), 'fl'); });
+            /* tr: Tag → eingetragene Transporte (Symbol des Reisetags = Verkehrsmittel des ersten), at: Tag → Etappen-Schlüssel */
+            const tr = new Map(), at = new Map(), push = (m, iso, v) => { if (!m.has(iso)) m.set(iso, []); m.get(iso).push(v); };
+            trs.forEach(t => { const f = t.f, e = ISO.test(f.to && f.to.date || '') && f.to.date >= f.from.date ? f.to.date : f.from.date; for (let d = dn(f.from.date); d <= dn(e) && d - dn(f.from.date) < 30; d++) { days.set(isoOf(d), 'fl'); push(tr, isoOf(d), t); } });
+            on.forEach(g => { for (let d = dn(g.from); d <= (g.n ? dn(g.to) : dn(g.from)); d++) push(at, isoOf(d), g.k); });
             /* Lücken (Etappen nur anderer Reisender dazwischen, z. B. Abreise einer Person): weiter vor Ort */
             let isos = [...days.keys()].sort();
             for (let d = dn(isos[0]) + 1; d < dn(isos[isos.length - 1]); d++) if (!days.has(isoOf(d))) days.set(isoOf(d), 'on');
             isos = [...days.keys()].sort();
-            return { key, name: x.name || key, color: color(x.color, 'var(--p1)'), start: isos[0], end: isos[isos.length - 1], days };
+            /* Symbol je Reisetag: Verkehrsmittel des eingetragenen Transports, sonst Koffer (An-/Abreise ohne Transport) */
+            const icon = iso => { const t = tr.get(iso); return t ? MODE_IC[t[0].f.mode || 'flight'] || 'plane' : 'suitcase'; };
+            return { key, name: x.name || key, color: color(x.color, 'var(--p1)'), start: isos[0], end: isos[isos.length - 1], days, tr, at, icon };
         }).filter(Boolean);
     }
-    /* Anwesenheitskalender: Monatsansicht + Tabelle; Zahl = Tag der eigenen Reise.
-       Text unter der Überschrift für beide Seiten gleich (o.note) */
-    const PRESENCE_NOTE = `Aus den Etappen und den Reisenden je Etappe. Zahl = Tag der eigenen Reise. Gestrichelt ${ic('plane')} = Reisetag (An- oder Abreise, eingetragener Transport).`;
+    /* Anwesenheitskalender: Personen-Chips (Spalten aus-/einblenden) + Monatsansicht + Tabelle; Zahl = Tag der eigenen Reise.
+       Text unter der Überschrift für beide Seiten gleich (o.note). Zelle antippen = Fenster mit Etappe und Transport des Tages,
+       Knopf in der Überschrift = Als Bild teilen (shared/presence-export.js, bei Bedarf nachgeladen) */
+    const PRESENCE_NOTE = `Aus den Etappen. Zahl = Tag der eigenen Reise, gestrichelt = Reisetag mit Symbol des Verkehrsmittels (ohne eingetragenen Transport ${ic('suitcase')}). Tag antippen für Etappe und Transport.`;
+    /* ausgeblendete Personen je Reise und Gerät: localStorage['tb_cal_hide'] = { <tripId>: [Schlüssel] } */
+    const calHideAll = () => { try { return JSON.parse(localStorage.getItem('tb_cal_hide') || '{}') || {}; } catch (e) { return {}; } };
+    const calHidden = () => new Set(calHideAll()[H.tripId] || []);
+    function setCalHidden(set) {
+        const all = calHideAll();
+        if (set.size) all[H.tripId] = [...set]; else delete all[H.tripId];
+        try { localStorage.setItem('tb_cal_hide', JSON.stringify(all)); } catch (e) { /* privat/voll: nur diese Sitzung */ }
+    }
+    let presenceEls = null;
     function renderPresence(o) {
-        const ps = presence(), body = o && o.body;
+        o = o || presenceEls;
+        const all = presence(), body = o && o.body;
         if (!body) return false;
-        if (!ps.length) { body.innerHTML = '<p class="note">Sobald die Etappen Nächte und einen Reisebeginn haben, entsteht hier der Kalender.</p>'; if (o.month) o.month.innerHTML = ''; return false; }
+        presenceEls = o;
+        closeCalPop();
+        let chips = body.parentElement && body.parentElement.querySelector('.pc-chips');
+        if (!all.length) { body.innerHTML = '<p class="note">Sobald die Etappen Nächte und einen Reisebeginn haben, entsteht hier der Kalender.</p>'; if (o.month) o.month.innerHTML = ''; if (chips) chips.remove(); return false; }
+        const hid = calHidden(), shown = all.filter(p => !hid.has(p.key)), ps = shown.length ? shown : all;
+        if (all.length > 1) {
+            if (!chips) { chips = document.createElement('div'); chips.className = 'pc-chips'; (o.month || body).before(chips); }
+            chips.innerHTML = all.map(p => { const on = ps.includes(p); return `<button type="button" class="pc-chip${on ? '' : ' off'}" data-pl="cal-person" data-k="${esc(p.key)}" aria-pressed="${on}" title="${esc(p.name)} ${on ? 'ausblenden' : 'einblenden'}"><i style="background:${esc(p.color)}"></i>${esc(p.name)}</button>`; }).join('');
+        } else if (chips) chips.remove();
         const first = ps.reduce((m, p) => p.start < m ? p.start : m, ps[0].start), last = ps.reduce((m, p) => p.end > m ? p.end : m, ps[0].end);
         const d0 = dn(first), n = dn(last) - d0 + 1, today = H.today;
-        if (o.title) o.title.innerHTML = ic('users') + `Anwesenheit · ${n} Tage`;
+        if (o.title) o.title.innerHTML = ic('users') + `Anwesenheit · ${n} Tage`
+            + `<button type="button" class="ql-edit pc-share" data-pl="cal-share" aria-label="Als Bild teilen" title="Als Bild teilen">${ic('download')}</button>`;
         if (o.note) o.note.innerHTML = PRESENCE_NOTE;
         body.style.setProperty('--pc', ps.length);
         const cell = (p, iso) => {
             const v = p.days.get(iso);
             if (!v) return '';
-            const nr = dn(iso) - dn(p.start) + 1;
-            return `<div class="bar${v === 'fl' ? ' fl' : ''}" style="${v === 'fl' ? `color:${esc(p.color)}` : `background:${esc(p.color)}`}" title="${esc(p.name)}: Tag ${nr}${v === 'fl' ? ' (An-/Abreise)' : ''}">${v === 'fl' ? ic('plane') : ''}${nr}</div>`;
+            const nr = dn(iso) - dn(p.start) + 1, fl = v === 'fl';
+            return `<button type="button" class="bar${fl ? ' fl' : ''}" data-pl="cal-cell" data-k="${esc(p.key)}" data-d="${iso}" style="${fl ? `color:${esc(p.color)}` : `background:${esc(p.color)}`}" title="${esc(p.name)}: Tag ${nr}${fl ? ' (Reisetag)' : ''}">${fl ? ic(p.icon(iso)) : ''}${nr}</button>`;
         };
         let h = `<div class="cr hd"><div>Tag</div>${ps.map(p => `<div style="color:${esc(p.color)}">${esc(p.name)}</div>`).join('')}</div>`;
         for (let d = 0; d < n; d++) {
@@ -1440,13 +1466,83 @@
                     const dots = ps.map(p => p.days.has(iso) ? `<i class="${p.days.get(iso) === 'fl' ? 'fl' : ''}" style="color:${esc(p.color)}" title="${esc(p.name)}"></i>` : '').join('');
                     g += `<div class="md${dots ? ' on' : ''}${iso === today ? ' now' : ''}">${d + 1}<span>${dots}</span></div>`;
                 }
-                return `<div><div class="mn"><b>${'Januar Februar März April Mai Juni Juli August September Oktober November Dezember'.split(' ')[mo - 1]} ${y}</b></div>`
+                return `<div><div class="mn"><b>${MONTHS[mo - 1]} ${y}</b></div>`
                     + `<div class="mg">${'Mo Di Mi Do Fr Sa So'.split(' ').map(w => `<div class="wd">${w}</div>`).join('')}${g}</div></div>`;
             };
             o.month.innerHTML = `<div class="mw" style="--n:${months.length}">${months.map(one).join('')}</div>`
                 + `<div class="ml">${ps.map(p => `<span><i style="color:${esc(p.color)}"></i>${esc(p.name)}</span>`).join('')}</div>`;
         }
         return true;
+    }
+    const MONTHS = 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember'.split(' ');
+    function toggleCalPerson(k) {
+        const all = presence(), hid = calHidden(), p = all.find(x => x.key === k);
+        if (!p) return;
+        if (hid.has(k)) hid.delete(k);
+        else {
+            if (all.filter(x => !hid.has(x.key)).length <= 1) { tbHint('Mindestens eine Person bleibt sichtbar', 'users'); return; }
+            hid.add(k);
+        }
+        setCalHidden(hid);
+        renderPresence();
+        tbHint(`${p.name} ${hid.has(k) ? 'ausgeblendet' : 'eingeblendet'}`, 'eye');
+    }
+    /* Fenster an einer Zelle: Etappe(n) des Tages (antippen = Etappe öffnen) und eingetragene Transporte */
+    let calPop = null, calPopFrom = null;
+    function closeCalPop() {
+        if (!calPop) return;
+        calPop.remove(); calPop = null;
+        if (calPopFrom && calPopFrom.isConnected) calPopFrom.focus();
+        calPopFrom = null;
+    }
+    function openCalPop(b) {
+        const same = calPop && calPopFrom === b;
+        closeCalPop();
+        if (same) return;
+        const p = presence().find(x => x.key === b.dataset.k), iso = b.dataset.d;
+        if (!p || !p.days.has(iso)) return;
+        const P = places(), lab = labels(), nr = dn(iso) - dn(p.start) + 1;
+        const stops = (p.at.get(iso) || []).filter((k, i, a) => P[k] && a.indexOf(k) === i).map(k => {
+            const q = P[k], nm = q.same && P[q.same] ? P[q.same].name : q.name, num = lab.get(k) ?? q.num;
+            return `<button type="button" class="pc-pop-row" data-pl="stop-open" data-k="${esc(k)}">${ic('pin')}<span>${num != null ? `<b>${esc(num)}</b> ` : ''}${esc(nm || k)}</span><i class="pc-go" aria-hidden="true">›</i></button>`;
+        });
+        const trs = (p.tr.get(iso) || []).map(({ f }) => {
+            const t = [f.from.time, f.to && f.to.time].filter(Boolean).join(' – ');
+            return `<div class="pc-pop-row tr">${ic(MODE_IC[f.mode || 'flight'] || 'plane')}<span>${esc([f.from.code || f.from.city || f.from.name, f.to && (f.to.code || f.to.city || f.to.name)].filter(Boolean).join(' → '))}${t ? `<small>${esc(t)}</small>` : ''}</span>${trSt(f)}</div>`;
+        });
+        calPop = document.createElement('div');
+        calPop.className = 'pc-pop';
+        calPop.setAttribute('role', 'dialog');
+        calPop.setAttribute('aria-label', `${p.name}, Tag ${nr}`);
+        calPop.innerHTML = `<div class="pc-pop-h" style="color:${esc(p.color)}"><b>${esc(p.name)} · Tag ${nr}</b><small>${fmt(iso)}${p.days.get(iso) === 'fl' ? ' · Reisetag' : ''}</small></div>`
+            + (stops.join('') + trs.join('') || '<p class="note">Kein Eintrag an diesem Tag.</p>');
+        document.body.appendChild(calPop);
+        calPopFrom = b;
+        const r = b.getBoundingClientRect(), w = calPop.offsetWidth, hh = calPop.offsetHeight, vw = document.documentElement.clientWidth;
+        const below = r.bottom + 6 + hh < innerHeight - 8;
+        calPop.style.left = Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+        calPop.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - 6 - hh)) + 'px';
+        const f1 = calPop.querySelector('button');
+        if (f1) f1.focus({ preventScroll: true });
+    }
+    /* Klick daneben, Escape, Scrollen oder eine Aktion im Fenster schließt es */
+    document.addEventListener('click', e => { if (calPop && !e.target.closest('[data-pl="cal-cell"]') && (!calPop.contains(e.target) || e.target.closest('[data-pl]'))) { const x = calPop; calPopFrom = null; x.remove(); calPop = null; } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && calPop) closeCalPop(); });
+    addEventListener('scroll', () => { if (calPop) { calPopFrom = null; closeCalPop(); } }, { passive: true, capture: true });
+    /* Als Bild teilen: Daten der Anwesenheit an shared/presence-export.js (nachgeladen, nur hier gebraucht) */
+    function shareCal(b) {
+        const go = () => window.TBPresenceExport && TBPresenceExport.open({
+            title: document.title.replace(/\s*·\s*TravelBase$/, ''), slug: H.slug, persons: presence(), hidden: calHidden(), fmt, fmtY,
+            stages: legs().list.filter(g => g.from && g.n && !g.parallel).map(g => ({ name: g.p.same && places()[g.p.same] ? places()[g.p.same].name : g.p.name || g.k, from: g.from, to: g.to })),
+            sheet, hint: tbHint, done: () => dlg && dlg.close()
+        });
+        if (window.TBPresenceExport) return go();
+        if (b) b.disabled = true;
+        const sc = document.createElement('script');
+        sc.src = new URL('presence-export.js', document.querySelector('script[src*="shared/planner.js"]').src).href;
+        sc.onload = () => { if (b) b.disabled = false; go(); };
+        sc.onerror = () => { if (b) b.disabled = false; tbHint('Konnte nicht geladen werden – offline?', 'alert'); };
+        document.head.appendChild(sc);
     }
     /* Für „In Ablauf übernehmen“ (shared/ideas.js): alle Tage als Auswahl, auch Etappen-Tage ohne Eintrag */
     function dayOptions() {
@@ -2151,6 +2247,9 @@
         switch (a) {
             case 'stop-add': closeFab(); return editStop(null, b.dataset.at != null ? +b.dataset.at : null);
             case 'stop-open': return openStop(b.dataset.k);
+            case 'cal-person': return toggleCalPerson(b.dataset.k);
+            case 'cal-cell': return openCalPop(b);
+            case 'cal-share': return shareCal(b);
             case 'stop-acts': { const p = places()[b.dataset.k]; if (dlg) dlg.close(); return p && window.TBIdeas && TBIdeas.open(p.name, labels().get(b.dataset.k) ?? p.num ?? '', b, { all: true }); }
             case 'fab': { const m = b.parentElement.querySelector('.pl-fab-menu'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); b.classList.toggle('on', !m.hidden); return; }
             case 'fab-tr': closeFab(); return editTransport(null);

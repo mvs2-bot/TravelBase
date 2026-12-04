@@ -403,6 +403,49 @@ a.btn.ql { min-width: 0; max-width: 100%; white-space: nowrap; }
 .mcal i.fl { background: transparent; border: 1.5px solid; }
 .ml { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 8px; font-size: var(--fs-s); color: var(--mute); }
 .ml span { display: inline-flex; align-items: center; gap: 5px; }
+.cc button.bar { border: 0; padding: 0; font-family: inherit; line-height: 1; cursor: pointer; }
+.cc button.bar.fl { border: 1.5px dashed; }
+.cc button.bar:focus-visible { outline: 2px solid var(--p1); outline-offset: 1px; }
+#cal .note .ic { width: 13px; height: 13px; vertical-align: -2px; }
+/* Personen-Chips: Spalten aus-/einblenden (je Reise und Gerät, localStorage['tb_cal_hide']); gilt auch als Vorauswahl für den Bild-Export */
+.pc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.pc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: var(--fs-s); font-weight: 500; cursor: pointer; }
+.pc-chip i { width: 10px; height: 10px; border-radius: 50%; }
+.pc-chip.off { color: var(--mute); text-decoration: line-through; opacity: .6; }
+.pc-chip:hover { background: var(--hover); }
+/* Fenster an einer Zelle: Etappe(n) und Transporte des Tages */
+.pc-pop { position: fixed; z-index: 10001; width: min(280px, calc(100vw - 16px)); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-s); box-shadow: var(--shadow-lg); padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.pc-pop-h { padding: 0 4px 6px; }
+.pc-pop-h b { display: block; font-size: var(--fs); }
+.pc-pop-h small { font-size: var(--fs-xs); color: var(--mute); }
+.pc-pop-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-s); text-align: left; }
+.pc-pop-row > span { flex: 1; min-width: 0; }
+.pc-pop-row small { display: block; color: var(--mute); font-size: var(--fs-xs); }
+.pc-pop-row .ic { width: 16px; height: 16px; color: var(--mute); flex: none; }
+button.pc-pop-row { cursor: pointer; }
+button.pc-pop-row:hover { background: var(--hover); }
+.pc-pop-row .pc-go { font-style: normal; color: var(--p1); font-size: var(--fs-m); }
+.pc-pop-row .pl-tr-st { margin-left: 0; }
+.pc-pop .note { margin: 0; padding: 4px; }
+/* Als Bild teilen (shared/presence-export.js) */
+.pe-people { display: flex; flex-direction: column; background: var(--well); border-radius: var(--radius-s); }
+.pe-people label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: var(--fs); cursor: pointer; }
+.pe-people label:last-child { border-bottom: 0; }
+.pe-people label i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.pe-people label span { flex: 1; min-width: 0; }
+.pe-people label small { color: var(--mute); font-size: var(--fs-xs); }
+.pe-people input, .pe-opts input { width: 20px; height: 20px; margin: 0; accent-color: var(--p1); flex: none; }
+.pe-opts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
+.pe-opts label { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-s); cursor: pointer; }
+.pe-seg { display: flex; padding: 2px; background: var(--well); border-radius: 10px; }
+.pe-seg label { flex: 1; position: relative; text-align: center; padding: 7px 4px; border-radius: 8px; font-size: var(--fs-s); color: var(--ink); cursor: pointer; }
+.pe-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.pe-seg label:has(input:checked) { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.pe-seg label:has(input:focus-visible) { outline: 2px solid var(--p1); }
+.pe-sec { margin: 14px 2px 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--mute); }
+.pe-prev { border: 1px solid var(--line); border-radius: var(--radius-s); overflow: auto; max-height: 46vh; background: var(--well); }
+.pe-prev svg { display: block; width: 100%; height: auto; }
+.pe-prev.tall svg { width: auto; max-width: 100%; margin: 0 auto; max-height: none; }
 
 /* ==========================================================================
    LADEN & HINWEISE
