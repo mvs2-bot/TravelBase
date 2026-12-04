@@ -48,50 +48,68 @@
             + txt(x, 86, 17, C.mute, `${o.fmtY(first)} – ${o.fmtY(last)} · ${n} Tage · ${ps.map(p => p.name).join(', ')}`);
     }
 
-    /* ---------- Zeitleiste: eine Zeile je Person, Aufenthalte als durchgehende Balken, Reisetage gestrichelt mit Symbol ---------- */
+    /* ---------- Zeitleiste: eine Zeile je Person, Aufenthalte als Balken mit feinen Tagesstrichen, Reisetage gestrichelt mit Symbol.
+       Lange Reisen (> 35 Tage) werden je Kalendermonat in eigene Blöcke untereinander geteilt, damit jeder Tag breit genug bleibt. ---------- */
     function timeline(o, ps, C, withStages) {
         const first = ps.reduce((m, p) => p.start < m ? p.start : m, ps[0].start), last = ps.reduce((m, p) => p.end > m ? p.end : m, ps[0].end);
         const d0 = dn(first), N = dn(last) - d0 + 1, used = new Set();
+        /* Blöcke: [Starttag, Endtag] relativ zu d0 */
+        const blocks = [];
+        if (N <= 35) blocks.push([0, N - 1]);
+        else for (let d = 0; d < N;) { const dt = new Date((d0 + d) * 864e5), len = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate(); const e = Math.min(N - 1, d + len - dt.getUTCDate()); blocks.push([d, e]); d = e + 1; }
+        const multi = blocks.length > 1, maxLen = Math.max(...blocks.map(([x, y]) => y - x + 1));
         const L = Math.min(260, Math.max(130, 40 + Math.max(...ps.map(p => p.name.length)) * 10));
-        const cw = Math.max(26, Math.min(64, (1600 - L - 40) / N)), W = Math.round(L + N * cw + 40), RH = 50;
+        const cw = Math.max(30, Math.min(64, (1600 - L - 40) / maxLen)), W = Math.round(L + maxLen * cw + 40), RH = 50, gh = ps.length * RH;
         let y0 = 112, s = head(o, C, ps, first, last, N, 32);
-        if (withStages) {
-            const st = o.stages.filter(g => g.to > first && g.from <= last);
-            st.forEach((g, i) => {
-                const a = Math.max(0, dn(g.from) - d0), b = Math.min(N, dn(g.to) - d0), x = L + a * cw + 1, w = (b - a) * cw - 2;
-                if (w <= 4) return;
-                s += `<rect x="${x}" y="${y0}" width="${w}" height="28" rx="7" fill="${i % 2 ? C.band2 : C.band}"/>`;
-                const max = Math.floor((w - 8) / 7.3);
-                if (max >= 3) s += txt(x + w / 2, y0 + 19, 13, C.bandTxt, g.name.length > max ? g.name.slice(0, max - 1) + '…' : g.name, 'text-anchor="middle" font-weight="600"');
-            });
-            y0 += 40;
-        }
-        const gh = ps.length * RH;
-        for (let d = 0; d < N; d++) {
-            const w = wd(d0 + d), x = L + d * cw;
-            if (w === 0 || w === 6) s += `<rect x="${x}" y="${y0 - 4}" width="${cw}" height="${gh + 8}" fill="${C.we}"/>`;
-            const dt = new Date((d0 + d) * 864e5), dom = dt.getUTCDate(), show = cw >= 30 || w === 1 || d === 0;
-            if (show) s += txt(x + cw / 2, y0 + gh + 24, 13, w === 0 || w === 6 ? C.weTxt : C.mute, dom + '.', 'text-anchor="middle"');
-            if (cw >= 34) s += txt(x + cw / 2, y0 + gh + 41, 11, C.faint, WD[w], 'text-anchor="middle"');
-            if (d === 0 || dom === 1) s += txt(x + 2, y0 + gh + 62, 13, C.ink, MONTHS[dt.getUTCMonth()], 'font-weight="600"');
-        }
-        ps.forEach((p, i) => {
-            const y = y0 + i * RH, c = p.c;
-            s += txt(32, y + 30, 17, c, p.name, 'font-weight="600"');
-            let run = null;
-            const flush = () => { if (run) { s += `<rect x="${L + run.a * cw + 2}" y="${y + 8}" width="${(run.b - run.a + 1) * cw - 4}" height="34" rx="8" fill="${c}"/>`; run = null; } };
-            for (let d = 0; d < N; d++) {
-                const iso = isoOf(d0 + d), v = p.days.get(iso);
-                if (v === 'on') { if (run && run.b === d - 1) run.b = d; else { flush(); run = { a: d, b: d }; } continue; }
-                flush();
-                if (v !== 'fl') continue;
-                const x = L + d * cw + 2, w = cw - 4, n = p.icon(iso);
-                s += `<rect x="${x + .75}" y="${y + 8.75}" width="${w - 1.5}" height="32.5" rx="8" fill="${C.bg}" stroke="${c}" stroke-width="1.5" stroke-dasharray="4 3"/>`;
-                if (w >= 18) { used.add(n); const z = Math.min(18, w - 6); s += useIc(n, x + w / 2 - z / 2, y + 25 - z / 2, z, c); }
+        blocks.forEach(([ba, bb]) => {
+            const X = d => L + (d - ba) * cw;
+            if (multi) { const dt = new Date((d0 + ba) * 864e5); s += txt(32, y0 + 22, 20, C.ink, `${MONTHS[dt.getUTCMonth()]} ${dt.getUTCFullYear()}`, 'font-weight="700"'); y0 += 38; }
+            if (withStages) {
+                o.stages.forEach((g, i) => {
+                    const a = Math.max(ba, dn(g.from) - d0), b = Math.min(bb + 1, dn(g.to) - d0);
+                    if (b <= a) return;
+                    const x = X(a) + 1, w = (b - a) * cw - 2;
+                    if (w <= 4) return;
+                    s += `<rect x="${x}" y="${y0}" width="${w}" height="28" rx="7" fill="${i % 2 ? C.band2 : C.band}"/>`;
+                    const max = Math.floor((w - 8) / 7.3);
+                    if (max >= 3) s += txt(x + w / 2, y0 + 19, 13, C.bandTxt, g.name.length > max ? g.name.slice(0, max - 1) + '…' : g.name, 'text-anchor="middle" font-weight="600"');
+                });
+                y0 += 40;
             }
-            flush();
+            for (let d = ba; d <= bb; d++) {
+                const w = wd(d0 + d), x = X(d), dt = new Date((d0 + d) * 864e5), dom = dt.getUTCDate();
+                if (w === 0 || w === 6) s += `<rect x="${x}" y="${y0 - 4}" width="${cw}" height="${gh + 8}" fill="${C.we}"/>`;
+                /* Wochenbeginn: feine Linie, hilft beim Zählen */
+                if (w === 1 && d > ba) s += `<line x1="${x}" x2="${x}" y1="${y0 - 4}" y2="${y0 + gh + 4}" stroke="${C.line}" stroke-width="1"/>`;
+                s += txt(x + cw / 2, y0 + gh + 24, 13, w === 0 || w === 6 ? C.weTxt : C.mute, dom + '.', 'text-anchor="middle"');
+                if (cw >= 34) s += txt(x + cw / 2, y0 + gh + 41, 11, C.faint, WD[w], 'text-anchor="middle"');
+                if (!multi && (d === 0 || dom === 1)) s += txt(x + 2, y0 + gh + 62, 13, C.ink, MONTHS[dt.getUTCMonth()], 'font-weight="600"');
+            }
+            ps.forEach((p, i) => {
+                const y = y0 + i * RH, c = p.c;
+                s += txt(32, y + 30, 17, c, p.name, 'font-weight="600"');
+                let run = null;
+                const flush = () => {
+                    if (!run) return;
+                    s += `<rect x="${X(run.a) + 2}" y="${y + 8}" width="${(run.b - run.a + 1) * cw - 4}" height="34" rx="8" fill="${c}"/>`;
+                    /* feine Striche zwischen den Tagen, damit jeder Tag zählbar bleibt */
+                    for (let d = run.a + 1; d <= run.b; d++) s += `<line x1="${X(d)}" x2="${X(d)}" y1="${y + 14}" y2="${y + 36}" stroke="${C.bg}" stroke-opacity=".45" stroke-width="1.5"/>`;
+                    run = null;
+                };
+                for (let d = ba; d <= bb; d++) {
+                    const iso = isoOf(d0 + d), v = p.days.get(iso);
+                    if (v === 'on') { if (run && run.b === d - 1) run.b = d; else { flush(); run = { a: d, b: d }; } continue; }
+                    flush();
+                    if (v !== 'fl') continue;
+                    const x = X(d) + 2, w = cw - 4, n = p.icon(iso);
+                    s += `<rect x="${x + .75}" y="${y + 8.75}" width="${w - 1.5}" height="32.5" rx="8" fill="${C.bg}" stroke="${c}" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+                    used.add(n); const z = Math.min(18, w - 6); s += useIc(n, x + w / 2 - z / 2, y + 25 - z / 2, z, c);
+                }
+                flush();
+            });
+            y0 += gh + (cw >= 34 ? 52 : 36) + (multi ? 22 : 26);
         });
-        const H = y0 + gh + 118;
+        const H = y0 + 40;
         s += txt(32, H - 22, 12, C.faint, 'Gestrichelt = Reisetag (Symbol = Verkehrsmittel)') + txt(W - 32, H - 22, 12, C.faint, 'TravelBase', 'text-anchor="end"');
         return { svg: svgWrap(W, H, C, used, s), W, H };
     }
