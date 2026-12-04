@@ -2056,10 +2056,6 @@ ol.tb-fmt { list-style: decimal; }
 .mh .pl-head-acts button.tb-tg { color: var(--mute); padding: 6px 9px; }
 .mh .pl-head-acts button.tb-tg.on { color: var(--p1); background: var(--p1-soft); }
 .act-areas { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
-.area-h { display: flex; align-items: center; gap: 5px; margin: 12px 0 0 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--mute); }
-.area-h .ic { width: 13px; height: 13px; }
-.area-h small { font-weight: 500; }
-.act-card .area-h + .todo-list { margin-top: 4px; }
 .act-item > button.tb-handle { cursor: grab; touch-action: none; padding: 5px 2px; margin-right: -4px; }
 .act-item > button.tb-handle:active { cursor: grabbing; }
 .tb-nolistdrag .tb-handle, .act-modal .tb-handle { display: none; }
@@ -2078,6 +2074,8 @@ ol.tb-fmt { list-style: decimal; }
 .act-pill { display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; padding: 1px 8px; font-size: var(--fs-2xs); font-weight: 600; line-height: 1.5; white-space: nowrap; color: var(--tc, var(--p1)); }
 .act-pill.act-kind { background: color-mix(in srgb, var(--tc, var(--p1)) 14%, transparent); }
 .act-pill.act-kind .ic { width: 11px; height: 11px; }
+.act-pill.act-ar { color: var(--text); background: var(--well); font-weight: 500; }
+.act-pill.act-ar .ic { width: 11px; height: 11px; color: var(--mute); }
 .act-pill.act-st { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc, var(--p1)) 40%, transparent); font-weight: 500; }
 /* schmal: Pillen unter dem Titel; breit: rechts daneben, damit die Zeilen niedrig bleiben */
 @container (max-width: 559px) { .act-top > .act-pills { flex-basis: 100%; } }

@@ -4,9 +4,9 @@
    - Kategorie (kind, genau eine) + Unterkategorien (tags, beliebig viele, nur die der Kategorie, CATS unten),
      Filter in zwei Stufen (Kategorie, darunter ihre Unterkategorien) mit Anzahl, „Erledigte ausblenden“
    - Felder: Titel (Pflicht), Notiz (Formatierung über TB.fmt / textarea[data-fmt]), Gegend (area), Dauer, Kosten, Link, erledigt
-   - Gegend gruppiert bzw. filtert je Ort (Schalter Stecknadel, tb_list_area), Ziehgriffe (tb_list_drag), TB.saveOrder('ideas', …),
+   - Gegend als Pille, sortiert (Schalter Stecknadel, tb_list_area) bzw. filtert je Ort, Ziehgriffe (tb_list_drag), TB.saveOrder('ideas', …),
      Schalter Etikett sortiert je Ort nach Kategorie und darin nach erster Unterkategorie (tb_list_cat, nur Anzeige, Vorgabe aus, keine Überschriften)
-   - Zeile: Farbstreifen der Kategorie, Pillen Kategorie + Unterkategorien (breit neben dem Titel, schmal darunter), Gegend/Dauer/Kosten dezent, Notiz auf 2 Zeilen
+   - Zeile: Farbstreifen der Kategorie, Pillen Kategorie + Unterkategorien + Gegend (breit neben dem Titel, schmal darunter), Dauer/Kosten dezent, Notiz auf 2 Zeilen
    - Zu Etappe springen: Leiste oben (bis 1099 px, Fenster mit allen Etappen) bzw. Etappen-Liste links (ab 1100 px); Orte einklappbar, „Leere ausblenden“ (tb_list_empty)
    - „In Ablauf übernehmen“ (Kalender-Knopf, braucht shared/planner.js): im Konfigurator Auswahl am Tag ({ idea: ID }),
      sonst Titel als Pille im Tag und planned_day = "<planId>:<Zeilen-ID>"
@@ -117,7 +117,11 @@
         const all = forLoc(name), af = areaFilter[name] || '';
         const items = byCat(all.filter(a => visible(a) && (!af || (af === '-' ? !a.area : a.area === af))));
         const areas = [...new Set(all.map(a => (a.area || '').trim()).filter(Boolean))];
-        const grouped = !catOn() && TB.listAreaOn && TB.listAreaOn() && areas.length > 0;
+        /* Stecknadel: nach Gegend sortieren (alphabetisch, ohne Gegend zuletzt), darin wie bisher (Kategorie bzw. gespeicherte Reihenfolge) */
+        if (TB.listAreaOn && TB.listAreaOn() && areas.length) {
+            const ak = a => (a.area || '').trim();
+            items.splice(0, items.length, ...items.map((a, i) => [a, i]).sort((x, y) => { const p = ak(x[0]), q = ak(y[0]); return (!p - !q) || (p && q ? p.localeCompare(q, 'de') : 0) || x[1] - y[1]; }).map(x => x[0]));
+        }
         const pl = planner();
         const form = a => {
             const k = a ? a.kind : (filter.cat || 'activity');
@@ -139,14 +143,13 @@
         };
         /* Konfigurator im Ablauf: dort ausgewählt (pickedDay), sonst das alte planned_day */
         const day = a => { const x = pl && pl.pickedDay ? pl.pickedDay('ideas', a.id) : null; return x !== null ? x : a.planned_day && pl ? pl.dayLabel(a.planned_day) : ''; };
-        /* Pillen: Kategorie (gefüllt, mit Symbol) + Unterkategorien (umrandet); Gegend/Dauer/Kosten/Ablauf dezent als Text darunter */
+        /* Pillen: Kategorie (gefüllt, mit Symbol) + Unterkategorien (umrandet) + Gegend (grau); Dauer/Kosten/Ablauf dezent als Text darunter */
         const row = a => {
             if (editing && editing.id === a.id) return `<li class="act-edit">${form(a)}</li>`;
             const [k, l, i] = cat(a.kind), u = safeUrl(a.url), d = day(a);
             const tags = fitTags(k, a.tags).sort((x, y) => subIdx(k, x) - subIdx(k, y));
-            const pills = `<span class="act-pills"><span class="act-pill act-kind" data-cat="${esc(k)}">${ic(i)}${esc(l)}</span>${tags.map(t => `<span class="act-pill act-st" data-cat="${esc(k)}">${esc(subLabel(k, t))}</span>`).join('')}</span>`;
+            const pills = `<span class="act-pills"><span class="act-pill act-kind" data-cat="${esc(k)}">${ic(i)}${esc(l)}</span>${tags.map(t => `<span class="act-pill act-st" data-cat="${esc(k)}">${esc(subLabel(k, t))}</span>`).join('')}${a.area ? `<span class="act-pill act-ar">${ic('pin')}${esc(a.area)}</span>` : ''}</span>`;
             const meta = [
-                a.area && !grouped ? `<span class="act-m">${ic('pin')}${esc(a.area)}</span>` : '',
                 a.duration ? `<span class="act-m">${ic('clock')}${esc(a.duration)}</span>` : '',
                 a.cost_info ? `<span class="act-m">${ic('wallet')}${esc(a.cost_info)}</span>` : '',
                 d ? `<span class="act-m act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : ''
@@ -169,9 +172,7 @@
         const adding = editing && editing.loc === name && !editing.id && !editing.pick;
         const chips = areas.length ? `<div class="act-areas" role="group" aria-label="Nach Gegend filtern">${[['', 'Alle'], ...areas.map(x => [x, x]), ...(all.some(a => !a.area) ? [['-', 'Ohne Gegend']] : [])].map(([k, l]) => `<button type="button" class="act-fchip${af === k ? ' on' : ''}" data-idea-area="${esc(k)}">${k && k !== '-' ? ic('pin') : ''}${esc(l)}</button>`).join('')}</div>` : '';
         const ul = xs => `<ul class="todo-list act-list">${xs.map(row).join('')}</ul>`;
-        const lists = grouped
-            ? TB.areaGroups(items).map(g => `<div class="area-h">${g.area ? ic('pin') : ''}${esc(g.area || 'Ohne Gegend')}<small>· ${g.items.length}</small></div>${ul(g.items)}`).join('')
-            : ul(items);
+        const lists = ul(items);
         return chips + (items.length ? lists : (adding ? '' : `<p class="note act-empty">${all.length ? 'Keine Ideen mit diesem Filter.' : 'Noch keine Ideen gespeichert.'}</p>`))
             + (adding ? form(null) : `<button class="btn-action act-add" type="button" data-idea="add">${ic('plus')}Idee hinzufügen</button>`);
     }
@@ -189,7 +190,7 @@
         const d = TB.listDragOn && TB.listDragOn(), g = TB.listAreaOn && TB.listAreaOn(), c = catOn();
         return `<button type="button" class="tb-tg${c ? ' on' : ''}" data-list-tg="cat" aria-pressed="${c}" title="Nach Kategorie und Unterkategorie sortieren">${ic('tag')}</button>`
             + `<button type="button" class="tb-tg${d ? ' on' : ''}" data-list-tg="drag" aria-pressed="${!!d}" title="Griffe zum Verschieben ein- oder ausblenden">${ic('grip')}</button>`
-            + (list.some(a => a.area) ? `<button type="button" class="tb-tg${g ? ' on' : ''}" data-list-tg="area" aria-pressed="${!!g}" title="Nach Gegend / Stadtteil gruppieren">${ic('pin')}</button>` : '');
+            + (list.some(a => a.area) ? `<button type="button" class="tb-tg${g ? ' on' : ''}" data-list-tg="area" aria-pressed="${!!g}" title="Nach Gegend / Stadtteil sortieren">${ic('pin')}</button>` : '');
     };
     /* Filter in zwei Stufen: Kategorien mit Anzahl, darunter die Unterkategorien der gewählten Kategorie */
     function filters() {
