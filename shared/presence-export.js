@@ -199,6 +199,15 @@
             im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(img.svg);
         });
     }
+    /* Dateiname aus Reise und Einstellungen, z. B. „Thailand-2027_Anwesenheit_Zeitleiste_Etappen_Stefan-Anna_dunkel.png“
+       (Umlaute umgeschrieben, nur Buchstaben/Ziffern/-/_; alle Personen = „alle“) */
+    const slugPart = t => String(t || '').replace(/[äÄöÖüÜß]/g, c => ({ ä: 'ae', Ä: 'Ae', ö: 'oe', Ö: 'Oe', ü: 'ue', Ü: 'Ue', ß: 'ss' }[c])).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    function fileName(o, ps, v, stages, dark, everyone) {
+        const view = { line: 'Zeitleiste', month: 'Monat', table: 'Tabelle' }[v] || 'Zeitleiste';
+        const who = everyone || !ps.length ? 'alle' : ps.map(p => slugPart(p.name)).filter(Boolean).join('-');
+        return [slugPart(o.title) || slugPart(o.slug) || 'Reise', 'Anwesenheit', view, stages ? 'Etappen' : '', who.slice(0, 80), dark ? 'dunkel' : ''].filter(Boolean).join('_') + '.png';
+    }
     function download(blob, name) {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob); a.download = name;
@@ -210,7 +219,7 @@
         const all = (o.persons || []).map(p => ({ ...p, c: realColor(p.color) }));
         if (!all.length) return;
         const pr = pref(), view = ['line', 'month', 'table'].includes(pr.v) ? pr.v : 'line';
-        const name = `anwesenheit-${String(o.slug || 'reise').replace(/[^\w-]+/g, '-')}.png`;
+        let name = fileName(o, all, 'line', false, false);
         const probe = typeof File === 'function' ? new File([''], name, { type: 'image/png' }) : null;
         const canShare = !!(probe && navigator.canShare && navigator.share && navigator.canShare({ files: [probe] }));
         const canCopy = !canShare && !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
@@ -247,6 +256,7 @@
             setPref({ v, stages: st, dark });
             f.querySelector('.pe-st').hidden = v !== 'line' || !(o.stages || []).length;
             const ps = all.filter(p => keys.includes(p.key)), my = ++token;
+            name = fileName(o, ps, v, v === 'line' && st && (o.stages || []).length, dark, ps.length === all.length);
             blob = null; busy(true);
             if (!ps.length) { prev.innerHTML = '<p class="note" style="padding:12px">Mindestens eine Person auswählen.</p>'; return; }
             const C = PAL[dark ? 'dark' : 'light'];
