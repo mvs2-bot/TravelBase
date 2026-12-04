@@ -378,7 +378,7 @@ a.btn.ql { min-width: 0; max-width: 100%; white-space: nowrap; }
 /* Wochenende: leicht getönt, Wochentag farbig */
 .cr.we { background: color-mix(in srgb, #ff9f0a 9%, var(--card)); }
 .cr.we .cd small { color: var(--warn); font-weight: 600; }
-:root[data-theme="dark"] .cr.we { background: color-mix(in srgb, #ff9f0a 8%, var(--card)); }
+:root[data-theme="dark"] .cr.we { background: color-mix(in srgb, var(--warn) 5%, var(--card)); }
 .cr.hd { position: sticky; top: var(--hh, 0px); z-index: 2; background: var(--well); font-weight: 600; text-align: center; color: var(--mute); }
 .cr.hd div { padding: 9px 4px; font-size: var(--fs-xs); }
 .cr.today { outline: 2px solid var(--p1); outline-offset: -2px; background: var(--p1-soft); }
@@ -406,6 +406,15 @@ a.btn.ql { min-width: 0; max-width: 100%; white-space: nowrap; }
 .cc button.bar { border: 0; padding: 0; font-family: inherit; line-height: 1; cursor: pointer; }
 .cc button.bar.fl { border: 1.5px dashed; }
 .cc button.bar:focus-visible { outline: 2px solid var(--p1); outline-offset: 1px; }
+/* Personenfarbe als --c (Zellen, Kopf, Punkte); im Dunkelmodus Umrisse/Schrift aufgehellt, damit dunkle Personenfarben lesbar bleiben */
+.cc button.bar { background: var(--c); }
+.cc button.bar.fl { color: var(--c); }
+.cr.hd .pc-name { color: var(--c); }
+.mcal i.pc-dot { color: var(--c); }
+:root[data-theme="dark"] .cc button.bar.fl, :root[data-theme="dark"] .cr.hd .pc-name, :root[data-theme="dark"] .mcal i.pc-dot.fl { color: color-mix(in srgb, var(--c) 62%, var(--ink)); }
+:root[data-theme="dark"] .cr.we .cd small { color: color-mix(in srgb, var(--warn) 55%, var(--mute)); font-weight: 500; }
+:root[data-theme="dark"] .md.on { background: var(--well); }
+:root[data-theme="dark"] .md.now { background: var(--p1-soft); }
 #cal .note .ic { width: 13px; height: 13px; vertical-align: -2px; }
 /* Personen-Chips: Spalten aus-/einblenden (je Reise und Gerät, localStorage['tb_cal_hide']); gilt auch als Vorauswahl für den Bild-Export */
 .pc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }

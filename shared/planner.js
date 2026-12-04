@@ -1446,9 +1446,9 @@
             const v = p.days.get(iso);
             if (!v) return '';
             const nr = dn(iso) - dn(p.start) + 1, fl = v === 'fl';
-            return `<button type="button" class="bar${fl ? ' fl' : ''}" data-pl="cal-cell" data-k="${esc(p.key)}" data-d="${iso}" style="${fl ? `color:${esc(p.color)}` : `background:${esc(p.color)}`}" title="${esc(p.name)}: Tag ${nr}${fl ? ' (Reisetag)' : ''}">${fl ? ic(p.icon(iso)) : ''}${nr}</button>`;
+            return `<button type="button" class="bar${fl ? ' fl' : ''}" data-pl="cal-cell" data-k="${esc(p.key)}" data-d="${iso}" style="--c:${esc(p.color)}" title="${esc(p.name)}: Tag ${nr}${fl ? ' (Reisetag)' : ''}">${fl ? ic(p.icon(iso)) : ''}${nr}</button>`;
         };
-        let h = `<div class="cr hd"><div>Tag</div>${ps.map(p => `<div style="color:${esc(p.color)}">${esc(p.name)}</div>`).join('')}</div>`;
+        let h = `<div class="cr hd"><div>Tag</div>${ps.map(p => `<div class="pc-name" style="--c:${esc(p.color)}">${esc(p.name)}</div>`).join('')}</div>`;
         for (let d = 0; d < n; d++) {
             const iso = isoOf(d0 + d), wd = new Date((d0 + d) * 864e5).getUTCDay();
             h += `<div class="cr${wd === 0 || wd === 6 ? ' we' : ''}${iso === today ? ' today' : ''}"><div class="cd">Tag ${d + 1}<small>${fmt(iso)}</small></div>`
@@ -1463,14 +1463,14 @@
                 let g = '<div></div>'.repeat((new Date(f * 864e5).getUTCDay() + 6) % 7);
                 for (let d = 0; d < len; d++) {
                     const iso = isoOf(f + d);
-                    const dots = ps.map(p => p.days.has(iso) ? `<i class="${p.days.get(iso) === 'fl' ? 'fl' : ''}" style="color:${esc(p.color)}" title="${esc(p.name)}"></i>` : '').join('');
+                    const dots = ps.map(p => p.days.has(iso) ? `<i class="pc-dot${p.days.get(iso) === 'fl' ? ' fl' : ''}" style="--c:${esc(p.color)}" title="${esc(p.name)}"></i>` : '').join('');
                     g += `<div class="md${dots ? ' on' : ''}${iso === today ? ' now' : ''}">${d + 1}<span>${dots}</span></div>`;
                 }
                 return `<div><div class="mn"><b>${MONTHS[mo - 1]} ${y}</b></div>`
                     + `<div class="mg">${'Mo Di Mi Do Fr Sa So'.split(' ').map(w => `<div class="wd">${w}</div>`).join('')}${g}</div></div>`;
             };
             o.month.innerHTML = `<div class="mw" style="--n:${months.length}">${months.map(one).join('')}</div>`
-                + `<div class="ml">${ps.map(p => `<span><i style="color:${esc(p.color)}"></i>${esc(p.name)}</span>`).join('')}</div>`;
+                + `<div class="ml">${ps.map(p => `<span><i class="pc-dot" style="--c:${esc(p.color)}"></i>${esc(p.name)}</span>`).join('')}</div>`;
         }
         return true;
     }
