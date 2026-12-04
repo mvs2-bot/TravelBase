@@ -6,7 +6,7 @@
    - Felder: Titel (Pflicht), Notiz (Formatierung über TB.fmt / textarea[data-fmt]), Gegend (area), Dauer, Kosten, Link, erledigt
    - Gegend als Pille, sortiert (Schalter Stecknadel, tb_list_area) bzw. filtert je Ort, Ziehgriffe (tb_list_drag), TB.saveOrder('ideas', …),
      Schalter Etikett sortiert je Ort nach Kategorie und darin nach erster Unterkategorie (tb_list_cat, nur Anzeige, Vorgabe aus, keine Überschriften)
-   - Zeile: Farbstreifen der Kategorie, Pillen Kategorie + Unterkategorien + Gegend (breit neben dem Titel, schmal darunter), Dauer/Kosten dezent, Notiz auf 2 Zeilen
+   - Zeile: Farbstreifen der Kategorie, Pillen Kategorie + Unterkategorien + Gegend (breit neben dem Titel, schmal darunter), Dauer/Kosten dezent, Notiz ganz
    - Zu Etappe springen: Leiste oben (bis 1099 px, Fenster mit allen Etappen) bzw. Etappen-Liste links (ab 1100 px); Orte einklappbar, „Leere ausblenden“ (tb_list_empty)
    - „In Ablauf übernehmen“ (Kalender-Knopf, braucht shared/planner.js): im Konfigurator Auswahl am Tag ({ idea: ID }),
      sonst Titel als Pille im Tag und planned_day = "<planId>:<Zeilen-ID>"
@@ -160,7 +160,7 @@
                 <div class="act-main">
                     <div class="act-top"><b>${esc(a.title)}</b>${pills}</div>
                     ${meta ? `<div class="act-meta">${meta}</div>` : ''}
-                    ${a.note ? `<div class="act-note" title="Antippen zum Auf- und Zuklappen">${note(a.note)}</div>` : ''}
+                    ${a.note ? `<div class="act-note">${note(a.note)}</div>` : ''}
                     ${editing && editing.move === a.id ? moveForm(a) : ''}
                     ${editing && editing.pick === a.id ? `<form class="act-pick" data-id="${esc(a.id)}"><select name="day" required aria-label="Tag"><option value="">Tag wählen …</option>${pl.dayOptions().map(o => `<option value="${esc(o.ref)}"${o.ref === a.planned_day ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><button class="f on" type="submit">${ic('check')}Übernehmen</button><button class="f" type="button" data-idea="cancel">Abbrechen</button></form>` : ''}
                 </div>
@@ -298,9 +298,6 @@
             else if (ds.ideaFoldloc) { foldLoc.has(ds.ideaFoldloc) ? foldLoc.delete(ds.ideaFoldloc) : foldLoc.add(ds.ideaFoldloc); render(); }
             return;
         }
-        /* Notiz antippen: auf 2 Zeilen gekürzt ↔ ganz (Links und markierter Text bleiben unberührt) */
-        const nt = e.target.closest('.act-item .act-note');
-        if (nt && !e.target.closest('a') && !String(getSelection && getSelection()).trim()) { nt.classList.toggle('open'); return; }
         const ff = e.target.closest('[data-idea-filter]');
         if (ff) { filter.cat = ff.dataset.ideaFilter; filter.sub = ''; render(); return; }
         const fs = e.target.closest('[data-idea-sub]');

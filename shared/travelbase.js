@@ -412,11 +412,24 @@
     if (typeof document !== 'undefined') document.addEventListener('click', e => {
         const b = e.target.closest('[data-list-tg]');
         if (!b) return;
-        if (b.dataset.listTg === 'drag') setPref('tb_list_drag', !listDragOn());
-        else if (b.dataset.listTg === 'cat') setPref('tb_list_cat', !pref('tb_list_cat', false));
-        else setPref('tb_list_area', !listAreaOn());
+        const t = b.dataset.listTg;
+        if (t === 'drag') { const on = !listDragOn(); setPref('tb_list_drag', on); hint(on ? 'Ziehgriffe eingeblendet' : 'Ziehgriffe ausgeblendet', 'grip'); }
+        else if (t === 'cat') { const on = !pref('tb_list_cat', false); setPref('tb_list_cat', on); hint(on ? 'Nach Kategorie sortiert' : 'Eigene Reihenfolge', 'tag'); }
+        else { const on = !listAreaOn(); setPref('tb_list_area', on); hint(on ? 'Nach Gegend sortiert' : 'Gegend nicht mehr sortiert', 'pin'); }
         if (window.TBIdeas && TBIdeas.ready && TBIdeas.refresh) TBIdeas.refresh();
     });
+
+    /* kurzer Hinweis unten (z. B. was ein Schalter oben rechts gemacht hat), verschwindet nach 1,8 s; Optik .pl-toast aus trip.css */
+    let hintEl = null, hintT = 0;
+    function hint(text, icon) {
+        if (typeof document === 'undefined') return;
+        if (!hintEl) { hintEl = document.createElement('div'); hintEl.className = 'pl-toast tb-hint'; hintEl.setAttribute('role', 'status'); document.body.appendChild(hintEl); }
+        clearTimeout(hintT);
+        hintEl.innerHTML = (icon && window.tbIcon ? tbIcon(icon) : '') + '<span></span>';
+        hintEl.lastChild.textContent = text;
+        void hintEl.offsetWidth; hintEl.classList.add('show');
+        hintT = setTimeout(() => hintEl.classList.remove('show'), 1800);
+    }
 
     /* ---------- Listen der Reiseseite (Ideenspeicher): Gegend, Schalter, Ziehen ---------- */
     /* Schalter je Gerät (localStorage '1'/'0'); def = Vorgabe, wenn nichts gespeichert ist */
@@ -621,7 +634,7 @@
     }
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
-        appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
+        hint, appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
         leaflet, mapSize, mapTiles,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();
