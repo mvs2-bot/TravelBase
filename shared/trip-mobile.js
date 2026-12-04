@@ -184,7 +184,13 @@
             </div>` : `<div class="box m-route"><h2>${ic('pin')}Route</h2><p class="note">Für diese Reise sind noch keine Stationen hinterlegt.</p></div>`;
         if (routeView) routeView.querySelectorAll('.m-num').forEach(b => b.onclick = () => TBIdeas.open(b.dataset.loc, b.dataset.num, b));
         const tg = routeList && routeList.querySelector('[data-m-tr]');
-        if (tg) tg.onclick = () => { try { localStorage.setItem('tb_route_tr', trOn() ? '0' : '1'); } catch (e) {} render(); };
+        if (tg) tg.onclick = () => {
+            const on = !trOn();
+            try { localStorage.setItem('tb_route_tr', on ? '1' : '0'); } catch (e) {}
+            render();
+            /* kurzer Hinweis, was der Schalter gemacht hat (TB.hint) */
+            if (window.TB && TB.hint) TB.hint(on ? 'Transporte in der Route eingeblendet' : 'Transporte in der Route ausgeblendet', 'plane');
+        };
         if (sideBuild) sideBuild();
     }
 

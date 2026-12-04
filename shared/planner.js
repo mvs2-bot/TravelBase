@@ -2163,8 +2163,8 @@
             case 'legs-toggle': return toggleLegs();
             case 'acts-toggle': return toggleActs();
             case 'drag-toggle': return toggleDrag();
-            case 'trdrag-toggle': return trToggle(TR_DRAG_KEY, !trDragOn(), '.pl-trdrag-tg', 'pl-notrdrag');
-            case 'trview-toggle': return trToggle(TR_VIEW_KEY, !trCompact(), '.pl-trview-tg', 'pl-trcompact');
+            case 'trdrag-toggle': { const on = !trDragOn(); trToggle(TR_DRAG_KEY, on, '.pl-trdrag-tg', 'pl-notrdrag'); return tbHint(on ? 'Verschieben der Transporte per Ziehen an' : 'Verschieben der Transporte gesperrt', 'grip'); }
+            case 'trview-toggle': { const on = !trCompact(); trToggle(TR_VIEW_KEY, on, '.pl-trview-tg', 'pl-trcompact'); return tbHint(on ? 'Kompaktansicht' : 'Detailansicht mit allen Angaben', 'list'); }
             case 'trip-dates': return editTripDates();
             case 'stop-edit': return editStop(b.dataset.k);
             case 'stop-focus': { if (dlg && dlg.open) dlg.close(); const p = places()[b.dataset.k], fk = p && p.same && places()[p.same] ? p.same : b.dataset.k; if (sideFocus(fk)) return; return H.focusPlace && H.focusPlace(fk); }
