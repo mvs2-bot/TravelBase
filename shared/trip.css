@@ -1166,8 +1166,8 @@ button.pl-leg:hover .ic { color: var(--p1); }
 .bk-txt > b { display: block; font-size: var(--fs); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .bk-txt > b a { color: inherit; }
 .bk-txt > small { display: block; font-size: var(--fs-s); color: var(--mute); }
-.bk-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
-.bk-tags .pl-cancel, .bk-tags .now-badge { margin: 0; }
+.bk-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bk-tags .now-badge { margin: 0; }
 .bk-card .pl-acts { margin: -4px -6px 0 0; }
 .bk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sep); font-size: var(--fs-xs); color: var(--mute); }
 .bk-meta .pl-price { margin: 0 0 0 auto; }
@@ -1273,17 +1273,26 @@ button.pl-leg:hover .ic { color: var(--p1); }
 .bk-prog.big { font-size: var(--fs-s); }
 .bk-prog.big i { height: 6px; }
 .bk-card { margin-top: 6px; padding: 7px 8px 7px 10px; border-radius: 12px; }
-.bk-row { gap: 8px; align-items: center; }
+.bk-row { gap: 8px; align-items: flex-start; }
 .bk-ic { flex: 0 0 28px; height: 28px; border-radius: 8px; }
 .bk-ic .ic { width: 15px; height: 15px; }
 .bk-txt > b { font-size: var(--fs); line-height: 1.3; }
-/* Zeitraum und Status in einer Zeile */
-.bk-txt > small { display: inline; font-size: var(--fs-xs); line-height: 1.35; }
-.bk-tags { display: inline-flex; vertical-align: 1px; gap: 4px; margin: 0 0 0 6px; }
-.bk-tags .pl-st, .bk-tags .pl-cancel, .bk-tags .now-badge { font-size: var(--fs-2xs); padding: 2px 7px; }
-.bk-card .pl-acts { margin: 0 -4px 0 0; }
-.bk-card .pl-acts button, .bk-card .pl-handle { width: 28px; height: 28px; }
-.bk-meta { margin-top: 6px; padding-top: 6px; gap: 4px 12px; font-size: var(--fs-xs); }
+/* Zeitraum als eigene Zeile, Teile („23.03. (Di) – 28.03. (So)“, „5 Nächte“) brechen nur als Ganzes um */
+.bk-txt > small { display: block; font-size: var(--fs-xs); line-height: 1.35; margin-top: 1px; }
+.bk-txt > small > span { display: inline-block; }
+/* Status-Pillen links in der Fußzeile, Preis rechts */
+.bk-tags { gap: 4px; }
+.bk-tags .pl-st, .bk-tags .now-badge { font-size: var(--fs-2xs); padding: 2px 7px; }
+.bk-card .pl-acts { margin: -3px -4px 0 0; }
+.bk-card .pl-acts button, .bk-card .pl-handle { width: 30px; height: 30px; }
+.bk-meta { margin-top: 6px; padding-top: 6px; gap: 4px 12px; font-size: var(--fs-xs); min-height: 30px; }
+/* Storno-Frist: eine Zeile über die ganze Kartenbreite, zu lang = „…“ (voller Text im Tooltip) */
+.bk-cx { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--mute); min-width: 0; }
+.bk-cx > span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-cx .ic { flex: none; width: 13px; height: 13px; }
+.bk-cx.warn { color: var(--danger); font-weight: 600; }
+.bk-head small > span { display: inline-block; }
+@media (min-width: 768px) { .bk-cx { margin-left: 36px; } } /* unter dem Text, nicht unter dem Symbol */
 .bk-more { margin-top: 4px; }
 .bk-more summary { font-size: var(--fs-xs); }
 .bk-missing { margin-top: 6px; padding: 7px 8px 7px 10px; gap: 8px; border-radius: 12px; }
@@ -1597,11 +1606,10 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 /* Hinweis „Aus den Etappen“ (Flüge, Route) */
 .pl-srcnote, .m-src { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: var(--fs-xs); color: var(--mute); margin: 0 0 10px; }
 .pl-srcnote .ic, .m-src .ic { width: 13px; height: 13px; color: var(--p1); flex: none; }
-/* Unterkünfte: „Details“ rechts unter dem Stift, Inhalt aufklappbar über die ganze Breite */
+/* Unterkünfte: „Details“ als Pfeil neben dem Stift, Inhalt aufklappbar über die ganze Breite */
 .pl-st.bad { background: var(--danger-soft); color: var(--danger); }
-.bk-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
-.bk-det { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 2px 0; font: inherit; font-size: var(--fs-xs); font-weight: 600; color: var(--p1); cursor: pointer; }
-.bk-det .ic { width: 13px; height: 13px; transition: transform .15s; }
+.bk-card .pl-acts .bk-det { color: var(--p1); cursor: pointer; }
+.bk-det .ic { transition: transform .15s; }
 .bk-card.det-open .bk-det .ic { transform: rotate(180deg); }
 .bk-card .bk-more { display: none; }
 .bk-card.det-open .bk-more { display: block; }
@@ -2290,4 +2298,6 @@ ol.tb-fmt { list-style: decimal; }
     .row-edit::after { inset: -8px; }
     .qty-btn::after { inset: -9px -6px; }
     .sw-acts .row-edit::after { content: none; }
+    .bk-card .pl-acts button { position: relative; }
+    .bk-card .pl-acts button::after { content: ""; position: absolute; inset: -7px -2px; }
 }
