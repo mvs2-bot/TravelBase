@@ -18,7 +18,7 @@
    Bezahlung (mode): „offen“ (is_planned, kein paid_by) · „ausgelegt“ (paid_by = eine Person hat alles bezahlt, die anderen
    schulden ihr ihren Anteil, bis sie zurückgezahlt haben: paid: true) · „jeder selbst“ (paid-Flags je Beteiligtem, is_planned bis alle bezahlt haben, keine Schulden).
    linked_ref = "st:…" / "fl:…" / "ot:…" für übernommene Unterkünfte/Transporte/Sonstige Buchungen (je Reise eindeutig).
-   Ausgleichs-Bilanz: nur ausgelegte Ausgaben mit Beteiligten. TBBudget.refresh() nach Änderungen an Reisenden/Unterkünften. */
+   Ausgleichs-Bilanz: nur ausgelegte Ausgaben mit Beteiligten; darunter Liste „Noch nicht ausgeglichen“ (nicht zurückgezahlte Anteile). TBBudget.refresh() nach Änderungen an Reisenden/Unterkünften. */
 (function () {
     'use strict';
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -410,6 +410,12 @@
                 ${topDay ? kpi('Teuerster Tag', esc(money(topDay[1])), esc(fmtD(topDay[0]))) : ''}
             </div>${tot ? `<div class="bd-bar bd-bar-lg" role="img" aria-label="${esc(`${Math.round(paid / tot * 100)} % bezahlt`)}"><i class="bd-bar-paid" style="width:${pct(paid, tot)}%"></i><i class="bd-bar-plan" style="width:${pct(tot - paid, tot)}%"></i></div>` : ''}`;
         const pSettle = filt.person ? st.filter(x => x.from === filt.person || x.to === filt.person) : [];
+        /* noch nicht ausgeglichene Ausgaben: ausgelegt, mit mindestens einem Anteil, der nicht zurückgezahlt ist (bei Personenfilter: nur ihre) */
+        const owed = r => { const sh = shares(r); return parts(r).filter(x => !settled(r, x)).reduce((n, x) => n + (sh[x.person] || 0), 0); };
+        const unsettled = sorted(rows.filter(r => mode(r) === 'one' && !r.is_planned && r.paid_by && owed(r) > 0.004
+            && (!filt.person || r.paid_by === filt.person || parts(r).some(x => x.person === filt.person && !settled(r, x)))));
+        const openBox = `<div class="box bd-list bd-unsettled"><div class="mh"><h2>${ic('alert')}Noch nicht ausgeglichen <span class="bd-count">${unsettled.length}</span></h2>${unsettled.length ? `<em class="bd-owed">${esc(money(unsettled.reduce((n, r) => n + owed(r), 0)))} offen</em>` : ''}</div>
+                ${unsettled.length ? `${listHtml(unsettled)}<p class="note">Ausgelegte Ausgaben, bei denen noch jemand seinen Anteil zurückzahlen muss (Punkte mit Rand = schuldet noch). Antippen → „Bearbeiten“ → Rückzahlung abhaken.</p>` : '<p class="note">Alles ausgeglichen – niemand schuldet noch etwas.</p>'}</div>`;
         /* Reiter */
         const byDate = {}; all.forEach(r => (byDate[r.expense_date || ''] = byDate[r.expense_date || ''] || []).push(r));
         const dayKeys = Object.keys(byDate).sort((a, b) => !a ? 1 : !b ? -1 : sort.k === 'date' && sort.dir > 0 ? a.localeCompare(b) : b.localeCompare(a));
@@ -438,7 +444,7 @@
             list: `<div class="box bd-list"><div class="mh"><h2>${ic('list')}Ausgaben <span class="bd-count">${list.length}${list.length !== rows.length ? ` von ${rows.length}` : ''}</span></h2></div>${list.length ? listHtml(all) : empty}</div>`,
             settle: keys.length > 1 ? `<div class="box bd-settle-box"><h2>${ic('scale')}Ausgelegt &amp; Ausgleich</h2>
                 <ul class="bd-mini">${keys.map(k => { const b = r2(net[k] || 0); return `<li>${dot(k)}<span>${esc(pName(k))}</span><small>für andere ausgelegt ${esc(money(outlay[k] || 0))}</small><em class="${b > 0.004 ? 'pos' : b < -0.004 ? 'neg' : ''}">${b > 0.004 ? '+' : ''}${esc(money(b))}</em></li>`; }).join('')}</ul>
-                <h3 class="bd-h3">Wer schuldet wem?</h3>${settleList(st)}<p class="note">„Ausgelegt“ = was jemand für andere vorgestreckt hat (ohne den eigenen Anteil). Offene Ausgaben und „jeder selbst“ zählen nicht. Saldo: + bekommt Geld, − schuldet. Gilt immer für die ganze Reise, unabhängig vom Filter.</p></div>`
+                <h3 class="bd-h3">Wer schuldet wem?</h3>${settleList(st)}<p class="note">„Ausgelegt“ = was jemand für andere vorgestreckt hat (ohne den eigenen Anteil). Offene Ausgaben und „jeder selbst“ zählen nicht. Saldo: + bekommt Geld, − schuldet. Gilt immer für die ganze Reise, unabhängig vom Filter.</p></div>${openBox}`
                 : `<div class="box"><h2>${ic('scale')}Ausgelegt &amp; Ausgleich</h2><p class="note">Der Ausgleich braucht mindestens zwei Reisende (Etappen → „Reisende“).</p></div>`
         }[tab];
         /* Filter (aufklappbar) */
