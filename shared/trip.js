@@ -40,7 +40,9 @@
     let markers = {};
     const canEdit = () => ROLE === 'admin' || ROLE === 'member';
     const clone = v => JSON.parse(JSON.stringify(v));
-    const planState = {};
+    const planState = {}, planGap = {};
+    /* Möglicher Ablauf als Konfigurator (nur der erste Ablauf einer Reise mit Etappen-Nächten) */
+    const cfgFor = p => !!(window.TBPlanner && TBPlanner.ready && TBPlanner.cfgOn && TBPlanner.cfgOn() && p === (DATA.plans || [])[0]);
 
     /* ---------- Laden ---------- */
     function gate(html) { const g = $('#tbGate'); g.innerHTML = html; g.hidden = !html; }
@@ -255,6 +257,11 @@
         document.querySelectorAll('.pop-btn').forEach(x => x.classList.toggle('on', x.dataset.t === id));
         if (location.hash !== '#' + id) history.replaceState(null, '', location.pathname + location.search + '#' + id);
         window.scrollTo(0, 0);
+        /* Möglicher Ablauf: den heutigen Tag in Sicht holen (sichtbare Tabelle bzw. Karten) */
+        if ((DATA.plans || []).some(p => p.id === id)) requestAnimationFrame(() => {
+            const t = [...document.querySelectorAll(`#${CSS.escape(id)} tr.today-row, #${CSS.escape(id)} .card.today-card`)].find(x => x.offsetParent);
+            if (t) t.scrollIntoView({ block: 'center' });
+        });
         if (window.TBTripMobile && TBTripMobile.mark) TBTripMobile.mark(id);
         if (id === 'mapview' && sizeMap) requestAnimationFrame(sizeMap);
     }
@@ -476,7 +483,7 @@
                     </div>
                     <div class="tw tw-route">
                         <table>
-                            <thead><tr><th>Tag / Datum</th><th>Region</th><th>Ort &amp; Aktivität</th><th>Details &amp; Programm</th><th>Transport</th><th>${esc(p.hotelHeader || 'Unterkunft')}</th></tr></thead>
+                            <thead><tr><th>Tag / Datum</th><th>Region</th><th>Ort &amp; Aktivität</th><th>Details &amp; Programm</th><th>Transport</th><th>${esc(p.hotelHeader || 'Unterkunft')}</th><th class="ab-go-td" aria-label="Tagesübersicht"></th></tr></thead>
                             <tbody data-plan="${esc(p.id)}"></tbody>
                         </table>
                     </div>
@@ -497,9 +504,12 @@
     function renderPlanFilters(p) {
         const regs = RGN() ? RGN().regionList() : [...new Set(p.rows.flatMap(r => r.regions || []))];
         const el = $(`.plan-filters[data-plan="${p.id}"]`);
-        if (regs.length < 2) { el.innerHTML = ''; return; }
-        el.innerHTML = ['all', ...regs].map(k => `<button class="f ${planState[p.id] === k ? 'on' : ''}" data-r="${esc(k)}">${k === 'all' ? 'Alle' : esc(regLabel(k))}</button>`).join('');
+        /* Konfigurator: Filter „Lücken“ (Unterkunft fehlt/offen, offene Buchung oder Transport, nichts geplant), Anzahl setzt renderPlan */
+        const gap = cfgFor(p) ? `<button class="f f-gap${planGap[p.id] ? ' on' : ''}" data-gap aria-pressed="${!!planGap[p.id]}">${ic('alert')}Lücken <small data-gap-n></small></button>` : '';
+        el.innerHTML = (regs.length < 2 ? '' : ['all', ...regs].map(k => `<button class="f ${planState[p.id] === k ? 'on' : ''}" data-r="${esc(k)}">${k === 'all' ? 'Alle' : esc(regLabel(k))}</button>`).join('')) + gap;
         el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { planState[p.id] = b.dataset.r; renderPlanFilters(p); renderPlan(p); });
+        const g = el.querySelector('[data-gap]');
+        if (g) g.onclick = () => { planGap[p.id] = !planGap[p.id]; renderPlanFilters(p); renderPlan(p); };
     }
     function renderPlan(p) {
         const q = ($(`.q-input[data-plan="${p.id}"]`).value || '').toLowerCase();
@@ -524,21 +534,27 @@
         while (vi < virt.length) items.push(virt[vi++]);
         const canAdd = PL && PL.ready && PL.canEdit();
         /* Konfigurator (Reisen mit Etappen-Nächten, erster Ablauf): je Tag Auswahl aus Aktivitäten/Ideen + Buchungen statt Ideen-Zeile */
-        const CFG = !!(PL && PL.ready && PL.cfgOn && PL.cfgOn() && p === (DATA.plans || [])[0]);
-        /* Markup aus TBPlanner.ablaufHtml */
+        const CFG = cfgFor(p);
+        /* Markup aus TBPlanner.ablaufHtml; im Konfigurator je Tag dayInfo (Pillen, Knopf, Lücke) */
         const shown = new Set(), names = keys => (keys || []).map(k => (DATA.places[k] || {}).name);
-        const html = items.map(x => PL.ablaufHtml(x.v ? {
+        if (CFG) items.forEach(x => { const iso = x.v ? x.v.iso : x.r.from; x.c = /^\d{4}-\d\d-\d\d$/.test(iso || '') ? PL.dayInfo(p.id, iso, x.v ? null : x.r) : null; });
+        const gapN = $(`.plan-filters[data-plan="${p.id}"] [data-gap-n]`);
+        if (gapN) gapN.textContent = CFG ? items.filter(x => x.c && x.c.gap).length || '' : '';
+        const list = CFG && planGap[p.id] ? items.filter(x => x.c && x.c.gap) : items;
+        const html = list.map(x => PL.ablaufHtml(x.v ? {
             virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
-            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: CFG ? '' : PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso, cfg: CFG ? PL.dayInfo(p.id, x.v.iso, null) : null
+            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: CFG ? '' : PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso, cfg: x.c || null
         } : {
             attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: /^\d{4}-\d{2}-\d{2}$/.test(x.r.from || '') ? fmtD(x.r.from) : x.r.date, who: whoBadge(x.r),
-            regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: CFG ? '' : PL.ablaufIdeas(names(x.r.focus), shown), cfg: CFG && /^\d{4}-\d\d-\d\d$/.test(x.r.from || '') ? PL.dayInfo(p.id, x.r.from, x.r) : null,
+            regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: CFG ? '' : PL.ablaufIdeas(names(x.r.focus), shown), cfg: x.c || null,
             transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
         }));
         /* Region-Spalte nur, wenn es überhaupt Regionen gibt */
+        tbody.closest('table').classList.toggle('has-go', CFG && !!(PL.canEdit && PL.canEdit()));
         tbody.closest('table').classList.toggle('no-reg', !(RGN() ? RGN().regionList().length : p.rows.some(r => (r.regions || []).length)));
-        tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.'}</td></tr>`;
-        cards.innerHTML = html.map(h => h.card).join('');
+        const none = CFG && planGap[p.id] && items.length ? 'Keine Lücken – alles geplant und gebucht.' : p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.';
+        tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="7">${none}</td></tr>`;
+        cards.innerHTML = html.map(h => h.card).join('') || (CFG && planGap[p.id] && items.length ? `<p class="note">${none}</p>` : '');
         /* Antippen = Hinweis auf Bearbeiten (Stift blinkt bzw. am Handy der Wisch-Rand), kein Sprung zur Karte mehr */
         const pick = e => PL && PL.hintEdit && PL.hintEdit(e);
         tbody.onclick = pick; cards.onclick = pick;
