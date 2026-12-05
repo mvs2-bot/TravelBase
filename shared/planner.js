@@ -1729,6 +1729,9 @@
     const money = (v, cur) => v === '' || v == null || !isFinite(+v) ? '' : (+v).toLocaleString('de-DE', { minimumFractionDigits: +v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ' + (cur || '€');
     const copyBtn = (text, lab = 'Kopieren') => text ? `<button type="button" class="pl-copy" data-copy="${esc(text)}" aria-label="${esc(lab)}: ${esc(text)}" title="${esc(lab)}">${ic('copy')}${ic('check')}</button>` : '';
 
+    /* Karten Unterkünfte/Sonstige Buchungen: Storno als eine Zeile über die ganze Breite, Status-Pillen unten neben dem Preis, „Details“ als Pfeil neben dem Stift */
+    const bkCancel = c => c ? `<span class="bk-cx${c.warn ? ' warn' : ''}${c.days < 0 ? ' late' : ''}" title="${esc(c.text)}">${ic(c.warn ? 'alert' : 'hourglass')}<span>${esc(c.text)}</span></span>` : '';
+    const detBtn = () => `<button type="button" class="bk-det" data-pl="acc-det" aria-expanded="false" aria-label="Details" title="Details">${ic('chevronDown')}</button>`;
     let accFilter = { q: '', st: 'all' };
     let accPane = null;
     /* Unterkünfte wie bei Polarsteps/Stippl: je Etappe ein Abschnitt „Aufenthalt in …“ mit „x/y Nächte gebucht“,
@@ -1752,7 +1755,7 @@
             const now = ISO.test(cin) && ISO.test(cout) && today >= cin && today < cout;
             const period = ISO.test(cin) ? `${fmt(cin)} – ${fmt(cout) || '?'}` : rich(s.period || '');
             const statusTag = `<span class="pl-st ${STATUS[st][1]}">${esc(s.statusText && !s._edited ? stripTags(s.statusText) : STATUS[st][0])}</span>`;
-            const cancel = c ? `<span class="pl-cancel ${c.warn ? 'warn' : ''}${c.days < 0 ? ' late' : ''}">${ic(c.warn ? 'alert' : 'hourglass')}${esc(c.text)}</span>` : '';
+            const cancel = bkCancel(c);
             const maps = mapsHref(s), price = money(s.price, s.currency);
             /* alte Buchungsangaben aus dem Import: nur zeigen, was noch nicht in der Notiz steht */
             const legacy = legacyOpen(s).map(b => `<div class="pl-legacy">${b.name ? `<b>${rich(b.name)}</b> ` : ''}${[b.room, b.by, b.cancel].filter(Boolean).map(rich).join(' · ')}</div>`).join('');
@@ -1762,18 +1765,16 @@
                 ${s.note ? `<div class="pl-note">${note(s.note)}</div>` : ''}${legacy}`;
             /* Titel: Hotel, sonst der Ort; der Ort steht nur dabei, wenn die Karte nicht schon im Abschnitt der Etappe liegt */
             const title = s.hotel ? rich(s.hotel) : esc(S.name(s) || 'Unterkunft');
-            const sub = [s.hotel && !inLeg ? esc(S.name(s)) : '', period, n ? nightsTxt(n) : ''].filter(Boolean).join(' · ');
+            const sub = [s.hotel && !inLeg ? esc(S.name(s)) : '', period, n ? nightsTxt(n) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join(' · ');
             return `<article class="bk-card st-${st}${now ? ' acc-now' : ''}" data-g="${esc(g.id)}" data-i="${i}"${drag ? ` data-sort="acc:${esc(g.id)}"` : ''}>
                 <div class="bk-row">
                     <span class="bk-ic">${ic('bed')}</span>
-                    <div class="bk-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}
-                        <div class="bk-tags">${statusTag}${byDot(s.by)}${now ? `<span class="now-badge">${ic('pin')}Heute hier</span>` : ''}${cancel}</div></div>
-                    ${edit || details.trim() ? `<div class="bk-side">${edit ? `<div class="pl-acts">
+                    <div class="bk-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>
+                    ${edit || details.trim() ? `<div class="pl-acts">${details.trim() ? detBtn() : ''}${edit ? `
                         <button type="button" data-pl="acc-edit" data-g="${esc(g.id)}" data-i="${i}" aria-label="Bearbeiten: ${esc(S.name(s))}">${ic('pencil')}</button>
-                        ${drag ? `<button type="button" class="pl-handle" data-drag="acc" data-g="${esc(g.id)}" data-i="${i}" aria-label="Verschieben: ${esc(S.name(s))} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}</div>` : ''}
-                        ${details.trim() ? `<button type="button" class="bk-det" data-pl="acc-det" aria-expanded="false">Details${ic('chevronDown')}</button>` : ''}</div>` : ''}
-                </div>
-                ${s.code || price ? `<div class="bk-meta">${s.code ? `<span class="pl-code"><span>Buchung</span><code>${esc(s.code)}</code>${copyBtn(s.code, 'Buchungscode kopieren')}</span>` : ''}${price ? `<span class="pl-price">${esc(price)}</span>` : ''}</div>` : ''}
+                        ${drag ? `<button type="button" class="pl-handle" data-drag="acc" data-g="${esc(g.id)}" data-i="${i}" aria-label="Verschieben: ${esc(S.name(s))} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}` : ''}</div>` : ''}
+                </div>${cancel}
+                <div class="bk-meta"><div class="bk-tags">${statusTag}${byDot(s.by)}${now ? `<span class="now-badge">${ic('pin')}Heute hier</span>` : ''}</div>${s.code ? `<span class="pl-code"><span>Buchung</span><code>${esc(s.code)}</code>${copyBtn(s.code, 'Buchungscode kopieren')}</span>` : ''}${price ? `<span class="pl-price">${esc(price)}</span>` : ''}</div>
                 ${details.trim() ? `<div class="bk-more">${details}</div>` : ''}
             </article>`;
         };
@@ -1787,14 +1788,14 @@
             const allStays = all.filter(s => stayKey(s) === x.k);
             if (accFilter.st === 'missing') return allStays.length ? '' : `<section class="bk-sec">
                 <div class="bk-head"><span class="pl-dot" style="--c:${esc(H.placeColor ? H.placeColor(x.k) : color(x.p.color, 'var(--p1)'))}">${esc(labels().get(x.k) ?? x.p.num ?? '')}</span>
-                    <div><h3>${esc(x.p.name || x.k)}</h3><small>${esc(legShort(x))} · ${nightsTxt(x.n)}</small></div></div>
+                    <div><h3>${esc(x.p.name || x.k)}</h3><small><span>${esc(legShort(x))}</span> · <span>${nightsTxt(x.n)}</span></small></div></div>
                 <div class="bk-items"><div class="bk-missing">${ic('bed')}<span><b>Unterkunft fehlt</b><small>${nightsTxt(x.n)} zu planen</small></span>
                     ${edit ? `<button type="button" class="btn-action" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}">${ic('plus')}Eintragen</button>` : ''}</div></div></section>`;
             if (filtering && !stays.length) return '';
             return `<section class="bk-sec">
                 <div class="bk-head">
                     <span class="pl-dot" style="--c:${esc(H.placeColor ? H.placeColor(x.k) : color(x.p.color, 'var(--p1)'))}">${esc(labels().get(x.k) ?? x.p.num ?? '')}</span>
-                    <div><h3>${esc(x.p.name || x.k)}</h3><small>${esc(legShort(x))} · ${nightsTxt(x.n)}</small></div>
+                    <div><h3>${esc(x.p.name || x.k)}</h3><small><span>${esc(legShort(x))}</span> · <span>${nightsTxt(x.n)}</span></small></div>
                     ${edit ? `<button type="button" class="bk-add" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}" aria-label="Unterkunft in ${esc(x.p.name || x.k)} hinzufügen">${ic('plus')}<span>Unterkunft</span></button>` : ''}
                 </div>
                 <div class="bk-prog${bn >= x.n ? ' done' : ''}"><span>${bn} / ${x.n} Nächte gebucht</span><i style="--pct:${Math.round(bn / x.n * 100)}"></i></div>
@@ -2154,17 +2155,15 @@
         const card = ({ o, i }) => {
             const st = ostat(o), [, kl, kic] = okind(o), p = o.place && P[o.place], c = otherCancel(o);
             const today = ISO.test(o.date || '') && o.date === H.today, link = url(o.url), price = money(o.price, o.currency);
-            const sub = [kl, ISO.test(o.date || '') ? label(o.date) : '', o.time, p ? p.name || o.place : ''].filter(Boolean).map(esc).join(' · ');
+            const sub = [kl, ISO.test(o.date || '') ? label(o.date) : '', o.time, p ? p.name || o.place : ''].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(' · ');
             const details = `${link ? `<a class="pl-link" href="${esc(link)}" target="_blank" rel="noopener">${ic('external')}Buchung / Ticket ↗</a>` : ''}${o.note ? `<div class="pl-note">${note(o.note)}</div>` : ''}`;
             return `<article class="bk-card st-${st}${today ? ' acc-now' : ''}">
                 <div class="bk-row">
                     <span class="bk-ic">${ic(kic)}</span>
-                    <div class="bk-txt"><b>${esc(o.title || kl)}</b>${sub ? `<small>${sub}</small>` : ''}
-                        <div class="bk-tags"><span class="pl-st ${STATUS[st][1]}">${STATUS[st][0]}</span>${byDot(o.by)}${today ? `<span class="now-badge">${ic('pin')}Heute</span>` : ''}${c ? `<span class="pl-cancel ${c.warn ? 'warn' : ''}${c.days < 0 ? ' late' : ''}">${ic(c.warn ? 'alert' : 'hourglass')}${esc(c.text)}</span>` : ''}</div></div>
-                    ${edit || details ? `<div class="bk-side">${edit ? `<div class="pl-acts"><button type="button" data-pl="ot-edit" data-i="${i}" aria-label="Bearbeiten: ${esc(o.title || kl)}">${ic('pencil')}</button></div>` : ''}
-                        ${details ? `<button type="button" class="bk-det" data-pl="acc-det" aria-expanded="false">Details${ic('chevronDown')}</button>` : ''}</div>` : ''}
-                </div>
-                ${o.code || price ? `<div class="bk-meta">${o.code ? `<span class="pl-code"><span>Buchung</span><code>${esc(o.code)}</code>${copyBtn(o.code, 'Buchungscode kopieren')}</span>` : ''}${price ? `<span class="pl-price">${esc(price)}</span>` : ''}</div>` : ''}
+                    <div class="bk-txt"><b>${esc(o.title || kl)}</b>${sub ? `<small>${sub}</small>` : ''}</div>
+                    ${edit || details ? `<div class="pl-acts">${details ? detBtn() : ''}${edit ? `<button type="button" data-pl="ot-edit" data-i="${i}" aria-label="Bearbeiten: ${esc(o.title || kl)}">${ic('pencil')}</button>` : ''}</div>` : ''}
+                </div>${bkCancel(c)}
+                <div class="bk-meta"><div class="bk-tags"><span class="pl-st ${STATUS[st][1]}">${STATUS[st][0]}</span>${byDot(o.by)}${today ? `<span class="now-badge">${ic('pin')}Heute</span>` : ''}</div>${o.code ? `<span class="pl-code"><span>Buchung</span><code>${esc(o.code)}</code>${copyBtn(o.code, 'Buchungscode kopieren')}</span>` : ''}${price ? `<span class="pl-price">${esc(price)}</span>` : ''}</div>
                 ${details ? `<div class="bk-more">${details}</div>` : ''}
             </article>`;
         };
