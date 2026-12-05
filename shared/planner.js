@@ -2499,9 +2499,8 @@
         /* erneutes Antippen startet neu; der Zeitgeber des vorigen Antippens darf die neue Animation nicht abschneiden */
         const blink = (el, cls) => { clearTimeout(el._hintT); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el._hintT = setTimeout(() => el.classList.remove(cls), 1700); };
         if (row.classList.contains('ab-sw') && window.matchMedia('(max-width: 767.98px)').matches && !row.classList.contains('sw-open')) return blink(row, 'sw-hint');
-        /* Konfigurator: Antippen der Zeile/Karte öffnet die Tagesübersicht */
-        const go = row.querySelector('.ab-go');
-        if (go) return go.click();
+        /* Konfigurator: Antippen der Zeile/Karte öffnet die Tagesübersicht (Daten am Element) */
+        if (row.dataset.dayIso && canEdit()) return planDay(row.dataset.dayPlan, row.dataset.dayIso);
         const b = row.querySelector('.row-edit, .ab-plan');
         if (b && b.offsetParent) blink(b, 'pl-blink');
     }
@@ -2571,7 +2570,7 @@
        damit beide Ansichten nicht mehr auseinanderlaufen.
        o = { attrs, today, dn, dnCls, dnStyle, date, who (HTML), regions (HTML), title, details, ideas (HTML), transport: [], hotel, edit (HTML) }
        Etappen-Tag ohne Eintrag: { virt: true, attrs, today, dn, dnCls, dnStyle, date, title, ideas, add: Plan-ID | '' , iso }
-       Konfigurator: zusätzlich cfg = dayInfo(…) { prog, tr, stay, all, warn, go, gap } → ablaufCfg */
+       Konfigurator: zusätzlich cfg = dayInfo(…) { prog, tr, stay, all, warn, day, gap } → ablaufCfg */
     function ablaufTitle(t) {
         /* Symbol immer calendar (wie die Reiter), ein Emoji am Anfang des gespeicherten Titels entfällt */
         const s = String(t || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Möglicher Ablauf';
@@ -2593,14 +2592,14 @@
         const det = o.virt ? '' : note(o.details), today = o.today ? ' today-row' : '';
         const empty = '<span class="ab-empty">Noch nichts geplant</span>';
         return {
-            row: `<tr class="row ab-cfg${today}" ${attrs}>
+            row: `<tr class="row ab-cfg${today}" ${attrs} ${c.day}>
                 <td>${dnB}<div class="dt">${esc(o.date)}</div>${o.who || ''}</td><td>${o.regions || ''}</td>
                 <td><div class="tt">${tt}</div></td>
-                <td>${det}<div class="ab-pills">${c.prog || (c.empty ? empty : '')}</div>${c.warn}</td>
+                <td>${det}<div class="ab-pills">${c.empty ? empty : ''}${c.prog}</div>${c.warn}</td>
                 <td><div class="ab-pills">${oldTr}${c.tr}</div></td><td><div class="ab-pills">${oldSt}${c.stay}</div></td>
-                <td class="ab-go-td">${c.go}</td></tr>`,
-            card: `<div class="card ab-day ab-cfg${o.today ? ' today-card' : ''}" ${attrs}>
-                <div class="ab-hd"><div class="ab-ht">${dnB}<b>${tt}</b><span class="card-date">${esc(o.date)}</span>${o.who || ''}${o.regions || ''}</div>${c.go}</div>
+                </tr>`,
+            card: `<div class="card ab-day ab-cfg${o.today ? ' today-card' : ''}" ${attrs} ${c.day}>
+                <div class="ab-ht">${dnB}<b>${tt}</b><span class="card-date">${esc(o.date)}</span>${o.who || ''}${o.regions || ''}</div>
                 ${det ? `<div class="card-details">${det}</div>` : ''}
                 <div class="ab-pills">${oldTr}${oldSt}${c.all}</div>${c.warn}</div>`
         };
@@ -2616,7 +2615,7 @@
                 row: `<tr class="row ab-virt${o.today ? ' today-row' : ''}" ${attrs}>
                 <td>${dnB}<div class="dt">${esc(o.date)}</div></td><td>${o.regions || ''}</td>
                 <td><div class="tt">${esc(o.title || 'Reisetag')}</div></td>
-                <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td><td class="ab-go-td"></td></tr>`,
+                <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td></tr>`,
                 card: `<div class="card ab-virt" ${attrs}>
                 <div class="ab-vline">${dnB}<span class="card-date">${esc(o.date)}</span><b>${esc(o.title || 'Reisetag')}</b>${add ? `<button type="button" class="ab-plan ic-only" ${add} aria-label="Tag planen" title="Tag planen">${ic('plus')}</button>` : ''}</div>${o.ideas || ''}</div>`
             };
@@ -2633,7 +2632,6 @@
                 <td>${det}</td>
                 <td>${pills}</td>
                 <td>${hotel}</td>
-                <td class="ab-go-td"></td>
             </tr>`,
             card: `<div class="card${o.today ? ' today-card' : ''}" ${attrs}>
                 <div class="card-header">
@@ -2717,12 +2715,13 @@
         const byT = xs => xs.map((x, i) => ({ ...x, i })).sort((a, z) => (a.t || '99').localeCompare(z.t || '99') || a.i - z.i).map(x => x.html).join('');
         const empty = !picks.length && !nt && !b.ots.length && !b.trs.length;
         const gap = b.miss || b.stays.some(s => S.status(s) !== 'booked') || b.trs.some(f => f.planned && !f.info) || b.ots.some(o => ostat(o) === 'open') || empty;
-        const go = canEdit() ? `<button type="button" class="ab-go" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Tagesübersicht" aria-label="Tagesübersicht${nI ? ` · ${nI} offene ${nI === 1 ? 'Idee' : 'Ideen'}` : ''}">${ic('calendar')}${nI ? `<span class="ab-go-n">${nI}</span>` : ''}</button>` : '';
+        /* „n Ideen“ als Pille (öffnet die Tagesübersicht wie das Antippen des Tages) */
+        const cntPill = canEdit() && nI ? `<button type="button" class="pill ab-bk ab-cnt" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Ideen für diesen Tag auswählen">${ic('bulb')}<span>${nI} ${nI === 1 ? 'Idee' : 'Ideen'}</span></button>` : '';
         return {
-            prog: byT(prog) + notePill, tr: byT(tr), stay: stay.join(''),
-            all: (empty ? '<span class="ab-empty">Noch nichts geplant</span>' : byT([...tr, ...prog])) + stay.join('') + notePill,
+            prog: byT(prog) + notePill + cntPill, tr: byT(tr), stay: stay.join(''),
+            all: (empty ? '<span class="ab-empty">Noch nichts geplant</span>' : byT([...tr, ...prog])) + stay.join('') + notePill + cntPill,
             warn: warn.map(w => `<div class="ab-warn">${ic('hourglass')}<span>${esc(w)}</span></div>`).join(''),
-            go, gap, empty, open: nI
+            day: `data-day-plan="${esc(planId)}" data-day-iso="${esc(iso)}"`, gap, empty, open: nI
         };
     }
     /* Pille im Ablauf antippen: Eintrag bearbeiten (wer darf) bzw. zum Bereich */

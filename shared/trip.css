@@ -1483,24 +1483,17 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 .pill.ab-bk.tk { background: var(--ticket-soft); color: var(--ticket); }
 .pill.ab-bk.tk.open, .pill.ab-bk.tk.nodate { background: transparent; box-shadow: inset 0 0 0 1px var(--ticket); }
 .pill.ab-bk.tk.nodate { box-shadow: none; outline: 1px dashed var(--ticket); outline-offset: -1px; }
+.pill.ab-bk.ab-cnt { background: var(--p1-soft); color: var(--p1); font-weight: 600; }
+.today-card .pill.ab-bk.ab-cnt, tr.today-row .pill.ab-bk.ab-cnt { background: var(--card); }
 .pill.ab-bk.notep { background: transparent; color: var(--mute); box-shadow: inset 0 0 0 1px var(--line); }
 .pill.ab-bk:hover { filter: brightness(.97); }
 .ab-empty { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; border: 1px dashed var(--line); color: var(--mute); font-size: var(--fs-xs); }
 .ab-warn { display: flex; align-items: flex-start; gap: 5px; margin-top: 5px; font-size: var(--fs-xs); color: var(--warn); line-height: 1.35; }
 .ab-warn .ic { flex: 0 0 auto; width: 13px; height: 13px; margin-top: 1px; }
-.ab-go { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--p1-soft); color: var(--p1); cursor: pointer; flex: 0 0 auto; }
-.ab-go .ic { width: 22px; height: 22px; }
-.ab-go:hover { background: var(--p1); color: var(--on-p1); }
-.ab-go-n { position: absolute; top: -3px; right: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--p1); color: var(--on-p1); font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px var(--card); }
-#planPanes th.ab-go-td { width: 64px; }
-#planPanes td.ab-go-td { text-align: center; vertical-align: middle; }
-#planPanes table:not(.has-go) .ab-go-td { display: none; }
 #planPanes tr.ab-cfg { cursor: pointer; }
-.today-card .ab-go, tr.today-row .ab-go { background: var(--card); }
 #planPanes tr.ab-cfg:hover td { background: var(--hover); }
 #planPanes .card.ab-day { background: var(--card); border: 1px solid var(--line); padding: 10px 10px 10px 12px; margin-bottom: 8px; color: var(--ink); cursor: pointer; }
-.ab-hd { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
-.ab-ht { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 2px; }
+.ab-ht { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 6px; }
 .ab-ht b { font-size: var(--fs); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .ab-ht .card-date { font-size: var(--fs-xs); color: var(--mute); }
 .f.f-gap { display: inline-flex; align-items: center; gap: 4px; }
@@ -1559,6 +1552,9 @@ tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
 .pl-day-menu b { font-weight: 500; font-size: var(--fs-s); }
 .pl-day-menu small { font-size: var(--fs-2xs); color: var(--mute); }
 @media (max-width: 767.98px) {
+    .pl-foot { position: relative; }
+    .pl-day-add { position: static; }
+    .pl-day-menu { left: 12px; right: 12px; width: auto; bottom: calc(100% + 6px); }
     .pl-day-new { flex-wrap: wrap; }
     .pl-day-new input { flex-basis: 100%; }
     .pl-day-new select { flex: 1 1 0; max-width: none; }

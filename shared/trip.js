@@ -483,7 +483,7 @@
                     </div>
                     <div class="tw tw-route">
                         <table>
-                            <thead><tr><th>Tag / Datum</th><th>Region</th><th>Ort &amp; Aktivität</th><th>Details &amp; Programm</th><th>Transport</th><th>${esc(p.hotelHeader || 'Unterkunft')}</th><th class="ab-go-td" aria-label="Tagesübersicht"></th></tr></thead>
+                            <thead><tr><th>Tag / Datum</th><th>Region</th><th>Ort &amp; Aktivität</th><th>Details &amp; Programm</th><th>Transport</th><th>${esc(p.hotelHeader || 'Unterkunft')}</th></tr></thead>
                             <tbody data-plan="${esc(p.id)}"></tbody>
                         </table>
                     </div>
@@ -550,10 +550,9 @@
             transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
         }));
         /* Region-Spalte nur, wenn es überhaupt Regionen gibt */
-        tbody.closest('table').classList.toggle('has-go', CFG && !!(PL.canEdit && PL.canEdit()));
         tbody.closest('table').classList.toggle('no-reg', !(RGN() ? RGN().regionList().length : p.rows.some(r => (r.regions || []).length)));
         const none = CFG && planGap[p.id] && items.length ? 'Keine Lücken – alles geplant und gebucht.' : p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.';
-        tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="7">${none}</td></tr>`;
+        tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="6">${none}</td></tr>`;
         cards.innerHTML = html.map(h => h.card).join('') || (CFG && planGap[p.id] && items.length ? `<p class="note">${none}</p>` : '');
         /* Antippen = Hinweis auf Bearbeiten (Stift blinkt bzw. am Handy der Wisch-Rand), kein Sprung zur Karte mehr */
         const pick = e => PL && PL.hintEdit && PL.hintEdit(e);
