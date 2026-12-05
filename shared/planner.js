@@ -155,7 +155,7 @@
     let dlg = null, onSubmit = null;
     /* Klick-Aktionen aus Ergänzungsmodulen (planner-content.js), Schlüssel = data-pl */
     const ACT = {};
-    function sheet({ title, body, submit = 'Speichern', extra = '', onOpen, done, wide }) {
+    function sheet({ title, body, submit = 'Speichern', extra = '', side = '', onOpen, done, wide }) {
         if (!dlg) {
             dlg = document.createElement('dialog');
             dlg.className = 'pl-sheet';
@@ -181,7 +181,7 @@
         f.innerHTML = `<div class="pl-grip" aria-hidden="true"></div>
             <div class="pl-head"><h2>${esc(title)}</h2><button type="button" class="pl-x" aria-label="Schließen">${ic('x')}</button></div>
             <div class="pl-body">${body}</div>
-            <div class="pl-foot">${extra}<span class="pl-sp"></span><button type="button" class="btn-action pl-cancel">Abbrechen</button><button type="submit" class="btn-action pl-save">${ic('check')}${esc(submit)}</button></div>`;
+            <div class="pl-foot">${extra}<span class="pl-sp"></span><button type="button" class="btn-action pl-cancel">Abbrechen</button>${side}<button type="submit" class="btn-action pl-save">${ic('check')}${esc(submit)}</button></div>`;
         f.querySelector('.pl-x').onclick = f.querySelector('.pl-cancel').onclick = () => dlg.close();
         dlg.showModal();
         if (onOpen) onOpen(f);
@@ -1228,7 +1228,7 @@
         const L = legs(), byLegs = L.on && L.start;
         const gen = p && !p.rows.length && m.start && m.end && !(L.on && L.start);
         if (cfgPlan(p)) return `<div class="pl-toolbar">
-            <span class="note pl-legs-on">${ic('route')}Die Tage kommen aus den Etappen. Je Tag über „Ideen“ auswählen, was dazugehört.</span>
+            <span class="note pl-legs-on">${ic('route')}Die Tage kommen aus den Etappen. Einen Tag antippen öffnet die Tagesübersicht, eine Pille den Eintrag.</span>
         </div>`;
         return `<div class="pl-toolbar">
             <button type="button" class="btn-action" data-pl="row-add" data-plan="${esc(planId)}">${ic('plus')}Tag hinzufügen</button>
@@ -2182,9 +2182,9 @@
         const qi = pane.querySelector('[data-pl-oq]');
         if (qi) qi.oninput = () => { otherFilter.q = qi.value; const pos = qi.selectionStart; renderOthers(pane); const n = pane.querySelector('[data-pl-oq]'); n.focus(); n.setSelectionRange(pos, pos); };
     }
-    function editOther(idx) {
+    function editOther(idx, preset) {
         if (!editable()) return;
-        const isNew = idx == null || idx < 0, o = isNew ? { kind: 'activity', status: 'booked' } : others()[idx];
+        const isNew = idx == null || idx < 0, o = isNew ? Object.assign({ kind: 'activity', status: 'booked' }, preset || {}) : others()[idx];
         if (!o) return;
         const pl = stopList().filter(x => x.p), numbered = pl.filter(x => x.p.num != null), opts = numbered.length ? numbered : pl;
         sheet({
@@ -2319,6 +2319,7 @@
             case 'row-add': return editRow(b.dataset.plan, null, b.dataset.iso ? (legDays().find(x => x.iso === b.dataset.iso) || { iso: b.dataset.iso, day: '', keys: [] }) : null);
             case 'row-edit': return editRow(b.dataset.plan, i);
             case 'day-cfg': return planDay(b.dataset.plan, b.dataset.iso);
+            case 'ab-open': return abOpen(b);
             case 'go-tab': if (dlg && dlg.open) dlg.close(); return goTab(b.dataset.t);
             case 'row-del': { const p = planById(b.dataset.plan), r = p && p.rows[i]; if (r && editable() && confirm(`„${r.day || 'Tag'}${R.title(r) ? ' · ' + R.title(r) : ''}“ löschen?`)) commit([H.planKey], () => p.rows.splice(i, 1)); return; }
             case 'days-gen': return generateDays(b.dataset.plan);
@@ -2498,6 +2499,9 @@
         /* erneutes Antippen startet neu; der Zeitgeber des vorigen Antippens darf die neue Animation nicht abschneiden */
         const blink = (el, cls) => { clearTimeout(el._hintT); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el._hintT = setTimeout(() => el.classList.remove(cls), 1700); };
         if (row.classList.contains('ab-sw') && window.matchMedia('(max-width: 767.98px)').matches && !row.classList.contains('sw-open')) return blink(row, 'sw-hint');
+        /* Konfigurator: Antippen der Zeile/Karte öffnet die Tagesübersicht */
+        const go = row.querySelector('.ab-go');
+        if (go) return go.click();
         const b = row.querySelector('.row-edit, .ab-plan');
         if (b && b.offsetParent) blink(b, 'pl-blink');
     }
@@ -2567,7 +2571,7 @@
        damit beide Ansichten nicht mehr auseinanderlaufen.
        o = { attrs, today, dn, dnCls, dnStyle, date, who (HTML), regions (HTML), title, details, ideas (HTML), transport: [], hotel, edit (HTML) }
        Etappen-Tag ohne Eintrag: { virt: true, attrs, today, dn, dnCls, dnStyle, date, title, ideas, add: Plan-ID | '' , iso }
-       Konfigurator: zusätzlich cfg = dayInfo(…) { main, tr, stay } (Auswahl + Zähler-Knopf, Transporte, Unterkünfte) */
+       Konfigurator: zusätzlich cfg = dayInfo(…) { prog, tr, stay, all, warn, go, gap } → ablaufCfg */
     function ablaufTitle(t) {
         /* Symbol immer calendar (wie die Reiter), ein Emoji am Anfang des gespeicherten Titels entfällt */
         const s = String(t || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Möglicher Ablauf';
@@ -2581,28 +2585,38 @@
             return xs.length ? `<div class="ab-ideas">${ic('bulb')}<span><b>Ideen:</b> ${xs.slice(0, 6).map(a => esc(a.title)).join(' · ')}${xs.length > 6 ? ` · +${xs.length - 6}` : ''}</span></div>` : '';
         }).join('');
     }
+    function ablaufCfg(o, dnB, attrs, c) {
+        const tt = esc(o.title || 'Reisetag') + (o.today ? `<span class="today-tag">${ic('star')}Heute</span>` : '');
+        /* frühere Freitexte gespeicherter Tage bleiben lesbar */
+        const oldTr = o.virt ? '' : (o.transport || []).filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join('');
+        const oldSt = !o.virt && o.hotel ? `<span class="pill hotel-pill${/noch offen|offen$/i.test(o.hotel) ? ' hotel-open' : ''}">${rich(o.hotel)}</span>` : '';
+        const det = o.virt ? '' : note(o.details), today = o.today ? ' today-row' : '';
+        const empty = '<span class="ab-empty">Noch nichts geplant</span>';
+        return {
+            row: `<tr class="row ab-cfg${today}" ${attrs}>
+                <td>${dnB}<div class="dt">${esc(o.date)}</div>${o.who || ''}</td><td>${o.regions || ''}</td>
+                <td><div class="tt">${tt}</div></td>
+                <td>${det}<div class="ab-pills">${c.prog || (c.empty ? empty : '')}</div>${c.warn}</td>
+                <td><div class="ab-pills">${oldTr}${c.tr}</div></td><td><div class="ab-pills">${oldSt}${c.stay}</div></td>
+                <td class="ab-go-td">${c.go}</td></tr>`,
+            card: `<div class="card ab-day ab-cfg${o.today ? ' today-card' : ''}" ${attrs}>
+                <div class="ab-hd"><div class="ab-ht">${dnB}<b>${tt}</b><span class="card-date">${esc(o.date)}</span>${o.who || ''}${o.regions || ''}</div>${c.go}</div>
+                ${det ? `<div class="card-details">${det}</div>` : ''}
+                <div class="ab-pills">${oldTr}${oldSt}${c.all}</div>${c.warn}</div>`
+        };
+    }
     function ablaufHtml(o) {
         const dnB = `<span class="dn${o.dnCls || ''}"${o.dnStyle || ''}>${esc(o.dn)}</span>`, attrs = o.attrs || '';
         const c = o.cfg;
-        if (o.virt && c) {
-            /* Konfigurator: der Zähler-Knopf („n Ideen“) ist zugleich „Tag planen“ */
-            const foot = c.tr || c.stay ? `<div class="card-footer ab-bks">${c.tr}${c.stay}</div>` : '';
-            return {
-                row: `<tr class="row ab-virt ab-cfg${o.today ? ' today-row' : ''}" ${attrs}>
-                <td>${dnB}<div class="dt">${esc(o.date)}</div></td><td>${o.regions || ''}</td>
-                <td><div class="tt">${esc(o.title || 'Reisetag')}</div></td>
-                <td>${c.main || '<span class="note">Noch nichts geplant.</span>'}</td><td><div class="ab-bks">${c.tr}</div></td><td><div class="ab-bks">${c.stay}</div></td></tr>`,
-                card: `<div class="card ab-virt ab-cfg" ${attrs}>
-                <div class="ab-vline">${dnB}<span class="card-date">${esc(o.date)}</span><b>${esc(o.title || 'Reisetag')}</b></div>${c.main}${foot}</div>`
-            };
-        }
+        /* Konfigurator: Tag mit allen Buchungen, Ideen und Notiz als Pillen, rechts der Knopf zur Tagesübersicht */
+        if (c) return ablaufCfg(o, dnB, attrs, c);
         if (o.virt) {
             const add = o.add ? `data-pl="row-add" data-plan="${esc(o.add)}" data-iso="${esc(o.iso)}"` : '';
             return {
                 row: `<tr class="row ab-virt${o.today ? ' today-row' : ''}" ${attrs}>
                 <td>${dnB}<div class="dt">${esc(o.date)}</div></td><td>${o.regions || ''}</td>
                 <td><div class="tt">${esc(o.title || 'Reisetag')}</div></td>
-                <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td></tr>`,
+                <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td><td class="ab-go-td"></td></tr>`,
                 card: `<div class="card ab-virt" ${attrs}>
                 <div class="ab-vline">${dnB}<span class="card-date">${esc(o.date)}</span><b>${esc(o.title || 'Reisetag')}</b>${add ? `<button type="button" class="ab-plan ic-only" ${add} aria-label="Tag planen" title="Tag planen">${ic('plus')}</button>` : ''}</div>${o.ideas || ''}</div>`
             };
@@ -2610,25 +2624,25 @@
         const tt = esc(o.title) + (o.today ? `<span class="today-tag">${ic('star')}Heute</span>` : '');
         const pills = (o.transport || []).filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join(' ');
         const hotel = o.hotel ? `<span class="pill hotel-pill${/noch offen|offen$/i.test(o.hotel) ? ' hotel-open' : ''}">${rich(o.hotel)}</span>` : '';
-        const det = note(o.details) + (o.ideas || '') + (c ? c.main : '');
-        const trB = c && c.tr ? `<div class="ab-bks">${c.tr}</div>` : '', stB = c && c.stay ? `<div class="ab-bks">${c.stay}</div>` : '';
+        const det = note(o.details) + (o.ideas || '');
         return {
-            row: `<tr class="row${c ? ' ab-cfg' : ''}${o.today ? ' today-row' : ''}" ${attrs}>
+            row: `<tr class="row${o.today ? ' today-row' : ''}" ${attrs}>
                 <td>${dnB}${o.edit || ''}<div class="dt">${esc(o.date)}</div>${o.who || ''}</td>
                 <td>${o.regions || ''}</td>
                 <td><div class="tt">${tt}</div></td>
                 <td>${det}</td>
-                <td>${pills}${trB}</td>
-                <td>${hotel}${stB}</td>
+                <td>${pills}</td>
+                <td>${hotel}</td>
+                <td class="ab-go-td"></td>
             </tr>`,
-            card: `<div class="card${c ? ' ab-cfg' : ''}${o.today ? ' today-card' : ''}" ${attrs}>
+            card: `<div class="card${o.today ? ' today-card' : ''}" ${attrs}>
                 <div class="card-header">
                     <div class="card-meta">${dnB} <span class="card-date">${esc(o.date)}</span> ${o.who || ''}</div>
                     <span>${o.regions || ''}${o.edit || ''}</span>
                 </div>
                 <div class="card-title">${tt}</div>
                 <div class="card-details">${det}</div>
-                ${pills || hotel || trB || stB ? `<div class="card-footer">${pills} ${hotel}${c ? c.tr + c.stay : ''}</div>` : ''}
+                ${pills || hotel ? `<div class="card-footer">${pills} ${hotel}</div>` : ''}
             </div>`
         };
     }
@@ -2656,34 +2670,76 @@
     const dayNames = keys => [...new Set((keys || []).map(k => (places()[baseKey(k)] || {}).name).filter(Boolean))];
     const keysOf = iso => (legDays().find(v => v.iso === iso) || { keys: [] }).keys;
     const endTxt = e => e && typeof e === 'object' ? e.code || e.city || '' : String(e || '');
-    /* Buchungen eines Tages: Unterkünfte der Nacht, Transporte mit Abfahrt/Ankunft am Tag, Sonstige Buchungen am Tag;
-       miss = Etappe braucht in dieser Nacht eine Unterkunft, es ist aber keine eingetragen */
+    /* Buchungen eines Tages: Unterkünfte der Nacht, Transporte mit Abfahrt/Ankunft am Tag, Sonstige Buchungen am Tag
+       (ohne Datum, aber mit Etappe: am ersten Tag der Etappe); miss = Etappe braucht in dieser Nacht eine Unterkunft, es ist aber keine eingetragen */
+    const firstDayOf = k => { const g = legs().list.find(x => x.k === k && x.from); return g ? g.from : ''; };
     function dayBookings(iso) {
         const stays = allStations().filter(s => { const [a, b] = stayRange(s); return ISO.test(a) && ISO.test(b) && a <= iso && iso < b && S.status(s) !== 'none'; });
         const trs = flights().filter(f => f && f.from && f.to && (f.from.date === iso || f.to.date === iso));
-        const ots = others().filter(o => o.date === iso);
+        const ots = others().filter(o => ISO.test(o.date || '') ? o.date === iso : !!o.place && firstDayOf(o.place) === iso);
         const night = legs().list.find(g => needsStay(g) && g.from && g.from <= iso && iso < g.to);
         return { stays, trs, ots, night, miss: !!night && !stays.length };
     }
-    const goBtn = (t, cls, icn, text, title) => `<button type="button" class="pill ab-bk ${cls}" data-pl="go-tab" data-t="${t}" title="${esc(text + ' · ' + title)}">${ic(icn)}<span>${esc(text)}</span></button>`;
-    function bookingPills(b) {
-        const stay = b.stays.map(s => goBtn('acc', S.status(s) === 'booked' ? 'ok' : 'warn', 'bed', S.name(s) || 'Unterkunft', 'Zu den Unterkünften')).join('')
-            + (b.miss ? goBtn('acc', 'miss', 'bed', 'Unterkunft fehlt', 'Zu den Unterkünften') : '');
-        const tr = b.trs.map(f => { const m = MODES.find(x => x[0] === f.mode) || MODES[0]; return goBtn('flights', f.info ? 'mute' : f.planned ? 'warn' : 'ok', m[2], [endTxt(f.from), endTxt(f.to)].filter(Boolean).join('\u00a0→ ') + (f.from.time && f.from.date ? '\u00a0·\u00a0' + f.from.time : '') || m[1], 'Zu Flüge & Transporte'); }).join('');
-        const ot = b.ots.map(o => goBtn('others', ostat(o) === 'booked' ? 'ok' : 'warn', okind(o)[2], o.title || okind(o)[1], 'Zu Sonstige Buchungen')).join('');
-        return { stay, tr, ot };
-    }
-    /* Anzeige je Tag (trip.js renderPlan): Zähler-Knopf, ausgewählte Einträge, Notiz, Buchungen */
+    /* Uhrzeit „9:05“ → „09:05“ (Sortierung), sonst '' */
+    const tOf = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+    const trSide = (f, iso) => f.from.date === iso ? f.from : f.to;
+    const trRoute = f => [endTxt(f.from), endTxt(f.to)].filter(Boolean).join(' → ');
+    const stayPos = s => { const g = groups().find(x => x.list.includes(s)); return g ? { g: g.id, i: g.list.indexOf(s) } : null; };
+    const firstLine = t => stripTags(String(t || '')).replace(/[*_]{1,2}/g, '').split('\n').map(x => x.replace(/^\s*(-|\d+\.)\s+/, '').trim()).find(Boolean) || '';
+    /* Pille im Ablauf: antippen öffnet den Eintrag (ab-open) */
+    const abPill = (cls, icn, text, attrs, time, title) => `<button type="button" class="pill ab-bk ${cls}" data-pl="ab-open" ${attrs} title="${esc(title || text)}">${ic(icn)}<span>${time ? `<time>${esc(time)}</time> ` : ''}${esc(text)}</span></button>`;
+    /* Anzeige je Tag (trip.js renderPlan): alle Einträge als Pillen (nach Uhrzeit, ohne Uhrzeit danach, Unterkunft und Notiz zuletzt),
+       Knopf zur Tagesübersicht, Storno-Warnungen, gap = Lücke (Unterkunft fehlt/offen, offene Buchung, nichts geplant) */
     function dayInfo(planId, iso, r) {
         r = r || {};
-        const names = dayNames(keysOf(iso)), I = IDEAS();
+        const names = dayNames(keysOf(iso)), I = IDEAS(), b = dayBookings(iso);
         const nI = I ? names.reduce((m, n) => m + I.forLocation(n).filter(x => !x.done).length, 0) : 0;
-        const chip = canEdit() && I ? `<button type="button" class="ab-plan ab-cnt" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Ideen für diesen Tag auswählen"><span>${ic('bulb')}${nI} ${nI === 1 ? 'Idee' : 'Ideen'}</span></button>` : '';
-        const picks = I ? picksOf(r).map(I.byId).filter(Boolean).map(x => `<li>${ic(ideaIc(x.kind))}<span>${esc(x.title)}${x.duration ? ` <small>${esc(x.duration)}</small>` : ''}</span></li>`).join('') : '';
-        const b = bookingPills(dayBookings(iso));
-        const main = (picks ? `<ul class="ab-picks">${picks}</ul>` : '') + (r.note ? `<div class="ab-note">${ic('doc')}<div>${note(r.note)}</div></div>` : '')
-            + (b.ot ? `<div class="ab-bks">${b.ot}</div>` : '') + chip;
-        return { main, tr: b.tr, stay: b.stay };
+        const picks = I ? picksOf(r).map(I.byId).filter(Boolean) : [];
+        const prog = [], tr = [], stay = [], warn = [];
+        b.trs.forEach(f => {
+            const m = MODES.find(x => x[0] === f.mode) || MODES[0], sd = trSide(f, iso), t = tOf(sd.time), arr = f.from.date !== iso;
+            tr.push({ t, html: abPill(f.info ? 'mute' : f.planned ? 'warn' : 'ok', m[2], (arr ? 'an ' : '') + (trRoute(f) || m[1]), `data-o="tr" data-i="${flights().indexOf(f)}"`, t, `${m[1]} · ${f.info ? 'Nur zur Info' : f.planned ? 'Noch offen' : 'Gebucht'}`) });
+        });
+        picks.forEach(x => prog.push({ t: '', html: abPill('idea', ideaIc(x.kind), x.title, `data-o="idea" data-name="${esc(x.location_name || '')}"`, '', 'Idee' + (x.duration ? ' · ' + x.duration : '')) }));
+        b.ots.forEach(o => {
+            const open = ostat(o) === 'open', k = okind(o), t = ISO.test(o.date || '') ? tOf(o.time) : '', c = otherCancel(o);
+            prog.push({ t, html: abPill('tk' + (open ? ' open' : '') + (ISO.test(o.date || '') ? '' : ' nodate'), k[2], (o.title || k[1]) + (open ? ' · offen' : '') + (ISO.test(o.date || '') ? '' : ' · ohne Datum'), `data-o="ot" data-i="${others().indexOf(o)}"`, t, k[1] + ' · ' + (open ? 'Noch offen' : 'Gebucht')) });
+            if (c && c.warn) warn.push(`${o.title || k[1]}: ${c.text}`);
+        });
+        b.stays.forEach(s => {
+            const p = stayPos(s), st = S.status(s), c = cancelInfo(s);
+            stay.push(abPill(st === 'booked' ? 'ok' : 'warn', 'bed', S.name(s) || 'Unterkunft', p ? `data-o="stay" data-g="${esc(p.g)}" data-i="${p.i}"` : 'data-o="acc"', '', 'Unterkunft · ' + STATUS[st][0]));
+            if (c && c.warn && S.cin(s) === iso) warn.push(`${S.name(s) || 'Unterkunft'}: ${c.text}`);
+        });
+        if (b.miss) stay.push(abPill('miss', 'bed', 'Unterkunft fehlt', `data-o="miss" data-k="${esc(b.night.k)}"`, '', 'Unterkunft anlegen'));
+        const nt = firstLine(r.note);
+        const notePill = nt ? abPill('notep', 'doc', nt.length > 48 ? nt.slice(0, 46) + '…' : nt, `data-o="note" data-plan="${esc(planId)}" data-iso="${esc(iso)}"`, '', stripTags(r.note).slice(0, 300)) : '';
+        const byT = xs => xs.map((x, i) => ({ ...x, i })).sort((a, z) => (a.t || '99').localeCompare(z.t || '99') || a.i - z.i).map(x => x.html).join('');
+        const empty = !picks.length && !nt && !b.ots.length && !b.trs.length;
+        const gap = b.miss || b.stays.some(s => S.status(s) !== 'booked') || b.trs.some(f => f.planned && !f.info) || b.ots.some(o => ostat(o) === 'open') || empty;
+        const go = canEdit() ? `<button type="button" class="ab-go" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Tagesübersicht" aria-label="Tagesübersicht${nI ? ` · ${nI} offene ${nI === 1 ? 'Idee' : 'Ideen'}` : ''}">${ic('calendar')}${nI ? `<span class="ab-go-n">${nI}</span>` : ''}</button>` : '';
+        return {
+            prog: byT(prog) + notePill, tr: byT(tr), stay: stay.join(''),
+            all: (empty ? '<span class="ab-empty">Noch nichts geplant</span>' : byT([...tr, ...prog])) + stay.join('') + notePill,
+            warn: warn.map(w => `<div class="ab-warn">${ic('hourglass')}<span>${esc(w)}</span></div>`).join(''),
+            go, gap, empty, open: nI
+        };
+    }
+    /* Pille im Ablauf antippen: Eintrag bearbeiten (wer darf) bzw. zum Bereich */
+    function abOpen(b) {
+        const d = b.dataset, o = d.o;
+        if (!canEdit()) { const t = { stay: 'acc', acc: 'acc', miss: 'acc', tr: 'flights', ot: 'others', idea: 'ideas' }[o]; return t && goTab(t); }
+        if (o === 'stay') return editStation(d.g, +d.i);
+        if (o === 'acc') return goTab('acc');
+        if (o === 'miss') return editStation((groups()[0] || {}).id, null, d.k);
+        if (o === 'tr') return editTransport(+d.i);
+        if (o === 'ot') return editOther(+d.i);
+        if (o === 'note') return planDay(d.plan, d.iso);
+        if (o === 'idea') {
+            const P = places(), k = Object.keys(P).find(x => P[x] && !P[x].same && P[x].name === d.name);
+            if (window.TBIdeas && TBIdeas.open && d.name) return TBIdeas.open(d.name, k ? labels().get(k) ?? P[k].num ?? '' : '', b);
+            return goTab('ideas');
+        }
     }
     /* wo eine Idee im Ablauf steht (für „Im Ablauf: …“ in ideas.js); null = Konfigurator aus */
     function pickedDay(kind, id) {
@@ -2692,15 +2748,18 @@
         return p.rows.filter(r => picksOf(r).includes(id)).map(r => [r.day, fmt(R.from(r))].filter(Boolean).join(' · ')).join(', ');
     }
     const sameSet = (a, b) => { a = a || []; b = b || []; return a.length === b.length && a.every(x => b.includes(x)); };
+    /* Tagesübersicht: Ideen (Häkchen), Unterkunft, Transport, Sonstige Buchungen, Notiz je eigener Abschnitt;
+       ‹ › wechselt den Tag (speichert vorher), „+“ neben „Übernehmen“ legt Idee/Unterkunft/Transport/Sonstige Buchung an */
     function planDay(planId, iso) {
         if (!editable()) return;
         let p = planById(planId) || plansOf()[0];
         if (!p && H.newPlan) p = H.newPlan();
         if (!p || !ISO.test(iso || '')) return;
         ensureIds(p.rows);
-        const v = legDays().find(x => x.iso === iso) || { iso, day: '', keys: [] };
+        const days = legDays(), di = days.findIndex(x => x.iso === iso);
+        const v = days[di] || { iso, day: '', keys: [] };
         const r0 = p.rows.find(x => R.from(x) === iso), r = r0 || {};
-        const names = dayNames(v.keys), I = IDEAS();
+        const names = dayNames(v.keys), I = IDEAS(), multi = names.length > 1;
         const sel0 = new Set(picksOf(r));
         const elsewhere = id => { const o = p.rows.find(x => x !== r0 && picksOf(x).includes(id)); return o ? o.day || fmt(R.from(o)) : ''; };
         const item = (x, on) => { const w = elsewhere(x.id); return `<label class="pl-check pl-cfg-it"><input type="checkbox" name="ideas" value="${esc(x.id)}"${on ? ' checked' : ''}><span>${ic(ideaIc(x.kind))}<b>${esc(x.title)}</b>${x.duration ? `<small>${esc(x.duration)}</small>` : ''}${w ? `<small class="pl-cfg-else">auch bei ${esc(w)}</small>` : ''}</span></label>`; };
@@ -2709,67 +2768,115 @@
         const grp = n => {
             const xs = I.forLocation(n).filter(x => !x.done || sel0.has(x.id));
             const byCat = cats.map(([k, l, i]) => [k, l, i, xs.filter(x => (cats.some(c => c[0] === x.kind) ? x.kind : 'other') === k)]).filter(c => c[3].length);
-            return `<div class="pl-cfg-grp">
-                <div class="pl-cfg-list">${byCat.map(([k, l, i, ys]) => `<h4 data-cat="${esc(k)}">${ic(i)}${esc(l)}</h4>${ys.map(x => item(x, sel0.has(x.id))).join('')}`).join('') || '<p class="note pl-cfg-none">Noch keine Ideen.</p>'}</div>
-                <div class="pl-cfg-new" data-name="${esc(n)}">
-                    <input type="text" maxlength="200" placeholder="Neue Idee für ${esc(n)}" aria-label="Neue Idee für ${esc(n)}">
-                    <select aria-label="Kategorie">${cats.map(([k, l]) => `<option value="${k}"${k === 'activity' ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-                    <button type="button" class="btn-action" data-cfg-new>${ic('plus')}Anlegen</button>
-                </div>
-            </div>`;
+            /* lange Listen gekürzt: alle gewählten und die ersten 4 weiteren, Rest hinter „+ n weitere anzeigen“ */
+            let free = 4;
+            const vis = new Set(byCat.flatMap(c => c[3]).filter(x => sel0.has(x.id) || free-- > 0).map(x => x.id));
+            const more = xs.length - vis.size;
+            const hid = on => on ? '' : ' hidden';
+            return `${multi ? `<h4 class="pl-day-loc">${ic('pin')}${esc(n)}</h4>` : ''}<div class="pl-cfg-list pl-day-list" data-name="${esc(n)}">${byCat.map(([k, l, i, ys]) => `<h4 data-cat="${esc(k)}"${hid(ys.some(x => vis.has(x.id)))}>${ic(i)}${esc(l)}</h4>${ys.map(x => item(x, sel0.has(x.id)).replace('<label ', `<label${hid(vis.has(x.id))} `)).join('')}`).join('') || '<p class="note pl-cfg-none">Noch keine Ideen.</p>'}${more > 0 ? `<button type="button" class="pl-day-more" data-more>${ic('plus')}${more} weitere anzeigen</button>` : ''}</div>`;
         };
-        const locs = I ? names.map(n => `<section class="pl-cfg-loc"><h3>${ic('pin')}${esc(n)}</h3>${grp(n)}</section>`).join('')
-            || '<p class="note">An diesem Tag ist keine Etappe – Ideen hängen an den Etappen.</p>' : '';
-        const bk = dayBookings(iso), bp = bookingPills(bk);
+        const newRow = I && names.length ? `<div class="pl-day-new" hidden>
+                <input type="text" maxlength="200" placeholder="Neue Idee …" aria-label="Neue Idee" enterkeyhint="done">
+                ${multi ? `<select data-new-loc aria-label="Etappe">${names.map(n => `<option>${esc(n)}</option>`).join('')}</select>` : ''}
+                <select data-new-cat aria-label="Kategorie">${cats.map(([k, l]) => `<option value="${k}"${k === 'activity' ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <button type="button" class="pl-day-ok" data-new-ok aria-label="Idee anlegen" title="Anlegen">${ic('check')}</button>
+            </div>` : '';
+        const sec = (icn, t, inner, more = '') => `<section class="pl-day-sec"><h3>${ic(icn)}${t}${more}</h3>${inner}</section>`;
+        const ideasSec = I ? sec('bulb', 'Ideen', names.length ? newRow + names.map(grp).join('') : '<p class="note">An diesem Tag ist keine Etappe – Ideen hängen an den Etappen.</p>', '<span class="pl-day-n" data-cnt></span>') : '';
+        const bk = dayBookings(iso);
         const g = bk.night || legs().list.find(y => y.n > 0 && y.from && y.from <= iso && iso < y.to && v.keys.includes(y.k));
+        const row = (st, icn, t, sub, attrs) => `<button type="button" class="pl-day-row st-${st}" ${attrs}>${ic(icn)}<span class="pl-day-t"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${ic('chevronRight')}</button>`;
+        const list = (rows, none) => `<div class="pl-day-box">${rows.join('') || `<p class="pl-day-none">${none}</p>`}</div>`;
+        const stayRows = bk.stays.map(s => {
+            const ps = stayPos(s), st = S.status(s), n = S.nights(s);
+            return row(st === 'booked' ? 'ok' : 'warn', 'bed', S.name(s) || 'Unterkunft', [`${fmt(S.cin(s))} – ${fmt(S.cout(s))}`, n ? `${n} ${nightsWord(n)}` : '', STATUS[st][0]].filter(Boolean).join(' · '), ps ? `data-day-go="stay" data-g="${esc(ps.g)}" data-i="${ps.i}"` : 'data-day-go="acc"');
+        });
+        if (bk.miss) stayRows.push(row('miss', 'bed', 'Unterkunft fehlt', [(places()[bk.night.k] || {}).name, `${bk.night.n} ${nightsWord(bk.night.n)}`, 'antippen zum Anlegen'].filter(Boolean).join(' · '), `data-day-go="miss" data-k="${esc(bk.night.k)}"`));
+        const trRows = bk.trs.map(f => {
+            const m = MODES.find(x => x[0] === f.mode) || MODES[0], sd = trSide(f, iso);
+            return row(f.info ? 'mute' : f.planned ? 'warn' : 'ok', m[2], `${m[1]} ${trRoute(f)}`.trim(), [tOf(sd.time) ? (f.from.date === iso ? 'ab ' : 'an ') + tOf(sd.time) : '', f.info ? 'Nur zur Info' : f.planned ? 'Noch offen' : 'Gebucht'].filter(Boolean).join(' · '), `data-day-go="tr" data-i="${flights().indexOf(f)}"`);
+        });
+        const otRows = bk.ots.map(o => {
+            const k = okind(o), st = ostat(o);
+            return row(st === 'booked' ? 'ok' : 'warn', k[2], o.title || k[1], [ISO.test(o.date || '') ? tOf(o.time) : 'ohne Datum', k[1], STATUS[st][0], o.code ? 'Code ' + o.code : ''].filter(Boolean).join(' · '), `data-day-go="ot" data-i="${others().indexOf(o)}"`);
+        });
         const auto = presetRow(v).title;
         const old = r0 && ((!r0.auto && r0.title && r0.title !== auto) || r0.details || r0.transport || r0.hotel || (r0.extra || []).length);
+        const prev = days[di - 1], next = days[di + 1];
+        const gName = g ? (places()[g.k] || {}).name || '' : '';
+        const menu = [
+            newRow ? ['idea', 'bulb', 'Idee', multi ? 'für eine Etappe des Tages, gleich ausgewählt' : `für ${names[0]}, gleich ausgewählt`] : null,
+            g ? ['stay', 'bed', 'Unterkunft', gName ? `Etappe ${gName} vorbelegt` : 'Etappe vorbelegt'] : null,
+            ['tr', 'plane', 'Transport', `Datum ${fmt(iso)} vorbelegt`],
+            ['ot', 'ticket', 'Sonstige Buchung', 'Datum und Etappe vorbelegt']
+        ].filter(Boolean);
         sheet({
-            title: [v.day ? `Tag ${v.day}` : '', label(iso), names.join(' → ')].filter(Boolean).join(' · '), wide: true, submit: 'Übernehmen',
-            body: `${locs}
-                <section class="pl-cfg-bk"><h3>${ic('bed')}Unterkunft &amp; Transport</h3>
-                    ${bp.stay || bp.tr || bp.ot ? `<div class="ab-bks">${bp.stay}${bp.tr}${bp.ot}</div>` : '<p class="note">Für diesen Tag ist nichts eingetragen.</p>'}
-                    <div class="pl-cfg-acts">
-                        ${g ? `<button type="button" class="btn-action" data-cfg-go="acc-new" data-k="${esc(g.k)}">${ic('plus')}Unterkunft</button>` : ''}
-                        <button type="button" class="btn-action" data-cfg-go="tr-new">${ic('plus')}Transport</button>
-                        <button type="button" class="link-inline" data-cfg-go="acc">Zu den Unterkünften</button>
-                        <button type="button" class="link-inline" data-cfg-go="flights">Zu Flüge &amp; Transporte</button>
-                    </div>
-                </section>
-                ${field('Notiz zum Tag', area('note', r.note, 'rows="3" maxlength="2000" data-fmt'))}
-                <p class="note pl-cfg-hint">${ic('info')}<span>Die Notiz ist das <b>einzige Feld, das nur hier im möglichen Ablauf steht</b> und sonst nirgends. Ideen, Unterkünfte und Transporte kommen aus ihren eigenen Bereichen; Änderungen dort erscheinen hier automatisch.</span></p>
+            title: names.join(' → ') || 'Reisetag', wide: true, submit: 'Übernehmen',
+            side: `<div class="pl-day-add"><button type="button" class="pl-day-plus" data-day-plus aria-label="Hinzufügen" title="Hinzufügen" aria-haspopup="menu" aria-expanded="false">${ic('plus')}</button>
+                <div class="pl-day-menu" role="menu" hidden>${menu.map(([k, icn, l, s]) => `<button type="button" role="menuitem" data-add="${k}">${ic(icn)}<span><b>${l}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`,
+            body: `<div class="pl-day-nav">
+                    <button type="button" class="pl-day-step" data-step="${prev ? esc(prev.iso) : ''}"${prev ? '' : ' disabled'} aria-label="Vortag">${ic('chevronLeft')}</button>
+                    <span>${v.day ? `<b>Tag ${v.day}</b> · ` : ''}${esc(fmtY(iso))}</span>
+                    <button type="button" class="pl-day-step" data-step="${next ? esc(next.iso) : ''}"${next ? '' : ' disabled'} aria-label="Folgetag">${ic('chevronRight')}</button>
+                </div>
+                ${ideasSec}
+                ${sec('bed', 'Unterkunft', list(stayRows, g || bk.stays.length ? 'Keine Unterkunft eingetragen' : 'Keine Unterkunft nötig'))}
+                ${sec('plane', 'Transport', list(trRows, 'Kein Transport an diesem Tag'))}
+                ${sec('ticket', 'Sonstige Buchungen', list(otRows, 'Keine sonstige Buchung an diesem Tag'))}
+                ${sec('doc', 'Notiz zum Tag', area('note', r.note, 'rows="3" maxlength="2000" data-fmt aria-label="Notiz zum Tag"') + '<p class="note pl-cfg-hint">Die Notiz steht nur hier im möglichen Ablauf. Ideen und Buchungen kommen aus ihren eigenen Bereichen.</p>')}
                 ${old ? `<div class="pl-cfg-old"><h4>Frühere Einträge dieses Tages</h4>
                     ${r0.title && !r0.auto ? `<p><b>${esc(r0.title)}</b></p>` : ''}${r0.details ? `<div>${note(r0.details)}</div>` : ''}
                     ${[r0.transport, r0.hotel, ...(r0.extra || [])].filter(Boolean).map(t => `<span class="pill">${rich(t)}</span>`).join(' ')}
                     <label class="pl-check"><input type="checkbox" name="dropOld"><span>Beim Übernehmen entfernen</span></label></div>` : ''}`,
             onOpen: f => {
-                const create = async box => {
-                    const t = box.querySelector('input').value.trim();
+                const cnt = () => { const el = f.querySelector('[data-cnt]'); if (!el) return; const a = f.querySelectorAll('input[name="ideas"]'); el.textContent = a.length ? `${[...a].filter(x => x.checked).length} von ${a.length} gewählt` : ''; };
+                cnt();
+                f.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { b.parentElement.querySelectorAll('[hidden]').forEach(x => { x.hidden = false; }); b.remove(); });
+                f.addEventListener('change', e => { if (e.target.name === 'ideas') cnt(); });
+                const box = f.querySelector('.pl-day-new');
+                const create = async () => {
+                    const inp = box.querySelector('input'), t = inp.value.trim();
                     if (!t || !I || !I.create) return;
-                    const btn = box.querySelector('button'); btn.disabled = true;
+                    const loc = box.querySelector('[data-new-loc]') ? box.querySelector('[data-new-loc]').value : names[0];
+                    const btn = box.querySelector('[data-new-ok]'); btn.disabled = true;
                     try {
-                        const x = await I.create(box.dataset.name, { title: t, kind: box.querySelector('select').value });
+                        const x = await I.create(loc, { title: t, kind: box.querySelector('[data-new-cat]').value });
                         if (!x) return;
-                        const list = box.parentElement.querySelector('.pl-cfg-list'), none = list.querySelector('.pl-cfg-none');
-                        if (none) none.remove();
-                        list.insertAdjacentHTML('beforeend', item(x, true));
-                        box.querySelector('input').value = '';
+                        const l = [...f.querySelectorAll('.pl-day-list')].find(e => e.dataset.name === loc);
+                        if (l) { const none = l.querySelector('.pl-cfg-none'); if (none) none.remove(); l.insertAdjacentHTML('afterbegin', item(x, true)); }
+                        inp.value = ''; inp.focus(); cnt();
                     } finally { btn.disabled = false; }
                 };
-                f.querySelectorAll('.pl-cfg-new').forEach(box => {
-                    box.querySelector('[data-cfg-new]').onclick = () => create(box);
+                if (box) {
+                    box.querySelector('[data-new-ok]').onclick = create;
                     /* Enter legt an, statt das ganze Formular abzuschicken */
-                    box.querySelector('input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(box); } });
+                    box.querySelector('input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
+                }
+                /* „+“-Menü über dem Knopf; schließt bei Auswahl, erneutem Antippen, Klick daneben oder Escape */
+                const plus = f.querySelector('[data-day-plus]'), m = f.querySelector('.pl-day-menu');
+                const showMenu = on => { m.hidden = !on; plus.setAttribute('aria-expanded', String(on)); plus.classList.toggle('on', on); if (on) m.querySelector('button').focus(); };
+                plus.onclick = () => showMenu(m.hidden);
+                f.addEventListener('click', e => { if (!m.hidden && !e.target.closest('.pl-day-add')) showMenu(false); });
+                m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); showMenu(false); plus.focus(); } });
+                /* vor jedem Wechsel die Auswahl übernehmen (sofort, gespeichert wird im Hintergrund) */
+                const leave = fn => { save(f); fn(); };
+                m.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+                    showMenu(false);
+                    const k = b.dataset.add;
+                    if (k === 'idea') { box.hidden = false; box.querySelector('input').focus(); box.scrollIntoView({ block: 'nearest' }); return; }
+                    if (k === 'stay') return leave(() => editStation((groups()[0] || {}).id, null, g.k));
+                    if (k === 'tr') return leave(() => editTransport(null, { from: { date: iso } }));
+                    if (k === 'ot') return leave(() => editOther(null, { date: iso, place: g ? g.k : v.keys[0] || '' }));
                 });
-                f.querySelectorAll('[data-cfg-go]').forEach(b => b.onclick = async () => {
-                    /* vorher die Auswahl übernehmen, damit nichts verloren geht */
-                    if (await save(f) === false) return;
-                    const go = b.dataset.cfgGo;
-                    if (go === 'acc-new') return editStation((groups()[0] || {}).id, null, b.dataset.k);
-                    if (go === 'tr-new') return editTransport(null, { from: { date: iso } });
-                    dlg.close(); goTab(go);
-                });
-                f.querySelectorAll('.ab-bks [data-pl="go-tab"]').forEach(b => b.addEventListener('click', () => save(f), true));
+                f.querySelectorAll('[data-day-go]').forEach(b => b.onclick = () => leave(() => {
+                    const d = b.dataset;
+                    if (d.dayGo === 'stay') return editStation(d.g, +d.i);
+                    if (d.dayGo === 'miss') return editStation((groups()[0] || {}).id, null, d.k);
+                    if (d.dayGo === 'tr') return editTransport(+d.i);
+                    if (d.dayGo === 'ot') return editOther(+d.i);
+                    dlg.close(); goTab('acc');
+                }));
+                f.querySelectorAll('[data-step]').forEach(b => b.onclick = () => b.dataset.step && leave(() => planDay(planId, b.dataset.step)));
             },
             done: f => save(f)
         });
