@@ -8,6 +8,9 @@
      TBPack.limitsSheet({ tripId, person, label, limits, onDone(limits) })   Gepäcklimit je Packort einstellen (kg)
      TBPack.limitBars(used, limits)       → HTML: Fortschritt je Packort (grün, ab 90 % gelb, darüber rot + Warnung)
      TBPack.importDialog({ tripId, person, label, onDone(n) })  Packliste aus anderer eigener Reise übernehmen (RPC travelbase_copy_packlist)
+   Suche & Filter: Lupe im Kopf (am Handy klappt sie das Suchfeld auf, ab 768 px steht es immer offen), Chips Alle · Offen · Eingepackt mit Anzahl,
+   Menüs Packort/Kategorie (<details class="pk-dd">); Suche in Name + Kategorie, Treffer markiert. Status/Packort/Kategorie je Gerät in
+   localStorage['tb_pack_filter'], die Suche nicht. Tippen zeichnet nur .pk-filter/.pk-list neu (Fokus bleibt).
    Gemeinsame Ausrüstung: shared = true, person = wer sie trägt (Gewicht zählt dort); bei den anderen nur als Hinweis „trägt X“.
    Ohne SQL-Update travelbase_budget (Spalte shared, Tabelle travelbase_pack_limits) läuft die Liste im alten Umfang. */
 (function () {
@@ -161,6 +164,70 @@
         write(() => q(TB.sb.from('travelbase_packlist_items').update(patch).eq('id', it.id)));
     }
 
+    /* ---------- Suche & Filter ---------- */
+    const FK = 'tb_pack_filter';
+    const F = { st: 'all', loc: '', cat: '', q: '', open: false };
+    try { const o = JSON.parse(localStorage.getItem(FK)) || {}; if (o.st === 'open' || o.st === 'packed') F.st = o.st; F.loc = String(o.loc || ''); F.cat = String(o.cat || ''); } catch (e) { /* ohne Speicher */ }
+    const saveF = () => { try { localStorage.setItem(FK, JSON.stringify({ st: F.st, loc: F.loc, cat: F.cat })); } catch (e) { /* Speicher voll/gesperrt */ } };
+    const needle = () => F.q.trim().toLowerCase();
+    const qOk = i => { const t = needle(); return !t || String(i.name || '').toLowerCase().includes(t) || String(i.cat || '').toLowerCase().includes(t); };
+    /* pass(i, ohne) – alle Filter außer dem genannten (für die Anzahl an Chips/Menüs) */
+    const pass = (i, skip) => qOk(i) && (skip === 'st' || F.st === 'all' || (F.st === 'open' ? !i.packed : !!i.packed))
+        && (skip === 'loc' || !F.loc || i.loc === F.loc) && (skip === 'cat' || !F.cat || i.cat === F.cat);
+    const isFiltered = () => !!(needle() || F.st !== 'all' || F.loc || F.cat);
+    /* Treffer markieren: Teile einzeln escapen, Fundstellen in <mark> */
+    function hl(s) {
+        const str = String(s ?? ''), t = needle();
+        if (!t) return esc(str);
+        const low = str.toLowerCase(); let out = '', i = 0, k;
+        while ((k = low.indexOf(t, i)) > -1) { out += esc(str.slice(i, k)) + '<mark class="pk-hit">' + esc(str.slice(k, k + t.length)) + '</mark>'; i = k + t.length; }
+        return out + esc(str.slice(i));
+    }
+    const rowHtml = i => `<tr class="sw-row${i.packed ? ' is-packed' : ''}">
+            <td class="c"><input type="checkbox" class="pack-check" data-pk="pack" data-id="${esc(i.id)}"${i.packed ? ' checked' : ''} aria-label="Eingepackt"></td>
+            <td><strong>${hl(i.name)}</strong>${i.shared ? `<span class="pk-badge">${ic('users')}Gemeinsam</span>` : ''}</td>
+            <td><select class="table-select" data-pk="type" data-id="${esc(i.id)}" aria-label="Gewichtstyp">${TYPES.map(t => `<option${t === i.type ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+            <td><select class="table-select" data-pk="loc" data-id="${esc(i.id)}" aria-label="Packort">${[...new Set([...LOCS, i.loc])].map(t => `<option${t === i.loc ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+            <td class="c"><button class="qty-btn" type="button" data-pk="qty" data-d="-1" data-id="${esc(i.id)}" aria-label="Weniger">−</button><span>${+i.qty || 1}</span><button class="qty-btn" type="button" data-pk="qty" data-d="1" data-id="${esc(i.id)}" aria-label="Mehr">+</button></td>
+            <td class="r">${+i.weight || 0} g</td><td class="r pk-tot">${wt(i)} g</td>
+            <td class="sw-acts"><button class="icon-act sw-edit" type="button" data-pk="edit" data-id="${esc(i.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-pk="del" data-id="${esc(i.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></td></tr>`;
+    const otherHtml = i => `<tr class="pk-other"><td class="c">${ic('users')}</td><td><strong>${hl(i.name)}</strong><span class="pk-badge">trägt ${esc(pName(i.person))}</span></td><td colspan="3" class="pk-mute">nicht einpacken</td><td class="r">${+i.weight || 0} g</td><td class="r pk-mute">–</td><td></td></tr>`;
+    function listHtml(mine, others) {
+        const vis = mine.filter(i => pass(i)), cats = [...new Set(vis.map(i => i.cat))];
+        /* Gemeinsames der anderen wird nicht eingepackt: nur ohne Status-/Packort-Filter, Suche und Kategorie gelten */
+        const oth = F.st === 'all' && !F.loc ? others.filter(i => qOk(i) && (!F.cat || i.cat === F.cat)) : [];
+        if (!vis.length && !oth.length) return `<p class="note pk-none">Keine Gegenstände passen zur Suche bzw. zum Filter.</p>`;
+        const tbody = cats.map(c => `<tr><td colspan="8" class="pack-table-cat">${esc(c)}</td></tr>` + vis.filter(i => i.cat === c).map(rowHtml).join('')).join('')
+            + (oth.length ? `<tr><td colspan="8" class="pack-table-cat">Gemeinsam – tragen andere</td></tr>` + oth.map(otherHtml).join('') : '');
+        return `<div class="tw pk-table"><table><thead><tr><th class="c">Packen</th><th>Gegenstand</th><th>Gewichtstyp</th><th>Packort</th><th class="c">Anzahl</th><th class="r">Stk (g)</th><th class="r">Gesamt (g)</th><th class="c">Aktionen</th></tr></thead><tbody>${tbody}</tbody></table></div>`;
+    }
+    function ddHtml(key, label, all, list) {
+        const cnt = v => list.filter(i => pass(i, key) && (!v || i[key] === v)).length, on = F[key];
+        return `<details class="pk-dd"><summary class="pk-chip dd${on ? ' on' : ''}">${esc(on || label)}${ic('chevronDown')}</summary><div class="pk-menu" role="menu">
+            <button type="button" role="menuitemradio" aria-checked="${!on}" class="${on ? '' : 'on'}" data-pk="f-${key}" data-v="">${esc(all)}<small>${cnt('')}</small></button>
+            ${[...new Set([...(key === 'loc' ? LOCS : []), ...list.map(i => i[key])].filter(v => v && list.some(i => i[key] === v)))].map(v => `<button type="button" role="menuitemradio" aria-checked="${v === on}" class="${v === on ? 'on' : ''}" data-pk="f-${key}" data-v="${esc(v)}">${esc(v)}<small>${cnt(v)}</small></button>`).join('')}</div></details>`;
+    }
+    function filterHtml(mine) {
+        const n = st => mine.filter(i => pass(i, 'st') && (st === 'all' || (st === 'open' ? !i.packed : !!i.packed))).length;
+        const chip = (st, label) => `<button type="button" class="pk-chip${F.st === st ? ' on' : ''}" aria-pressed="${F.st === st}" data-pk="f-st" data-v="${st}">${label}<small>${n(st)}</small></button>`;
+        const shown = mine.filter(i => pass(i)).length;
+        return `<label class="pk-q"${F.open || needle() ? '' : ' data-closed'}>${ic('search')}<input type="search" class="pk-q-in" value="${esc(F.q)}" placeholder="Packliste durchsuchen …" aria-label="Packliste durchsuchen" enterkeyhint="search"></label>
+            <div class="pk-chips">${chip('all', 'Alle')}${chip('open', 'Offen')}${chip('packed', 'Eingepackt')}${ddHtml('loc', 'Packort', 'Alle Packorte', mine)}${ddHtml('cat', 'Kategorie', 'Alle Kategorien', mine)}</div>
+            ${isFiltered() ? `<p class="pk-fnote"><span>${shown} von ${mine.length} Gegenständen</span><button type="button" class="pk-reset" data-pk="f-reset">Filter zurücksetzen</button></p>` : ''}`;
+    }
+    /* nur Filterzeile + Liste neu (beim Tippen), Suchfeld bleibt erhalten */
+    function paintList() {
+        const root = document.getElementById('pack'), fl = root && root.querySelector('.pk-filter'), li = root && root.querySelector('.pk-list');
+        if (!fl || !li) return render();
+        const mine = items.filter(i => i.person === cur), others = items.filter(i => i.person !== cur && i.shared && people().some(p => p.key === i.person));
+        const qi = fl.querySelector('.pk-q-in'), keep = qi && document.activeElement === qi ? [qi.selectionStart, qi.selectionEnd] : null;
+        const tmp = document.createElement('div'); tmp.innerHTML = filterHtml(mine);
+        [...fl.children].forEach(c => { if (!c.classList.contains('pk-q')) c.remove(); });
+        [...tmp.children].forEach(c => { if (!c.classList.contains('pk-q')) fl.appendChild(c); });
+        li.innerHTML = listHtml(mine, others);
+        if (keep && qi) { qi.focus(); try { qi.setSelectionRange(keep[0], keep[1]); } catch (e) { /* type=search ohne Auswahl */ } }
+    }
+
     function render() {
         const root = document.getElementById('pack');
         if (!root || !H) return;
@@ -174,21 +241,11 @@
         root.classList.toggle('pk-c', !!pc);
         const cats = [...new Set(mine.map(i => i.cat))];
         const can = online;
-        const row = i => `<tr class="sw-row${i.packed ? ' is-packed' : ''}">
-                <td class="c"><input type="checkbox" class="pack-check" data-pk="pack" data-id="${esc(i.id)}"${i.packed ? ' checked' : ''} aria-label="Eingepackt"></td>
-                <td><strong>${esc(i.name)}</strong>${i.shared ? `<span class="pk-badge">${ic('users')}Gemeinsam</span>` : ''}</td>
-                <td><select class="table-select" data-pk="type" data-id="${esc(i.id)}" aria-label="Gewichtstyp">${TYPES.map(t => `<option${t === i.type ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
-                <td><select class="table-select" data-pk="loc" data-id="${esc(i.id)}" aria-label="Packort">${[...new Set([...LOCS, i.loc])].map(t => `<option${t === i.loc ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
-                <td class="c"><button class="qty-btn" type="button" data-pk="qty" data-d="-1" data-id="${esc(i.id)}" aria-label="Weniger">−</button><span>${+i.qty || 1}</span><button class="qty-btn" type="button" data-pk="qty" data-d="1" data-id="${esc(i.id)}" aria-label="Mehr">+</button></td>
-                <td class="r">${+i.weight || 0} g</td><td class="r pk-tot">${wt(i)} g</td>
-                <td class="sw-acts"><button class="icon-act sw-edit" type="button" data-pk="edit" data-id="${esc(i.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-pk="del" data-id="${esc(i.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></td></tr>`;
-        const tbody = cats.map(c => `<tr><td colspan="8" class="pack-table-cat">${esc(c)}</td></tr>` + mine.filter(i => i.cat === c).map(row).join('')).join('')
-            + (others.length ? `<tr><td colspan="8" class="pack-table-cat">Gemeinsam – tragen andere</td></tr>` + others.map(i => `<tr class="pk-other"><td class="c">${ic('users')}</td><td><strong>${esc(i.name)}</strong><span class="pk-badge">trägt ${esc(pName(i.person))}</span></td><td colspan="3" class="pk-mute">nicht einpacken</td><td class="r">${+i.weight || 0} g</td><td class="r pk-mute">–</td><td></td></tr>`).join('') : '');
         const catW = cats.map(c => ({ c, g: mine.filter(i => i.cat === c && i.packed).reduce((s, i) => s + wt(i), 0) })).filter(x => x.g).sort((a, b) => b.g - a.g), maxW = Math.max(1, ...catW.map(x => x.g));
         root.innerHTML = `<div class="box pk-box">
                 ${ps.length > 1 ? `<div class="sub-tabs pk-people">${ps.map(x => `<button class="tab${x.key === cur ? ' on' : ''}" type="button" data-pk="person" data-k="${esc(x.key)}"><span>${ic('backpack')}</span>${esc(x.name || x.key)}</button>`).join('')}</div>` : ''}
                 <div class="mh"><h2 id="packlistTitle">${ic('backpack')}Packliste${ps.length > 1 || ps[0].key !== 'gemeinsam' ? ` (${esc(pName(cur))})` : ''}</h2>
-                    <span class="pk-head-acts">${H.role === 'admin' && H.setShown && allPeople().length ? `<button type="button" class="ql-edit" data-pk="people" aria-label="Personen wählen" title="Wer hat eine Packliste?">${ic('users')}</button>` : ''}<button type="button" class="pk-add" data-pk="add"${can ? '' : ' disabled'}>${ic('plus')}<span>Gegenstand</span></button></span></div>
+                    <span class="pk-head-acts">${mine.length ? `<button type="button" class="ql-edit pk-search-tg${F.open || needle() ? ' on' : ''}" data-pk="f-search" aria-label="Packliste durchsuchen" aria-expanded="${F.open || !!needle()}" title="Suchen">${ic('search')}</button>` : ''}${H.role === 'admin' && H.setShown && allPeople().length ? `<button type="button" class="ql-edit" data-pk="people" aria-label="Personen wählen" title="Wer hat eine Packliste?">${ic('users')}</button>` : ''}<button type="button" class="pk-add" data-pk="add"${can ? '' : ' disabled'}>${ic('plus')}<span>Gegenstand</span></button></span></div>
                 <div class="pk-acts">
                     <button class="btn-action ok" type="button" data-pk="all" data-v="1"${can ? '' : ' disabled'}>${ic('checkCircle')}Alle einpacken</button>
                     <button class="btn-action danger" type="button" data-pk="all" data-v="0"${can ? '' : ' disabled'}>${ic('xCircle')}Alle auspacken</button>
@@ -204,7 +261,7 @@
                     <div><span class="pack-stat-val">${n} / ${mine.length}</span><div class="pack-stat-lbl">Gegenstände eingepackt</div></div>
                 </div>
                 <div class="pk-limits">${limitBars(used, limits[cur])}</div>
-                ${mine.length || others.length ? `<div class="tw pk-table"><table><thead><tr><th class="c">Packen</th><th>Gegenstand</th><th>Gewichtstyp</th><th>Packort</th><th class="c">Anzahl</th><th class="r">Stk (g)</th><th class="r">Gesamt (g)</th><th class="c">Aktionen</th></tr></thead><tbody>${tbody}</tbody></table></div>`
+                ${mine.length || others.length ? `<div class="pk-filter">${filterHtml(mine)}</div><div class="pk-list">${listHtml(mine, others)}</div>`
                     : `<div class="pk-empty"><p class="note">${loaded ? 'Die Packliste ist noch leer. Lege Gegenstände an oder übernimm eine Liste aus einer früheren Reise.' : 'Lade Packliste …'}</p>${loaded ? `<button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>` : ''}</div>`}
             </div>
             ${catW.length ? `<div class="box"><h2>${ic('pie')}Gewicht je Kategorie</h2><p class="note">Nur eingepackte Gegenstände.</p>${catW.map(x => `<div class="pk-cat"><div class="pk-limit-top"><b>${esc(x.c)}</b><span>${kg(x.g)} · ${Math.round(x.g / (bag + body || 1) * 100)} %</span></div><div class="pk-limit-bar"><i style="width:${(x.g / maxW * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : ''}`;
@@ -254,6 +311,15 @@
         else if (a === 'qty') { if (it) update(it, { qty: Math.max(1, (+it.qty || 1) + +b.dataset.d) }); }
         else if (a === 'edit') { if (it) editItem(it); }
         else if (a === 'del') { if (it && editable() && confirm(`„${it.name}“ löschen?`)) { items = items.filter(i => i !== it); write(() => q(TB.sb.from('travelbase_packlist_items').delete().eq('id', it.id))); } }
+        else if (a === 'f-search') {
+            F.open = !(F.open || needle());
+            if (!F.open) F.q = '';
+            render();
+            const qi = document.querySelector('#pack .pk-q-in'); if (F.open && qi) qi.focus();
+        }
+        else if (a === 'f-st') { F.st = b.dataset.v; saveF(); paintList(); }
+        else if (a === 'f-loc' || a === 'f-cat') { F[a.slice(2)] = b.dataset.v; saveF(); const d = b.closest('details'); if (d) d.open = false; paintList(); }
+        else if (a === 'f-reset') { F.st = 'all'; F.loc = ''; F.cat = ''; F.q = ''; saveF(); const qi = document.querySelector('#pack .pk-q-in'); if (qi) qi.value = ''; paintList(); }
         else if (a === 'add') editItem(null);
         else if (a === 'people') editShown();
         else if (a === 'all') {
@@ -264,6 +330,16 @@
         else if (a === 'import') { if (editable()) importDialog({ tripId: H.tripId, person: cur, label: pName(cur), onDone: load }); }
         else if (a === 'limits') { if (editable()) limitsSheet({ tripId: H.tripId, person: cur, label: pName(cur), limits: limits[cur], onDone: l => { limits[cur] = l; TB.cacheSet('packlimits_' + H.tripId, limits); render(); } }); }
         else if (a === 'csv') csv();
+    }
+    function onInput(e) {
+        if (!e.target.classList.contains('pk-q-in')) return;
+        F.q = e.target.value; paintList();
+    }
+    /* offenes Packort-/Kategorie-Menü: nur eins zugleich, Klick daneben oder Escape schließt */
+    function onDoc(e) {
+        document.querySelectorAll('#pack details.pk-dd[open]').forEach(d => {
+            if (e.type === 'keydown' ? e.key === 'Escape' : !d.contains(e.target)) d.open = false;
+        });
     }
     function onChange(e) {
         const s = e.target.closest('select[data-pk]');
@@ -276,7 +352,8 @@
         H = host;
         const el = document.getElementById('pack');
         if (!el) return;
-        if (!el.dataset.pkBound) { el.dataset.pkBound = '1'; el.addEventListener('click', onClick); el.addEventListener('change', onChange); }
+        if (!el.dataset.pkBound) { el.dataset.pkBound = '1'; el.addEventListener('click', onClick); el.addEventListener('change', onChange); el.addEventListener('input', onInput);
+            document.addEventListener('click', onDoc); document.addEventListener('keydown', onDoc); }
         window.TBPack.ready = true;
         render(); load();
     }

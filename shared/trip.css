@@ -2171,6 +2171,49 @@ h2 .pl-tags-btn { margin-left: 8px; }
 #climateBody .ql-edit .ic, .climate-card-title .ql-edit .ic { width: 14px; height: 14px; }
 .pk-head-acts { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 
+/* Packliste: Suche & Filter (shared/packlist.js) – Suchfeld am Handy über die Lupe, ab 768 px immer offen links in der Chip-Zeile */
+#pack .pk-search-tg.on { background: var(--pc, var(--p1)); color: var(--on-p1); }
+.pk-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 2px 0 8px; }
+.pk-q { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-height: 40px; padding: 0 10px; border-radius: var(--radius-s); background: var(--well); color: var(--mute); }
+.pk-q:focus-within { outline: 2px solid var(--pc, var(--p1)); outline-offset: 0; }
+.pk-q .ic { width: 16px; height: 16px; flex: none; }
+.pk-q-in { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; padding: 8px 0; outline: 0; }
+.pk-q-in::placeholder { color: var(--mute); }
+.pk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pk-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: var(--fs-s); cursor: pointer; list-style: none; white-space: nowrap; }
+.pk-chip::-webkit-details-marker { display: none; }
+.pk-chip small { font-size: var(--fs-2xs); color: var(--mute); font-variant-numeric: tabular-nums; }
+.pk-chip .ic { width: 13px; height: 13px; }
+.pk-chip:hover { background: var(--hover); }
+.pk-chip.on { background: var(--pc, var(--p1)); border-color: transparent; color: var(--on-p1); }
+.pk-chip.on small { color: inherit; opacity: .85; }
+.pk-dd { position: relative; }
+.pk-dd[open] > .pk-chip .ic { transform: rotate(180deg); }
+.pk-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; min-width: 210px; max-width: min(300px, calc(100vw - 40px)); max-height: 60vh; overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--card); box-shadow: var(--shadow); }
+.pk-menu button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: var(--fs-s); text-align: left; cursor: pointer; }
+.pk-menu button:hover { background: var(--hover); }
+.pk-menu button.on { background: var(--well); color: var(--ink); font-weight: 600; }
+.pk-menu small { color: var(--mute); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
+.pk-chips .pk-dd:last-child .pk-menu { left: auto; right: 0; }
+.pk-fnote { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: 1 1 100%; margin: 0 2px; font-size: var(--fs-xs); color: var(--mute); }
+.pk-reset { border: 0; background: none; padding: 4px 0; color: var(--p1); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.pk-none { text-align: center; padding: 14px 0; }
+mark.pk-hit { background: color-mix(in srgb, var(--pc, var(--p1)) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+#pack .is-packed mark.pk-hit { background: none; }
+@media (max-width: 767.98px) {
+    .pk-q[data-closed] { display: none; }
+}
+@media (min-width: 768px) {
+    #pack .pk-search-tg { display: none; }
+    .pk-q { flex: 0 1 280px; min-height: 34px; }
+    .pk-q-in { padding: 5px 0; }
+    .pk-fnote { flex: 0 0 auto; margin-left: auto; gap: 10px; }
+}
+@media (pointer: coarse) {
+    .pk-chip { position: relative; }
+    .pk-chip::after { content: ""; position: absolute; inset: -6px -2px; }
+}
+
 /* Gruppen wie in der Handy-Übersicht: Seitenleiste (.d-grp) und Menü (.pop-grp, Reihenfolge per CSS order aus trip-mobile.js) */
 .d-side .d-grp { font-size: var(--fs-xs); font-weight: 600; color: var(--mute); text-transform: none; padding: 12px 10px 4px; }
 /* Farbe je Gruppe: Punkt + Überschrift, Symbole und Akzentlinie links in der Gruppenfarbe */
