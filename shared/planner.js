@@ -760,7 +760,7 @@
         const sec = (id, icon, title, meta, body, add) => `<details class="pl-d-sec" data-sec="${id}"${detailOpen.has(id) ? ' open' : ''}>
                 <summary>${ic(icon)}<b>${title}</b>${meta ? `<span class="pl-d-meta">${meta}</span>` : ''}${ic('chevronRight')}</summary>
                 <div class="pl-d-body">${body}${add || ''}</div></details>`;
-        const stayMeta = p.noStay ? '<span class="pl-st mute">keine nötig</span>'
+        const stayMeta = !edit ? (stays.length ? String(stays.length) : '') : p.noStay ? '<span class="pl-st mute">keine nötig</span>'
             : g && g.n ? `<span class="pl-st ${bn >= g.n ? 'ok' : stays.length ? 'warn' : 'bad'}">${bn}/${g.n} N. gebucht</span>`
             : stays.length ? String(stays.length) : '';
         const stayBody = (p.noStay ? `<p class="note">Für diese Etappe ist keine Unterkunft nötig – ändern über „Etappe bearbeiten“.</p>` : '')
@@ -774,7 +774,7 @@
                     <button type="button" data-pl="n-inc" data-k="${esc(k)}" aria-label="Eine Nacht mehr">${ic('plus')}</button></div>` : n != null ? `<span class="pl-n-ro">${n} ${nightsWord(n)}</span>` : ''}</div>
             ${persons().length ? `<div class="pl-d-who">${persons().filter(x => !Array.isArray(p.who) || p.who.includes(pkey(x))).map(x => `<span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span>`).join('') || '<span class="note">Niemand ausgewählt</span>'}</div>` : ''}
             <div class="pl-d-secs">
-                ${sec('note', 'doc', 'Notizen', '', p.desc ? `<div class="pl-d-note">${note(p.desc)}</div>` : `<p class="note">Keine Notizen${edit ? ' – über „Etappe bearbeiten“ ergänzen' : ''}.</p>`)}
+                ${!edit ? '' : sec('note', 'doc', 'Notizen', '', p.desc ? `<div class="pl-d-note">${note(p.desc)}</div>` : `<p class="note">Keine Notizen${edit ? ' – über „Etappe bearbeiten“ ergänzen' : ''}.</p>`)}
                 ${sec('acc', 'bed', 'Unterkünfte', stayMeta, stayBody, edit && !p.noStay ? `<button type="button" class="link-inline pl-d-add" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(k)}">${ic('plus')}Unterkunft hinzufügen</button>` : '')}
                 ${sec('tr', 'plane', 'Transporte', trs.length ? String(trs.length) : '', trBody || '<p class="note">Kein Transport von oder nach hier eingetragen.</p>')}
             </div>
@@ -1736,10 +1736,34 @@
     let accPane = null;
     /* Unterkünfte wie bei Polarsteps/Stippl: je Etappe ein Abschnitt „Aufenthalt in …“ mit „x/y Nächte gebucht“,
        darin kompakte Karten; was zu keiner Etappe gehört, steht darunter (nach Gruppen) */
+    /* Gäste: nur gebuchte Unterkünfte mit Name und Etappe (die Datenbank liefert nichts anderes, travelbase_guest_stations) */
+    function renderAccGuest(pane) {
+        const all = allStations(), L = legs(), used = new Set();
+        const item = (s, inLeg) => {
+            const cin = S.cin(s), cout = S.cout(s);
+            const sub = [inLeg ? '' : esc(S.name(s)), ISO.test(cin) ? `${fmt(cin)} – ${fmt(cout) || '?'}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join(' · ');
+            return `<article class="bk-card st-booked"><div class="bk-row"><span class="bk-ic">${ic('bed')}</span>
+                <div class="bk-txt"><b>${s.hotel ? esc(stripTags(s.hotel)) : esc(S.name(s) || 'Unterkunft')}</b>${sub ? `<small>${sub}</small>` : ''}</div></div></article>`;
+        };
+        const secs = L.list.map(x => {
+            const stays = all.filter(s => stayKey(s) === x.k);
+            stays.forEach(s => used.add(s));
+            return stays.length ? `<section class="bk-sec"><div class="bk-head">
+                    <span class="pl-dot" style="--c:${esc(H.placeColor ? H.placeColor(x.k) : color(x.p.color, 'var(--p1)'))}">${esc(labels().get(x.k) ?? x.p.num ?? '')}</span>
+                    <div><h3>${esc(x.p.name || x.k)}</h3><small><span>${esc(legShort(x))}</span></small></div></div>
+                <div class="bk-items">${stays.map(s => item(s, true)).join('')}</div></section>` : '';
+        }).join('');
+        const rest = all.filter(s => !used.has(s));
+        pane.innerHTML = `<div class="box bk-box"><div class="mh"><h2>${ic('bed')}Unterkünfte</h2></div>
+            ${secs}${rest.length ? `<section class="bk-sec">${secs ? `<div class="bk-head"><span class="bk-ic">${ic('bed')}</span><div><h3>Weitere Unterkünfte</h3></div></div>` : ''}
+                <div class="bk-items">${rest.map(s => item(s, false)).join('')}</div></section>` : ''}
+            ${secs || rest.length ? '' : '<p class="note">Noch keine gebuchten Unterkünfte.</p>'}</div>`;
+    }
     function renderAcc(pane) {
         pane = pane || accPane;
         if (!pane) return;
         accPane = pane;
+        if (!canEdit()) return renderAccGuest(pane);
         const gs = groups(), all = allStations(), edit = canEdit(), L = legs();
         const booked = all.filter(s => S.status(s) === 'booked').length, open = all.filter(s => S.status(s) === 'open').length;
         const warn = warnings(), gp = gaps();

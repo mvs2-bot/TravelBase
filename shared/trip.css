@@ -1403,6 +1403,8 @@ tr.ab-virt td, .card.ab-virt { color: var(--mute); }
 tr.ab-virt .tt, .card.ab-virt .card-title { color: var(--text); font-weight: 500; }
 .card.ab-virt { background: transparent; border: 1.5px dashed var(--line); box-shadow: none; }
 tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
+/* Gäste (body.tb-guest, trip.js): Transporte und Unterkünfte ohne Buchungsstatus */
+body.tb-guest .flc-tag, body.tb-guest .pl-tr-st, body.tb-guest .pl-d-item .pl-st { display: none; }
 /* nur lesen (Gäste): Etappen-Tage wie normale Einträge, nicht gestrichelt */
 tr.ab-virt.ab-ro { background: none; }
 tr.ab-virt.ab-ro td { color: var(--text); }

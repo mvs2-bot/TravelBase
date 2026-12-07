@@ -54,6 +54,8 @@
         if (!res) { location.replace('../?next=' + encodeURIComponent(TRIP_SLUG)); return false; }
         if (res.denied) { gate(`<h2>${ic('lock')}Kein Zugriff</h2><p class="note">Du bist für diese Reise nicht freigeschaltet.</p><a href="../">← Zur Übersicht</a>`); return false; }
         RES = res; RAW = res.data; ROLE = res.role; TRIP_ID = res.trip.id; TRIP_FLAGS = res.trip.flags || []; TRIP_MAYBE = !!res.trip.tentative;
+        /* Gäste: nur Anzeige, ohne Buchungsstatus (trip.css body.tb-guest) */
+        document.body.classList.toggle('tb-guest', !canEdit());
         /* Ablauf-IDs werden als HTML-id benutzt: nur sichere Zeichen */
         (RAW.plans || []).forEach((p, i) => { if (!/^[A-Za-z][\w-]{0,40}$/.test(p.id || '')) p.id = 'plan' + (i + 1); p.rows = Array.isArray(p.rows) ? p.rows : []; });
         /* Neue Reise ohne Ablauf: leeren Ablauf zum Befüllen anbieten (gespeichert wird erst mit dem ersten Tag) */
@@ -205,8 +207,7 @@
         if (stN || (canEdit() && !past && (DATA.plans || (DATA.places && window.TBPlanner && TBPlanner.mountStops)))) s.push({ id: 'acc', icon: ic('bed'), label: 'Unterkünfte', tab: true });
         /* Anwesenheit: alte Reisen mit calendar; sonst automatisch, sobald Etappen Nächte und Reisende haben */
         const legsOn = Object.values(DATA.places || {}).some(p => p && p.num != null && p.nights != null);
-        /* Gäste bekommen Reisende nur für die Punktfarben, nicht die Anwesenheit */
-        if (canEdit() && (DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
+        if ((DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
         /* Ideenspeicher je Ort (shared/ideas.js, enthält auch die früheren „Möglichen Aktivitäten“): eingeschaltet über
            "activities": true (Vorgabe in derive()), nur Admins und Mitreisende, Gäste nie */
         if (DATA.activities && canEdit()) s.push({ id: 'ideas', icon: ic('bulb'), label: 'Ideenspeicher' });
@@ -216,7 +217,8 @@
         /* Ausgaben & Kosten (shared/budget.js): nur Admins und Mitreisende, Gäste nie */
         if (canEdit() && window.TBPack) s.push({ id: 'pack', icon: ic('backpack'), label: 'Packliste & Gewicht' });
         if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Ausgaben & Kosten' });
-        if ((DATA.persons || []).some(p => p.start) || (canEdit() && legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
+        /* Infos & mehr nur für Admins/Mitreisende (Gäste bekommen Reisende nur für Farben und Anwesenheit) */
+        if (canEdit() && ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans))) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
         if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
         /* Sonstige Buchungen (Aktivitäten, Tickets …, shared/planner.js): nur Admins und Mitreisende, Daten im Abschnitt member */
         if (canEdit() && window.TBPlanner && TBPlanner.renderOthers) s.push({ id: 'others', icon: ic('ticket'), label: 'Sonstige Buchungen' });
@@ -897,7 +899,7 @@
             }
             tiles[p.id] = { text: `${n} Tage` };
         });
-        if (canEdit() && (DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} Personen` };
+        if ((DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} Personen` };
         if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.otherStats && SECTIONS.some(x => x.id === 'others')) {
             const o = TBPlanner.otherStats();
