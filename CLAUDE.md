@@ -4,6 +4,7 @@ Reiseplanungs-PWA (Repo `mvs2-bot/TravelBase`, ausgeliefert über GitHub Pages).
 alle Reiseinhalte liegen in Supabase und werden erst nach dem Login geladen. UI-Texte, Kommentare und
 Fehlermeldungen sind **deutsch**.
 Diese Datei max. 150 Zeilen: je Punkt eine Zeile (keine Zeilenumbrüche innerhalb eines Punkts).
+**Git: immer direkt auf `main`** (vorher `git pull --rebase`), keine Feature-Branches, keine Pull Requests, nie Force-Push. Hängt Code von einer noch nicht eingespielten Migration ab: erst nach Stefans „eingespielt“ pushen.
 
 ## Tech-Stack
 
