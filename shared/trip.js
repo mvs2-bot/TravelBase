@@ -42,7 +42,7 @@
     const clone = v => JSON.parse(JSON.stringify(v));
     const planState = {}, planGap = {};
     /* Möglicher Ablauf als Konfigurator (nur der erste Ablauf einer Reise mit Etappen-Nächten) */
-    const cfgFor = p => !!(window.TBPlanner && TBPlanner.ready && TBPlanner.cfgOn && TBPlanner.cfgOn() && p === (DATA.plans || [])[0]);
+    const cfgFor = p => canEdit() && !!(window.TBPlanner && TBPlanner.ready && TBPlanner.cfgOn && TBPlanner.cfgOn() && p === (DATA.plans || [])[0]);
 
     /* ---------- Laden ---------- */
     function gate(html) { const g = $('#tbGate'); g.innerHTML = html; g.hidden = !html; }
@@ -83,6 +83,11 @@
         }
         applyChosenStart(RES.trip);
         applyLegs();
+        /* Gäste: Startansicht des Ablaufs aus den Etappen (Tage + Orte, ohne Ideen, Buchungen und Notizen –
+           die Datenbank liefert Gästen ohnehin nur Etappen, Strecken und Zeitraum, travelbase_load_trip) */
+        const m = DATA.meta || {};
+        if (!canEdit() && !(DATA.plans || []).length && m.start && window.TBPlanner && TBPlanner.legs && TBPlanner.legs(DATA.places || {}, m.start).on)
+            DATA.plans = [{ id: 'ablauf', title: ABLAUF, rows: [], guest: true }];
     }
     /* Etappen (Nächte je Stopp, shared/planner.js): Daten der Stopps für Karte/Popups; ohne festes Ende ergibt
        die Summe der Nächte das Reiseende */
@@ -188,7 +193,8 @@
     function sections() {
         const s = [];
         /* Etappen ganz oben: dort wird die Reise geplant (Inhalt aus shared/planner.js) */
-        if (DATA.places && window.TBPlanner && TBPlanner.mountStops && (Object.keys(DATA.places).length || canEdit())) s.push({ id: 'stops', icon: ic('route'), label: 'Etappen', tab: true });
+        /* Gäste sehen den Etappenplaner nicht (nur Route, Karte und Ablauf) */
+        if (canEdit() && DATA.places && window.TBPlanner && TBPlanner.mountStops) s.push({ id: 'stops', icon: ic('route'), label: 'Etappen', tab: true });
         if (DATA.places) s.push({ id: 'mapview', icon: ic('map'), label: 'Karte', tab: true });
         (DATA.plans || []).forEach(p => s.push({ id: p.id, icon: ic('calendar'), label: ABLAUF, tab: true }));
         /* Unterkünfte (eigener Bereich): wenn Daten da sind (Array oder Gruppen wie { th: [], sl: [] })
@@ -417,7 +423,7 @@
     }
     /* Stopp-Liste neben der Karte (Desktop: Split-View) + Distanz im Kopf */
     function renderStopPanel() {
-        if (window.TBPlanner && TBPlanner.mountStops && DATA.places) TBPlanner.mountStops(RAW.places || {});
+        if (canEdit() && window.TBPlanner && TBPlanner.mountStops && DATA.places) TBPlanner.mountStops(RAW.places || {});
     }
     /* Start-Ausschnitt erst setzen, wenn die Karte sichtbar ist – sonst rechnet Leaflet
        mit 0 Pixeln Größe und zoomt viel zu weit hinein.
@@ -543,13 +549,15 @@
         const list = CFG && planGap[p.id] ? items.filter(x => x.c && x.c.gap) : items;
         const html = list.map(x => PL.ablaufHtml(x.v ? {
             virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
-            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: CFG ? '' : PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', iso: x.v.iso, cfg: x.c || null
+            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: CFG || !canEdit() ? '' : PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', ro: !canEdit(), iso: x.v.iso, cfg: x.c || null
         } : {
             attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: /^\d{4}-\d{2}-\d{2}$/.test(x.r.from || '') ? fmtD(x.r.from) : x.r.date, who: whoBadge(x.r),
             regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: CFG ? '' : PL.ablaufIdeas(names(x.r.focus), shown), cfg: x.c || null,
             transport: [x.r.transport, ...(Array.isArray(x.r.extra) ? x.r.extra : [])], hotel: x.r.hotel, edit: edit(p.rows.indexOf(x.r))
         }));
         /* Region-Spalte nur, wenn es überhaupt Regionen gibt */
+        /* Gäste: nur Tag, Datum, Region und Ort (keine Spalten für Programm, Transport, Unterkunft) */
+        tbody.closest('table').classList.toggle('ab-ro', !canEdit());
         tbody.closest('table').classList.toggle('has-go', CFG && !!(PL.canEdit && PL.canEdit()));
         tbody.closest('table').classList.toggle('no-reg', !(RGN() ? RGN().regionList().length : p.rows.some(r => (r.regions || []).length)));
         const none = CFG && planGap[p.id] && items.length ? 'Keine Lücken – alles geplant und gebucht.' : p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.';

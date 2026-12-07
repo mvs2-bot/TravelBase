@@ -119,7 +119,8 @@
     }
 
     function buildBar() {
-        const want = ALL_TABS.filter(t => t[0] !== 'stops' || hasStops());
+        /* Etappen/Infos nur, wenn die Seite den Bereich hat (Gäste: Start · Karte · Route) */
+        const want = ALL_TABS.filter(t => (t[0] !== 'stops' && t[0] !== 'misc') || !!document.querySelector(`.pop-btn[data-t="${t[0]}"]`));
         if (bar.dataset.n === String(want.length)) return;
         TABS = want;
         bar.dataset.n = String(want.length);

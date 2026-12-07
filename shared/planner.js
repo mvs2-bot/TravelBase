@@ -2610,12 +2610,14 @@
         if (c) return ablaufCfg(o, dnB, attrs, c);
         if (o.virt) {
             const add = o.add ? `data-pl="row-add" data-plan="${esc(o.add)}" data-iso="${esc(o.iso)}"` : '';
+            /* nur lesen (Gäste): Tag wie ein normaler Eintrag, ohne „Noch nichts geplant“ */
+            const ro = o.ro ? ' ab-ro' : '';
             return {
-                row: `<tr class="row ab-virt${o.today ? ' today-row' : ''}" ${attrs}>
+                row: `<tr class="row ab-virt${ro}${o.today ? ' today-row' : ''}" ${attrs}>
                 <td>${dnB}<div class="dt">${esc(o.date)}</div></td><td>${o.regions || ''}</td>
                 <td><div class="tt">${esc(o.title || 'Reisetag')}</div></td>
-                <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : '<span class="note">Noch nichts geplant.</span>'}</td><td></td><td></td><td class="ab-go-td"></td></tr>`,
-                card: `<div class="card ab-virt" ${attrs}>
+                <td>${o.ideas || ''}${add ? `<button type="button" class="ab-plan" ${add}>${ic('plus')}Tag planen</button>` : (o.ro ? '' : '<span class="note">Noch nichts geplant.</span>')}</td><td></td><td></td><td class="ab-go-td"></td></tr>`,
+                card: `<div class="card ab-virt${ro}${o.today ? ' today-card' : ''}" ${attrs}>
                 <div class="ab-vline">${dnB}<span class="card-date">${esc(o.date)}</span><b>${esc(o.title || 'Reisetag')}</b>${add ? `<button type="button" class="ab-plan ic-only" ${add} aria-label="Tag planen" title="Tag planen">${ic('plus')}</button>` : ''}</div>${o.ideas || ''}</div>`
             };
         }

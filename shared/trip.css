@@ -482,6 +482,9 @@ body.tb-loading .pane.on { display: none; }
 #planPanes th:nth-child(5) { width: 20%; }
 #planPanes th:nth-child(6) { width: 18%; }
 #planPanes table.no-reg th:nth-child(2), #planPanes table.no-reg td:nth-child(2) { display: none; }
+/* Gäste (nur lesen, trip.js renderPlan): Tag, Datum, Region und Ort – ohne Programm/Transport/Unterkunft */
+#planPanes table.ab-ro th:nth-child(n+4), #planPanes table.ab-ro td:nth-child(n+4) { display: none; }
+#planPanes table.ab-ro th:nth-child(3) { width: auto; }
 #planPanes td { overflow-wrap: anywhere; }
 #planPanes td:first-child { overflow-wrap: normal; }
 #planPanes .dt { white-space: nowrap; }
@@ -1400,6 +1403,10 @@ tr.ab-virt td, .card.ab-virt { color: var(--mute); }
 tr.ab-virt .tt, .card.ab-virt .card-title { color: var(--text); font-weight: 500; }
 .card.ab-virt { background: transparent; border: 1.5px dashed var(--line); box-shadow: none; }
 tr.ab-virt { background: color-mix(in srgb, var(--well) 45%, transparent); }
+/* nur lesen (Gäste): Etappen-Tage wie normale Einträge, nicht gestrichelt */
+tr.ab-virt.ab-ro { background: none; }
+tr.ab-virt.ab-ro td { color: var(--text); }
+.card.ab-virt.ab-ro { background: var(--card); border: 1px solid var(--line); }
 .ab-plan { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 3px 10px; min-height: 28px; border: 0; border-radius: 999px; background: var(--p1-soft); color: var(--p1); font: inherit; font-size: var(--fs-s); font-weight: 600; cursor: pointer; }
 .ab-plan .ic { width: 13px; height: 13px; }
 .ab-ideas { display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; font-size: var(--fs-xs); color: var(--mute); line-height: 1.35; }
