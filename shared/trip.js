@@ -205,7 +205,8 @@
         if (stN || (canEdit() && !past && (DATA.plans || (DATA.places && window.TBPlanner && TBPlanner.mountStops)))) s.push({ id: 'acc', icon: ic('bed'), label: 'Unterkünfte', tab: true });
         /* Anwesenheit: alte Reisen mit calendar; sonst automatisch, sobald Etappen Nächte und Reisende haben */
         const legsOn = Object.values(DATA.places || {}).some(p => p && p.num != null && p.nights != null);
-        if ((DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
+        /* Gäste bekommen Reisende nur für die Punktfarben, nicht die Anwesenheit */
+        if (canEdit() && (DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
         /* Ideenspeicher je Ort (shared/ideas.js, enthält auch die früheren „Möglichen Aktivitäten“): eingeschaltet über
            "activities": true (Vorgabe in derive()), nur Admins und Mitreisende, Gäste nie */
         if (DATA.activities && canEdit()) s.push({ id: 'ideas', icon: ic('bulb'), label: 'Ideenspeicher' });
@@ -215,7 +216,7 @@
         /* Ausgaben & Kosten (shared/budget.js): nur Admins und Mitreisende, Gäste nie */
         if (canEdit() && window.TBPack) s.push({ id: 'pack', icon: ic('backpack'), label: 'Packliste & Gewicht' });
         if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Ausgaben & Kosten' });
-        if ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
+        if ((DATA.persons || []).some(p => p.start) || (canEdit() && legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans)) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
         if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
         /* Sonstige Buchungen (Aktivitäten, Tickets …, shared/planner.js): nur Admins und Mitreisende, Daten im Abschnitt member */
         if (canEdit() && window.TBPlanner && TBPlanner.renderOthers) s.push({ id: 'others', icon: ic('ticket'), label: 'Sonstige Buchungen' });
@@ -682,11 +683,12 @@
         }
         if (PLR() && (DATA.climate || ROLE === 'admin')) PLR().renderClimate({ title: $('#climateTitle'), note: $('#climateNote'), body: $('#climateBody'), cards: $('#climateCards') });
         else if (DATA.climate) {
-            const c = DATA.climate;
+            /* Gäste (ohne planner-content.js): Objekt { title, note, rows } oder alte Form als Array */
+            const c = DATA.climate, rows = (Array.isArray(c) ? c : c.rows || []).filter(Array.isArray);
             if (c.title) $('#climateTitle').textContent = c.title;
             if (c.note) $('#climateNote').textContent = c.note;
-            $('#climateBody').innerHTML = c.rows.map(r => `<tr><td><strong>${esc(r[0])}</strong></td>${r.slice(1).map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
-            $('#climateCards').innerHTML = c.rows.map(r => `
+            $('#climateBody').innerHTML = rows.map(r => `<tr><td><strong>${esc(r[0])}</strong></td>${r.slice(1).map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+            $('#climateCards').innerHTML = rows.map(r => `
                 <div class="climate-card">
                     <div class="climate-card-title">${esc(r[0])} <span style="font-weight:normal;color:var(--mute);font-size:.75rem">· ${esc(r[1])}</span></div>
                     <div class="climate-card-grid">
@@ -895,7 +897,7 @@
             }
             tiles[p.id] = { text: `${n} Tage` };
         });
-        if ((DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} Personen` };
+        if (canEdit() && (DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} Personen` };
         if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.otherStats && SECTIONS.some(x => x.id === 'others')) {
             const o = TBPlanner.otherStats();
@@ -910,7 +912,7 @@
             const g = TBPlanner.legs(RAW.places || {}), n = Object.values(P).filter(p => p && p.num != null).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
             tiles.stops = { text: g.on ? `${n} Stopps · ${g.total} ${g.total === 1 ? 'Nacht' : 'Nächte'}` : n ? `${n} Stopps` : 'Noch leer' };
         }
-        if (DATA.climate) tiles.climate = { text: `${(DATA.climate.rows || []).length} Orte` };
+        if (DATA.climate) tiles.climate = { text: `${(Array.isArray(DATA.climate) ? DATA.climate : DATA.climate.rows || []).length} Orte` };
         if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} Hinweise` };
         const people = (DATA.persons || []).map(p => p.name).join(', ');
         TBTripMobile.setData({ flags: TRIP_FLAGS, past, maybe: TRIP_MAYBE, today, route, tiles, people });
