@@ -11,7 +11,7 @@
    Suche & Filter: Lupe im Kopf (am Handy klappt sie das Suchfeld auf, ab 768 px steht es immer offen), Chips Alle · Offen · Eingepackt mit Anzahl,
    Knopf „Filter“ (.pk-fbtn) klappt .pk-fpanel auf: Vorbereitung · Gewicht · Packort · Kategorie (· Person); aktive Filter als Chips (.pk-x),
    Gruppierung Nach Kategorie / Nach Packort (.pk-seg). Suche in Name + Kategorie, Treffer markiert. Filter + Gruppierung je Gerät in
-   localStorage['tb_pack_filter'], die Suche nicht. Tippen zeichnet nur .pk-filter/.pk-list neu (Fokus bleibt).
+   localStorage['tb_pack_filter'], die Suche nicht. Kategorien und Einträge alphabetisch (Packorte in fester Reihenfolge LOCS). Tippen zeichnet nur .pk-filter/.pk-list neu (Fokus bleibt).
    Spalten aus Migration travelbase_packlist_status: weight_rough (Gewicht nur geschätzt → „≈“), prep have|buy|bought (Vorbereitung,
    Pille .pk-pp schaltet weiter), maybe (Unsicher: zählt extra, nicht im Gewicht; Einpacken macht es sicher, „Alle einpacken“ lässt es aus).
    Reiter „Alle Personen“ (cur = '*', ab 2 Personen): Überblick (Karten je Person, Gewicht je Person & Packort, Kategorien) ·
@@ -253,14 +253,17 @@
             <td class="r">${gram(i, +i.weight || 0)}</td><td class="r pk-tot">${gram(i, wt(i))}</td>
             <td class="sw-acts"><button class="icon-act sw-edit" type="button" data-pk="edit" data-id="${esc(i.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-pk="del" data-id="${esc(i.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></td></tr>`;
     const otherHtml = i => `<tr class="pk-other"><td class="c">${ic('users')}</td><td><strong>${hl(i.name)}</strong><span class="pk-badge">trägt ${esc(pName(i.person))}</span></td><td colspan="3" class="pk-mute">nicht einpacken</td><td class="r">${gram(i, +i.weight || 0)}</td><td class="r pk-mute">–</td><td></td></tr>`;
+    /* alphabetisch (deutsch, ohne Groß/Klein), damit alle Personen dieselbe Reihenfolge sehen */
+    const abc = (a, b) => String(a || '').localeCompare(String(b || ''), 'de', { sensitivity: 'base', numeric: true });
+    const byName = (a, b) => abc(a.name, b.name);
     function listHtml(mine, others, all) {
-        const vis = mine.filter(i => pass(i)), g = F.grp === 'loc' ? 'loc' : 'cat';
-        const groups = g === 'loc' ? [...new Set([...LOCS, ...vis.map(i => i.loc)])].filter(l => vis.some(i => i.loc === l)) : [...new Set(vis.map(i => i.cat))];
+        const vis = mine.filter(i => pass(i)).sort(byName), g = F.grp === 'loc' ? 'loc' : 'cat';
+        const groups = g === 'loc' ? [...new Set([...LOCS, ...vis.map(i => i.loc)])].filter(l => vis.some(i => i.loc === l)) : [...new Set(vis.map(i => i.cat))].sort(abc);
         /* Gemeinsames der anderen wird nicht eingepackt: nur ohne Status-/Packort-/Vorbereitungs-Filter, Suche und Kategorie gelten */
         const oth = !F.st && !F.loc && !keyOn('prep') && !keyOn('w') ? others.filter(i => qOk(i) && (!F.cat || i.cat === F.cat)) : [];
         if (!vis.length && !oth.length) return `<p class="note pk-none">Keine Gegenstände passen zur Suche bzw. zum Filter.</p>`;
         const tbody = groups.map(c => `<tr><td colspan="8" class="pack-table-cat">${esc(c)}</td></tr>` + vis.filter(i => i[g] === c).map(i => rowHtml(i, all)).join('')).join('')
-            + (oth.length ? `<tr><td colspan="8" class="pack-table-cat">Gemeinsam – tragen andere</td></tr>` + oth.map(otherHtml).join('') : '');
+            + (oth.length ? `<tr><td colspan="8" class="pack-table-cat">Gemeinsam – tragen andere</td></tr>` + oth.sort(byName).map(otherHtml).join('') : '');
         return `<div class="tw pk-table"><table><thead><tr><th class="c">Packen</th><th>Gegenstand</th><th>${v3 ? 'Vorbereitung' : 'Gewichtstyp'}</th><th>Packort</th><th class="c">Anzahl</th><th class="r">Stk (g)</th><th class="r">Gesamt (g)</th><th class="c">Aktionen</th></tr></thead><tbody>${tbody}</tbody></table></div>`;
     }
     function panelHtml(list) {
@@ -341,9 +344,9 @@
         } else if (view === 'list') {
             body = list.length ? `<div class="box"><div class="pk-filter">${filterHtml(list)}</div><div class="pk-list">${listHtml(list, [], true)}</div></div>` : '';
         } else {
-            const cats = [...new Set(buyList.map(i => i.cat))], open = buyList.filter(i => prepOf(i) === 'buy').length;
+            const cats = [...new Set(buyList.map(i => i.cat))].sort(abc), open = buyList.filter(i => prepOf(i) === 'buy').length;
             body = `<div class="box"><h2>${ic('wallet')}Einkaufsliste</h2><p class="note">${open} noch zu besorgen · ${buyList.length - open} gekauft. Abhaken = gekauft. Auf „Besorgen“ setzt du Gegenstände in der Packliste der Person.</p>
-                ${buyList.length ? cats.map(ct => `<div class="pk-buy-cat">${esc(ct)}</div>` + buyList.filter(i => i.cat === ct).sort((a, b) => (prepOf(a) === 'bought') - (prepOf(b) === 'bought')).map(i => `<label class="pk-buy${prepOf(i) === 'bought' ? ' done' : ''}"><input type="checkbox" class="pack-check" data-pk="bought" data-id="${esc(i.id)}"${prepOf(i) === 'bought' ? ' checked' : ''}${can ? '' : ' disabled'}><span class="pk-buy-n">${esc(i.name)}${(+i.qty || 1) > 1 ? ` ×${+i.qty}` : ''}</span>${pDot(i.person)}</label>`).join('')).join('') : '<p class="note pk-none">Nichts zu besorgen.</p>'}</div>`;
+                ${buyList.length ? cats.map(ct => `<div class="pk-buy-cat">${esc(ct)}</div>` + buyList.filter(i => i.cat === ct).sort((a, b) => (prepOf(a) === 'bought') - (prepOf(b) === 'bought') || byName(a, b)).map(i => `<label class="pk-buy${prepOf(i) === 'bought' ? ' done' : ''}"><input type="checkbox" class="pack-check" data-pk="bought" data-id="${esc(i.id)}"${prepOf(i) === 'bought' ? ' checked' : ''}${can ? '' : ' disabled'}><span class="pk-buy-n">${esc(i.name)}${(+i.qty || 1) > 1 ? ` ×${+i.qty}` : ''}</span>${pDot(i.person)}</label>`).join('')).join('') : '<p class="note pk-none">Nichts zu besorgen.</p>'}</div>`;
         }
         root.style.setProperty('--pc', 'var(--p1)'); root.classList.remove('pk-c');
         root.innerHTML = `<div class="box pk-box">${tabsHtml(ps)}
