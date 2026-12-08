@@ -2155,6 +2155,15 @@ button.bd-nobody { width: 100%; border: 0; font: inherit; text-align: left; curs
 .pk-limit small .ic { width: 14px; height: 14px; }
 .pk-cat { margin-bottom: 8px; }
 .pk-cat .pk-limit-bar i { background: var(--pc, var(--p1)); }
+.pk-cat .pk-cat-st { display: flex; }
+.pk-cat .pk-cat-st i { flex: none; border-radius: 0; }
+.pk-cat .pk-cat-st i:first-child { border-radius: 999px 0 0 999px; }
+.pk-cat .pk-cat-st i:last-child { border-radius: 0 999px 999px 0; }
+.pk-cat .pk-cat-st i:only-child { border-radius: 999px; }
+.pk-cat:has(.pk-cat-who) { margin-bottom: 12px; }
+.pk-cat-who { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; font-size: var(--fs-2xs); color: var(--mute); font-variant-numeric: tabular-nums; }
+.pk-cat-who span { display: inline-flex; align-items: center; gap: 5px; }
+.pk-cat-who span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--wc); }
 .pk-badge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: var(--fs-2xs); font-weight: 600; color: var(--p1); background: var(--p1-soft); border-radius: 999px; padding: 1px 7px; vertical-align: 1px; white-space: nowrap; }
 .pk-badge .ic { width: 12px; height: 12px; }
 .pk-other td { color: var(--mute); }

@@ -319,7 +319,15 @@
         const catW = [...new Set(list.map(i => i.cat))].map(c => ({ c, g: list.filter(i => i.cat === c && w(i)).reduce((s, i) => s + wt(i), 0) })).filter(x => x.g).sort((a, b) => CS === 'abc' ? abc(a.c, b.c) : b.g - a.g);
         const maxW = Math.max(1, ...catW.map(x => x.g)), sum = catW.reduce((s, x) => s + x.g, 0) || 1;
         const seg = `<span class="pk-seg" role="group" aria-label="Sortierung">${[['w', 'Nach Gewicht'], ['abc', 'A–Z']].map(([k, l]) => `<button type="button" class="${CS === k ? 'on' : ''}" aria-pressed="${CS === k}" data-pk="catsort" data-v="${k}">${l}</button>`).join('')}</span>`;
-        return catW.length ? `<div class="box"><div class="mh"><h2>${ic('pie')}${title}</h2>${seg}</div><p class="note">${note}</p>${catW.map(x => `<div class="pk-cat"><div class="pk-limit-top"><b>${esc(x.c)}</b><span>${kg(x.g)} · ${Math.round(x.g / sum * 100)} %</span></div><div class="pk-limit-bar"><i style="width:${(x.g / maxW * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : '';
+        /* „Alle Personen“: Balken je Person eingefärbt (Farbe der Reisenden), darunter kg je Person */
+        const ps = useAll ? people() : [], pc = p => col(p.color, 'var(--p1)');
+        const bar = x => {
+            if (!useAll) return `<div class="pk-limit-bar"><i style="width:${(x.g / maxW * 100).toFixed(1)}%"></i></div>`;
+            const per = ps.map(p => ({ p, g: list.filter(i => i.cat === x.c && i.person === p.key && w(i)).reduce((t, i) => t + wt(i), 0) })).filter(y => y.g);
+            return `<div class="pk-limit-bar pk-cat-st">${per.map(y => `<i style="width:${(y.g / maxW * 100).toFixed(2)}%;background:${pc(y.p)}" title="${esc(y.p.name || y.p.key)}: ${kg(y.g)}"></i>`).join('')}</div>
+                <div class="pk-cat-who">${per.map(y => `<span style="--wc:${pc(y.p)}">${esc(y.p.name || y.p.key)} ${kg(y.g)}</span>`).join('')}</div>`;
+        };
+        return catW.length ? `<div class="box"><div class="mh"><h2>${ic('pie')}${title}</h2>${seg}</div><p class="note">${note}</p>${catW.map(x => `<div class="pk-cat"><div class="pk-limit-top"><b>${esc(x.c)}</b><span>${kg(x.g)} · ${Math.round(x.g / sum * 100)} %</span></div>${bar(x)}</div>`).join('')}</div>` : '';
     };
     const tabsHtml = ps => ps.length > 1 ? `<div class="sub-tabs pk-people"><button class="tab pk-all${cur === ALL ? ' on' : ''}" type="button" data-pk="person" data-k="${ALL}"><span>${ic('grid')}</span>Alle</button>${ps.map(x => `<button class="tab${x.key === cur ? ' on' : ''}" type="button" data-pk="person" data-k="${esc(x.key)}"><span>${ic('backpack')}</span>${esc(x.name || x.key)}</button>`).join('')}</div>` : '';
 
