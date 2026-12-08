@@ -412,7 +412,8 @@
     function editItem(it) {
         const P = PL(); if (!P || !editable()) return;
         const u = P.ui, ps = people(), isNew = !it, x = it || { cat: (items.filter(i => i.person === cur).slice(-1)[0] || {}).cat || CATS[0], type: 'Basis', loc: 'Aufgabegepäck', qty: 1, weight: '', shared: false, person: cur, weight_rough: false, prep: 'have', maybe: false };
-        const catList = [...new Set([...items.map(i => i.cat), ...CATS])].filter(Boolean).sort(abc);
+        /* Vorschläge: in der Reise benutzte Kategorien; nur bei leerer Packliste die Vorgabe CATS */
+        const used = [...new Set(items.map(i => i.cat).filter(Boolean))], catList = (used.length ? used : CATS).slice().sort(abc);
         P.sheet({
             title: isNew ? 'Neuer Gegenstand' : 'Gegenstand bearbeiten', submit: isNew ? 'Hinzufügen' : 'Speichern',
             body: u.field('Name', u.inp('name', x.name, 'required maxlength="120" placeholder="z. B. Regenjacke"'))
