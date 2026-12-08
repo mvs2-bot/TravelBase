@@ -11,7 +11,8 @@
    Suche & Filter: Lupe im Kopf (am Handy klappt sie das Suchfeld auf, ab 768 px steht es immer offen), Chips Alle · Offen · Eingepackt mit Anzahl,
    Knopf „Filter“ (.pk-fbtn) klappt .pk-fpanel auf: Vorbereitung · Gewicht · Packort · Kategorie (· Person); aktive Filter als Chips (.pk-x),
    Gruppierung Nach Kategorie / Nach Packort (.pk-seg). Suche in Name + Kategorie, Treffer markiert. Filter + Gruppierung je Gerät in
-   localStorage['tb_pack_filter'], die Suche nicht. Kategorien und Einträge alphabetisch (Packorte in fester Reihenfolge LOCS). Tippen zeichnet nur .pk-filter/.pk-list neu (Fokus bleibt).
+   localStorage['tb_pack_filter'], die Suche nicht. Kategorien und Einträge alphabetisch (Packorte in fester Reihenfolge LOCS).
+   „Gewicht je Kategorie“: Umschalter Nach Gewicht / A–Z, je Gerät in localStorage['tb_pack_catsort']. Tippen zeichnet nur .pk-filter/.pk-list neu (Fokus bleibt).
    Spalten aus Migration travelbase_packlist_status: weight_rough (Gewicht nur geschätzt → „≈“), prep have|buy|bought (Vorbereitung,
    Pille .pk-pp schaltet weiter), maybe (Unsicher: zählt extra, nicht im Gewicht; Einpacken macht es sicher, „Alle einpacken“ lässt es aus).
    Reiter „Alle Personen“ (cur = '*', ab 2 Personen): Überblick (Karten je Person, Gewicht je Person & Packort, Kategorien) ·
@@ -205,13 +206,14 @@
        (· Person in „Alle Personen“) auf; aktive Filter als Chips (antippen entfernt). Gruppierung nach Kategorie oder Packort. */
     const FK = 'tb_pack_filter', AK = 'tb_pack_all';
     const F = { st: '', prep: '', w: '', loc: '', cat: '', who: '', grp: 'cat', q: '', open: false, fo: false };
-    let AV = 'sum';
+    let AV = 'sum', CS = 'w';                          /* CS: „Gewicht je Kategorie“ nach Gewicht (w) oder A–Z (abc), localStorage['tb_pack_catsort'] */
     try {
         const o = JSON.parse(localStorage.getItem(FK)) || {};
         if (o.st === 'open' || o.st === 'packed') F.st = o.st;
         ['prep', 'w', 'loc', 'cat'].forEach(k => { F[k] = String(o[k] || ''); });
         if (o.grp === 'loc') F.grp = 'loc';
         const a = localStorage.getItem(AK); if (a === 'list' || a === 'buy') AV = a;
+        if (localStorage.getItem('tb_pack_catsort') === 'abc') CS = 'abc';
     } catch (e) { /* ohne Speicher */ }
     const saveF = () => { try { localStorage.setItem(FK, JSON.stringify({ st: F.st, prep: F.prep, w: F.w, loc: F.loc, cat: F.cat, grp: F.grp })); } catch (e) { /* Speicher voll/gesperrt */ } };
     const needle = () => F.q.trim().toLowerCase();
@@ -314,9 +316,10 @@
     const stat = (val, lbl, cls) => `<div${cls ? ` class="${cls}"` : ''}><span class="pack-stat-val">${val}</span><div class="pack-stat-lbl">${lbl}</div></div>`;
     const catBox = (list, title, note, useAll) => {
         const w = i => useAll ? !maybe(i) : i.packed && !maybe(i);
-        const catW = [...new Set(list.map(i => i.cat))].map(c => ({ c, g: list.filter(i => i.cat === c && w(i)).reduce((s, i) => s + wt(i), 0) })).filter(x => x.g).sort((a, b) => b.g - a.g);
+        const catW = [...new Set(list.map(i => i.cat))].map(c => ({ c, g: list.filter(i => i.cat === c && w(i)).reduce((s, i) => s + wt(i), 0) })).filter(x => x.g).sort((a, b) => CS === 'abc' ? abc(a.c, b.c) : b.g - a.g);
         const maxW = Math.max(1, ...catW.map(x => x.g)), sum = catW.reduce((s, x) => s + x.g, 0) || 1;
-        return catW.length ? `<div class="box"><h2>${ic('pie')}${title}</h2><p class="note">${note}</p>${catW.map(x => `<div class="pk-cat"><div class="pk-limit-top"><b>${esc(x.c)}</b><span>${kg(x.g)} · ${Math.round(x.g / sum * 100)} %</span></div><div class="pk-limit-bar"><i style="width:${(x.g / maxW * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : '';
+        const seg = `<span class="pk-seg" role="group" aria-label="Sortierung">${[['w', 'Nach Gewicht'], ['abc', 'A–Z']].map(([k, l]) => `<button type="button" class="${CS === k ? 'on' : ''}" aria-pressed="${CS === k}" data-pk="catsort" data-v="${k}">${l}</button>`).join('')}</span>`;
+        return catW.length ? `<div class="box"><div class="mh"><h2>${ic('pie')}${title}</h2>${seg}</div><p class="note">${note}</p>${catW.map(x => `<div class="pk-cat"><div class="pk-limit-top"><b>${esc(x.c)}</b><span>${kg(x.g)} · ${Math.round(x.g / sum * 100)} %</span></div><div class="pk-limit-bar"><i style="width:${(x.g / maxW * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : '';
     };
     const tabsHtml = ps => ps.length > 1 ? `<div class="sub-tabs pk-people"><button class="tab pk-all${cur === ALL ? ' on' : ''}" type="button" data-pk="person" data-k="${ALL}"><span>${ic('grid')}</span>Alle</button>${ps.map(x => `<button class="tab${x.key === cur ? ' on' : ''}" type="button" data-pk="person" data-k="${esc(x.key)}"><span>${ic('backpack')}</span>${esc(x.name || x.key)}</button>`).join('')}</div>` : '';
 
@@ -449,6 +452,7 @@
         else if (a === 'prep') { if (it) update(it, { prep: PNEXT[prepOf(it)] }); }
         else if (a === 'person') { cur = b.dataset.k; render(); }
         else if (a === 'goloc') { cur = b.dataset.k; F.loc = b.dataset.v; saveF(); render(); }
+        else if (a === 'catsort') { CS = b.dataset.v === 'abc' ? 'abc' : 'w'; try { localStorage.setItem('tb_pack_catsort', CS); } catch (x) { /* Speicher gesperrt */ } render(); }
         else if (a === 'av') { AV = b.dataset.v; try { localStorage.setItem(AK, AV); } catch (x) { /* Speicher gesperrt */ } render(); }
         else if (a === 'qty') { if (it) update(it, { qty: Math.max(1, (+it.qty || 1) + +b.dataset.d) }); }
         else if (a === 'edit') { if (it) editItem(it); }
