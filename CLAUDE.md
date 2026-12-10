@@ -128,3 +128,8 @@ Module greifen defensiv aufeinander zu (`window.tbIcon ? tbIcon(n) : ''`), weil 
 - **Keine Secrets im Repo.** `shared/config.js` ist auf GitHub Pages öffentlich: dort steht nur URL + Publishable Key (`sb_publishable_…`). Niemals `secret`/`service_role`-Keys, Passwörter, Tokens oder echte Reise-/Personendaten in Dateien, Kommentare oder Workflows schreiben. Für die Action ggf. Repo-Secrets `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY`.
 - Seiten tragen `noindex, nofollow`.
 - Barrierefreiheit: Overlays mit Klasse `open` über `TBTripMobile.a11yOverlay(el, label, close)` (Dialog-Rolle, Fokus hinein, Escape, Fokus zurück; `#navPopover` automatisch). `prefers-reduced-motion` schaltet in `trip.css` und `index.html` alle Animationen/View Transitions ab.
+
+## Anzeigearten (Handy · Tablet · Desktop)
+- Verbindlich für jede Änderung: `mvs2-bot.github.io/docs/ANZEIGEARTEN.md`. Handy < 768 px · Tablet = iPad Pro hoch und quer (Touch) · Desktop = MacBook (wenig Höhe) und QHD-Monitor (viel Breite, Inhalt begrenzen).
+- Layout nach Breite (`768` / `1024` / `1600 px`), Bedienung nach Eingabe: `(pointer: coarse)` → Tippflächen ≥ 44 px, nichts nur per Hover; Hover-Effekte nur bei `(hover: hover) and (pointer: fine)`.
+- Vor dem Push alle drei prüfen (Playwright): 390×844 · 834×1194 und 1366×1024 mit Touch · 1470×830 und 2560×1440.
