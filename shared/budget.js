@@ -40,8 +40,9 @@
     const filt = { cats: [], person: '', status: '', day: '' }, sort = { k: 'date', dir: -1 };
     /* Rolle „Mitreisend“: sieht nur Ausgaben, an denen sie beteiligt ist (RLS), ändert nur selbst angelegte */
     const trav = () => !!H && H.role === 'traveler';
-    const ownRow = r => !trav() || (!!r && !!H.uid && r.created_by === H.uid);
-    const onlyOwn = () => { const m = 'Du kannst nur Ausgaben ändern, die du selbst eingetragen hast.'; if (TB.hint) TB.hint(m, 'lock'); else alert(m); };
+    /* Mitreisend: Ausgaben ändern, an denen die eigene Person beteiligt ist (bezahlt oder aufgeteilt; wie RLS travelbase_tv_expense_mine) */
+    const ownRow = r => !trav() || (!!r && !!H.person && (r.paid_by === H.person || (Array.isArray(r.split_with) && r.split_with.some(x => x && x.person === H.person))));
+    const onlyOwn = () => { const m = 'Du kannst nur Ausgaben ändern, an denen du beteiligt bist.'; if (TB.hint) TB.hint(m, 'lock'); else alert(m); };
 
     /* ---------- Rechnen ---------- */
     const persons = () => (H && H.persons ? H.persons() : []) || [];

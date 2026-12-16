@@ -44,7 +44,8 @@
     const clone = v => JSON.parse(JSON.stringify(v));
     const planState = {}, planGap = {};
     /* Möglicher Ablauf als Konfigurator (nur der erste Ablauf einer Reise mit Etappen-Nächten) */
-    const cfgFor = p => canEdit() && !!(window.TBPlanner && TBPlanner.ready && TBPlanner.cfgOn && TBPlanner.cfgOn() && p === (DATA.plans || [])[0]);
+    /* Konfigurator auch für Mitreisende (bearbeiten nur Tage ihrer Etappen, TBPlanner.canDay) */
+    const cfgFor = p => canSee() && !!(window.TBPlanner && TBPlanner.ready && TBPlanner.cfgOn && TBPlanner.cfgOn() && p === (DATA.plans || [])[0]);
 
     /* ---------- Laden ---------- */
     function gate(html) { const g = $('#tbGate'); g.innerHTML = html; g.hidden = !html; }
@@ -554,7 +555,7 @@
         const list = CFG && planGap[p.id] ? items.filter(x => x.c && x.c.gap) : items;
         const html = list.map(x => PL.ablaufHtml(x.v ? {
             virt: true, attrs: `data-v="${esc(x.v.keys.join(','))}"`, today: x.v.iso === TODAY, dn: `Tag ${x.v.day}`, dnCls, dnStyle,
-            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: CFG || !canEdit() ? '' : PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', ro: !canEdit(), iso: x.v.iso, cfg: x.c || null
+            date: fmtD(x.v.iso), title: x.name, regions: RGN() ? RGN().regionBadges(x.rg) : '', ideas: CFG || !canEdit() ? '' : PL.ablaufIdeas(names(x.v.keys), shown), add: canAdd ? p.id : '', ro: !canSee(), iso: x.v.iso, cfg: x.c || null
         } : {
             attrs: `data-i="${p.rows.indexOf(x.r)}"`, today: isToday(x.r), dn: x.r.day, dnCls, dnStyle, date: /^\d{4}-\d{2}-\d{2}$/.test(x.r.from || '') ? fmtD(x.r.from) : x.r.date, who: whoBadge(x.r),
             regions: RGN() ? RGN().regionBadges(rowRegions(x.r)) : (x.r.regions || []).map(regionBadge).join(' '), title: x.r.title, details: x.r.details, ideas: CFG ? '' : PL.ablaufIdeas(names(x.r.focus), shown), cfg: x.c || null,
@@ -562,8 +563,8 @@
         }));
         /* Region-Spalte nur, wenn es überhaupt Regionen gibt */
         /* Gäste: nur Tag, Datum, Region und Ort (keine Spalten für Programm, Transport, Unterkunft) */
-        tbody.closest('table').classList.toggle('ab-ro', !canEdit());
-        tbody.closest('table').classList.toggle('has-go', CFG && !!(PL.canEdit && PL.canEdit()));
+        tbody.closest('table').classList.toggle('ab-ro', !canSee());
+        tbody.closest('table').classList.toggle('has-go', CFG && canSee());
         tbody.closest('table').classList.toggle('no-reg', !(RGN() ? RGN().regionList().length : p.rows.some(r => (r.regions || []).length)));
         const none = CFG && planGap[p.id] && items.length ? 'Keine Lücken – alles geplant und gebucht.' : p.rows.length ? 'Keine Treffer.' : 'Noch keine Tage im Ablauf.';
         tbody.innerHTML = html.map(h => h.row).join('') || `<tr><td colspan="7">${none}</td></tr>`;

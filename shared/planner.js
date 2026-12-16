@@ -54,6 +54,11 @@
     const myIds = () => { const k = H && H.person; if (!k) return []; const p = persons().find(x => pkey(x) === k); return [k, p && p.name].filter(Boolean); };
     const mine = x => !isTrav() || (!!x && !!H.person && (myIds().includes(x.by) || (Array.isArray(x.who) && x.who.length === 1 && myIds().includes(x.who[0]))));
     const canBook = () => canEdit() || (isTrav() && !!H.person);
+    /* Mitreisend: Etappe mit ihr (who fehlt = alle) und Ablauf-Tage dieser Etappen (Anreise bis Abreise, wie travelbase_tv_days) */
+    const placeMine = k => { const p = k && places()[k]; return !!p && (!Array.isArray(p.who) || p.who.some(x => myIds().includes(x))); };
+    const mineSt = s => mine(s) || (isTrav() && !!H.person && placeMine(s && (s.place || s.focus)));
+    const myDay = iso => { const L = legs(); return !!L.start && ISO.test(iso || '') && L.list.some(g => g.from && g.from <= iso && iso <= g.to && placeMine(g.k)); };
+    const canDay = iso => canEdit() || (isTrav() && !!H.person && myDay(iso));
 
     /* ---------- Speichern ---------- */
     function editable() {
@@ -114,7 +119,7 @@
     async function saveOwn(sec, patch) {
         let r = null;
         for (const k of Object.keys(patch)) {
-            if (!['flights', 'stations', 'others'].includes(k)) throw new Error('„' + k + '“ darfst du nicht ändern.');
+            if (!['flights', 'stations', 'others', 'plans'].includes(k)) throw new Error('„' + k + '“ darfst du nicht ändern.');
             r = await TB.saveOwn(H.tripId, k, patch[k] || [], r ? r.updated_at : sec.updated_at);
         }
         return r;
@@ -790,7 +795,7 @@
             ${persons().length ? `<div class="pl-d-who">${persons().filter(x => !Array.isArray(p.who) || p.who.includes(pkey(x))).map(x => `<span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span>`).join('') || '<span class="note">Niemand ausgewählt</span>'}</div>` : ''}
             <div class="pl-d-secs">
                 ${!edit ? '' : sec('note', 'doc', 'Notizen', '', p.desc ? `<div class="pl-d-note">${note(p.desc)}</div>` : `<p class="note">Keine Notizen${edit ? ' – über „Etappe bearbeiten“ ergänzen' : ''}.</p>`)}
-                ${sec('acc', 'bed', 'Unterkünfte', stayMeta, stayBody, edit && !p.noStay ? `<button type="button" class="link-inline pl-d-add" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(k)}">${ic('plus')}Unterkunft hinzufügen</button>` : '')}
+                ${sec('acc', 'bed', 'Unterkünfte', stayMeta, stayBody, (edit || (isTrav() && editable() && placeMine(k))) && !p.noStay ? `<button type="button" class="link-inline pl-d-add" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(k)}">${ic('plus')}Unterkunft hinzufügen</button>` : '')}
                 ${sec('tr', 'plane', 'Transporte', trs.length ? String(trs.length) : '', trBody || '<p class="note">Kein Transport von oder nach hier eingetragen.</p>')}
             </div>
             <div class="pl-d-acts">
@@ -909,8 +914,8 @@
         const p = byPerson(k), name = String(p ? p.name || pkey(p) : k);
         return `<span class="pl-by" style="--c:${esc(color(p && p.color, 'var(--mute)'))}" title="Gebucht von ${esc(name)}" role="img" aria-label="Gebucht von ${esc(name)}">${esc(name.trim().charAt(0).toUpperCase())}</span>`;
     }
-    const byField = cur => isTrav() ? field('Gebucht von', `<input type="text" value="${esc((byPerson(H.person) || {}).name || H.person || '')}" disabled><small class="note">Du kannst nur eigene Einträge anlegen und ändern.</small>`) : persons().length ? field('Gebucht von', sel('by', cur || '', [['', '– keine Angabe –'], ...persons().map(x => [pkey(x), x.name || pkey(x)]), ...(cur && !byPerson(cur) ? [[cur, cur]] : [])])) : '';
-    const bySave = (f, o) => { if (isTrav()) { if (H.person) o.by = H.person; return; } if (f.elements.by) setOpt(o, 'by', val(f, 'by')); };
+    const byField = cur => isTrav() ? field('Gebucht von', `<input type="text" value="${esc((byPerson(cur || H.person) || {}).name || cur || H.person || '')}" disabled><small class="note">Neue Einträge trägst du als „gebucht von dir“ ein; ändern kannst du deine Einträge und Unterkünfte an deinen Etappen.</small>`) : persons().length ? field('Gebucht von', sel('by', cur || '', [['', '– keine Angabe –'], ...persons().map(x => [pkey(x), x.name || pkey(x)]), ...(cur && !byPerson(cur) ? [[cur, cur]] : [])])) : '';
+    const bySave = (f, o) => { if (isTrav()) { if (H.person && !o.by) o.by = H.person; return; } if (f.elements.by) setOpt(o, 'by', val(f, 'by')); };
     /* Reisezeitraum (nur Admins): Beginn (und optional ein festes Ende). Die Vorlage kann das Setzen übernehmen
        (Vielleicht-Reise mit gewähltem Startdatum → H.setStart), sonst steht es in meta.start / meta.end. */
     /* gespeicherte UTC-Zeit → Wert für <input type="datetime-local"> (Ortszeit des Geräts) */
@@ -1780,6 +1785,8 @@
         accPane = pane;
         if (!canEdit() && !isTrav()) return renderAccGuest(pane);
         const gs = groups(), all = allStations(), edit = canBook(), L = legs();
+        /* „Eintragen“ je Etappe: Mitreisend nur an Etappen, bei denen sie dabei ist */
+        const legOk = k => edit && (!isTrav() || placeMine(k));
         const booked = all.filter(s => S.status(s) === 'booked').length, open = all.filter(s => S.status(s) === 'open').length;
         const warn = warnings(), gp = gaps();
         const q = accFilter.q.toLowerCase();
@@ -1809,7 +1816,7 @@
                 <div class="bk-row">
                     <span class="bk-ic">${ic('bed')}</span>
                     <div class="bk-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>
-                    ${(edit && mine(s)) || details.trim() ? `<div class="pl-acts">${details.trim() ? detBtn() : ''}${edit && mine(s) ? `
+                    ${(edit && mineSt(s)) || details.trim() ? `<div class="pl-acts">${details.trim() ? detBtn() : ''}${edit && mineSt(s) ? `
                         <button type="button" data-pl="acc-edit" data-g="${esc(g.id)}" data-i="${i}" aria-label="Bearbeiten: ${esc(S.name(s))}">${ic('pencil')}</button>
                         ${drag ? `<button type="button" class="pl-handle" data-drag="acc" data-g="${esc(g.id)}" data-i="${i}" aria-label="Verschieben: ${esc(S.name(s))} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}` : ''}</div>` : ''}
                 </div>${cancel}
@@ -1829,18 +1836,18 @@
                 <div class="bk-head"><span class="pl-dot" style="--c:${esc(H.placeColor ? H.placeColor(x.k) : color(x.p.color, 'var(--p1)'))}">${esc(labels().get(x.k) ?? x.p.num ?? '')}</span>
                     <div><h3>${esc(x.p.name || x.k)}</h3><small><span>${esc(legShort(x))}</span> · <span>${nightsTxt(x.n)}</span></small></div></div>
                 <div class="bk-items"><div class="bk-missing">${ic('bed')}<span><b>Unterkunft fehlt</b><small>${nightsTxt(x.n)} zu planen</small></span>
-                    ${edit ? `<button type="button" class="btn-action" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}">${ic('plus')}Eintragen</button>` : ''}</div></div></section>`;
+                    ${legOk(x.k) ? `<button type="button" class="btn-action" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}">${ic('plus')}Eintragen</button>` : ''}</div></div></section>`;
             if (filtering && !stays.length) return '';
             return `<section class="bk-sec">
                 <div class="bk-head">
                     <span class="pl-dot" style="--c:${esc(H.placeColor ? H.placeColor(x.k) : color(x.p.color, 'var(--p1)'))}">${esc(labels().get(x.k) ?? x.p.num ?? '')}</span>
                     <div><h3>${esc(x.p.name || x.k)}</h3><small><span>${esc(legShort(x))}</span> · <span>${nightsTxt(x.n)}</span></small></div>
-                    ${edit ? `<button type="button" class="bk-add" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}" aria-label="Unterkunft in ${esc(x.p.name || x.k)} hinzufügen">${ic('plus')}<span>Unterkunft</span></button>` : ''}
+                    ${legOk(x.k) ? `<button type="button" class="bk-add" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}" aria-label="Unterkunft in ${esc(x.p.name || x.k)} hinzufügen">${ic('plus')}<span>Unterkunft</span></button>` : ''}
                 </div>
                 <div class="bk-prog${bn >= x.n ? ' done' : ''}"><span>${bn} / ${x.n} Nächte gebucht</span><i style="--pct:${Math.round(bn / x.n * 100)}"></i></div>
                 <div class="bk-items">${stays.map(o => card(o.s, o.g, o.i, false, true)).join('')}
                 ${!allStays.length ? `<div class="bk-missing">${ic('bed')}<span><b>Unterkunft fehlt</b><small>${nightsTxt(x.n)} zu planen</small></span>
-                    ${edit ? `<button type="button" class="btn-action" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}">${ic('plus')}Eintragen</button>` : ''}</div>` : ''}</div>
+                    ${legOk(x.k) ? `<button type="button" class="btn-action" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}">${ic('plus')}Eintragen</button>` : ''}</div>` : ''}</div>
             </section>`;
         }).join('');
         /* Etappen ohne Übernachtung bzw. „Keine Unterkunft nötig“: zugeordnete, nicht gebuchte Einträge ausblenden */
@@ -1913,7 +1920,7 @@
         if (!g) return;
         const isNew = idx == null || idx < 0;
         const s = isNew ? (legKey && places()[legKey] ? { name: places()[legKey].name, place: legKey } : {}) : g.list[idx];
-        if (!mine(s)) return;
+        if (!isNew && !mineSt(s)) return;
         const t = S.transfer(s);
         const lg = legFor(s);
         const pl = stopList();
@@ -2540,7 +2547,7 @@
         const blink = (el, cls) => { clearTimeout(el._hintT); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el._hintT = setTimeout(() => el.classList.remove(cls), 1700); };
         if (row.classList.contains('ab-sw') && window.matchMedia('(max-width: 767.98px)').matches && !row.classList.contains('sw-open')) return blink(row, 'sw-hint');
         /* Konfigurator: Antippen der Zeile/Karte öffnet die Tagesübersicht (Daten am Element) */
-        if (row.dataset.dayIso && canEdit()) return planDay(row.dataset.dayPlan, row.dataset.dayIso);
+        if (row.dataset.dayIso && canDay(row.dataset.dayIso)) return planDay(row.dataset.dayPlan, row.dataset.dayIso);
         const b = row.querySelector('.row-edit, .ab-plan');
         if (b && b.offsetParent) blink(b, 'pl-blink');
     }
@@ -2759,8 +2766,8 @@
         const empty = !picks.length && !nt && !b.ots.length && !b.trs.length;
         const gap = b.miss || b.stays.some(s => S.status(s) !== 'booked') || b.trs.some(f => f.planned && !f.info) || b.ots.some(o => ostat(o) === 'open') || empty;
         /* „n Ideen“ als Pille (öffnet die Tagesübersicht wie das Antippen des Tages) */
-        const go = canEdit() ? `<button type="button" class="ab-go" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Tagesübersicht" aria-label="Tagesübersicht öffnen">${ic('calendar')}</button>` : '';
-        const cntPill = canEdit() && nI ? `<button type="button" class="pill ab-bk ab-cnt" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Ideen für diesen Tag auswählen">${ic('bulb')}<span>${nI} ${nI === 1 ? 'Idee' : 'Ideen'}</span></button>` : '';
+        const go = canDay(iso) ? `<button type="button" class="ab-go" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Tagesübersicht" aria-label="Tagesübersicht öffnen">${ic('calendar')}</button>` : '';
+        const cntPill = canDay(iso) && nI ? `<button type="button" class="pill ab-bk ab-cnt" data-pl="day-cfg" data-plan="${esc(planId)}" data-iso="${esc(iso)}" title="Ideen für diesen Tag auswählen">${ic('bulb')}<span>${nI} ${nI === 1 ? 'Idee' : 'Ideen'}</span></button>` : '';
         return {
             prog: byT(prog) + notePill + cntPill, tr: byT(tr), stay: stay.join(''),
             all: (empty ? '<span class="ab-empty">Noch nichts geplant</span>' : byT([...tr, ...prog])) + stay.join('') + notePill + cntPill,
@@ -2771,7 +2778,13 @@
     /* Pille im Ablauf antippen: Eintrag bearbeiten (wer darf) bzw. zum Bereich */
     function abOpen(b) {
         const d = b.dataset, o = d.o;
-        if (!canEdit()) { const t = { stay: 'acc', acc: 'acc', miss: 'acc', tr: 'flights', ot: 'others', idea: 'ideas' }[o]; return t && goTab(t); }
+        const tab = () => { const t = { stay: 'acc', acc: 'acc', miss: 'acc', tr: 'flights', ot: 'others', idea: 'ideas' }[o]; return t && goTab(t); };
+        /* Mitreisend: eigene Einträge, Unterkünfte an ihren Etappen und Notizen ihrer Tage bearbeiten, sonst zum Bereich */
+        if (isTrav() && editable()) {
+            const st = o === 'stay' ? ((groups().find(x => x.id === d.g) || {}).list || [])[+d.i] : null;
+            const ok = o === 'stay' ? mineSt(st) : o === 'miss' ? placeMine(d.k) : o === 'tr' ? mine(flights()[+d.i]) : o === 'ot' ? mine(others()[+d.i]) : o === 'note' ? canDay(d.iso) : o === 'idea';
+            if (!ok) return tab();
+        } else if (!canEdit()) return tab();
         if (o === 'stay') return editStation(d.g, +d.i);
         if (o === 'acc') return goTab('acc');
         if (o === 'miss') return editStation((groups()[0] || {}).id, null, d.k);
@@ -2794,7 +2807,7 @@
     /* Tagesübersicht: Ideen (Häkchen), Unterkunft, Transport, Sonstige Buchungen, Notiz je eigener Abschnitt;
        ‹ › wechselt den Tag (speichert vorher), „+“ neben „Übernehmen“ legt Idee/Unterkunft/Transport/Sonstige Buchung an */
     function planDay(planId, iso) {
-        if (!editable()) return;
+        if (!editable() || !canDay(iso)) return;
         let p = planById(planId) || plansOf()[0];
         if (!p && H.newPlan) p = H.newPlan();
         if (!p || !ISO.test(iso || '')) return;
@@ -2845,7 +2858,8 @@
         });
         const auto = presetRow(v).title;
         const old = r0 && ((!r0.auto && r0.title && r0.title !== auto) || r0.details || r0.transport || r0.hotel || (r0.extra || []).length);
-        const prev = days[di - 1], next = days[di + 1];
+        /* ‹ › nur zu Tagen, die man bearbeiten darf (Mitreisend: Tage ihrer Etappen) */
+        const prev = di > 0 ? days.slice(0, di).reverse().find(x => canDay(x.iso)) : undefined, next = days.slice(di + 1).find(x => canDay(x.iso));
         const gName = g ? (places()[g.k] || {}).name || '' : '';
         const menu = [
             newRow ? ['idea', 'bulb', 'Idee', multi ? 'für eine Etappe des Tages, gleich ausgewählt' : `für ${names[0]}, gleich ausgewählt`] : null,
