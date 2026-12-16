@@ -39,6 +39,8 @@
     let DATA = null, RAW = null, RES = null, ROLE = null, TRIP_ID = null, TRIP_FLAGS = [], TRIP_MAYBE = false, map = null;
     let markers = {};
     const canEdit = () => ROLE === 'admin' || ROLE === 'member';
+    /* Mitreisend (traveler): sieht die Bereiche der Mitreisenden, plant aber nicht (Etappen/Ablauf nur Anzeige) */
+    const canSee = () => canEdit() || ROLE === 'traveler';
     const clone = v => JSON.parse(JSON.stringify(v));
     const planState = {}, planGap = {};
     /* Möglicher Ablauf als Konfigurator (nur der erste Ablauf einer Reise mit Etappen-Nächten) */
@@ -55,7 +57,7 @@
         if (res.denied) { gate(`<h2>${ic('lock')}Kein Zugriff</h2><p class="note">Du bist für diese Reise nicht freigeschaltet.</p><a href="../">← Zur Übersicht</a>`); return false; }
         RES = res; RAW = res.data; ROLE = res.role; TRIP_ID = res.trip.id; TRIP_FLAGS = res.trip.flags || []; TRIP_MAYBE = !!res.trip.tentative;
         /* Gäste: nur Anzeige, ohne Buchungsstatus (trip.css body.tb-guest) */
-        document.body.classList.toggle('tb-guest', !canEdit());
+        document.body.classList.toggle('tb-guest', !canSee());
         /* Ablauf-IDs werden als HTML-id benutzt: nur sichere Zeichen */
         (RAW.plans || []).forEach((p, i) => { if (!/^[A-Za-z][\w-]{0,40}$/.test(p.id || '')) p.id = 'plan' + (i + 1); p.rows = Array.isArray(p.rows) ? p.rows : []; });
         /* Neue Reise ohne Ablauf: leeren Ablauf zum Befüllen anbieten (gespeichert wird erst mit dem ersten Tag) */
@@ -79,7 +81,7 @@
     function derive() {
         DATA = clone(RAW);
         /* Jede Reise hat für Admins/Mitreisende alle Bereiche: To-Dos und mögliche Aktivitäten auch ohne Eintrag in den Daten */
-        if (canEdit()) {
+        if (canSee()) {
             if (!DATA.todos) DATA.todos = { tags: [{ label: 'Allgemein' }], defaults: [] };
             if (DATA.activities == null) DATA.activities = true;
         }
@@ -196,7 +198,7 @@
         const s = [];
         /* Etappen ganz oben: dort wird die Reise geplant (Inhalt aus shared/planner.js) */
         /* Gäste sehen den Etappenplaner nicht (nur Route, Karte und Ablauf) */
-        if (canEdit() && DATA.places && window.TBPlanner && TBPlanner.mountStops) s.push({ id: 'stops', icon: ic('route'), label: 'Etappen', tab: true });
+        if (canSee() && DATA.places && window.TBPlanner && TBPlanner.mountStops) s.push({ id: 'stops', icon: ic('route'), label: 'Etappen', tab: true });
         if (DATA.places) s.push({ id: 'mapview', icon: ic('map'), label: 'Karte', tab: true });
         (DATA.plans || []).forEach(p => s.push({ id: p.id, icon: ic('calendar'), label: ABLAUF, tab: true }));
         /* Unterkünfte (eigener Bereich): wenn Daten da sind (Array oder Gruppen wie { th: [], sl: [] })
@@ -204,24 +206,24 @@
         const st = DATA.stations, stN = Array.isArray(st) ? st.length : st && typeof st === 'object' ? Object.values(st).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0) : 0;
         /* abgeschlossene Reisen: leere Bereiche zum Anlegen (Unterkünfte, Transporte) nicht mehr anbieten */
         const m = DATA.meta || {}, endIso = m.end || m.start || (RES && RES.trip && (RES.trip.end_date || RES.trip.start_date)), past = !!endIso && endIso < TODAY;
-        if (stN || (canEdit() && !past && (DATA.plans || (DATA.places && window.TBPlanner && TBPlanner.mountStops)))) s.push({ id: 'acc', icon: ic('bed'), label: 'Unterkünfte', tab: true });
+        if (stN || (canSee() && !past && (DATA.plans || (DATA.places && window.TBPlanner && TBPlanner.mountStops)))) s.push({ id: 'acc', icon: ic('bed'), label: 'Unterkünfte', tab: true });
         /* Anwesenheit: alte Reisen mit calendar; sonst automatisch, sobald Etappen Nächte und Reisende haben */
         const legsOn = Object.values(DATA.places || {}).some(p => p && p.num != null && p.nights != null);
         if ((DATA.calendar || legsOn) && (DATA.persons || []).length) s.push({ id: 'cal', icon: ic('users'), label: 'Anwesenheit', tab: true });
         /* Ideenspeicher je Ort (shared/ideas.js, enthält auch die früheren „Möglichen Aktivitäten“): eingeschaltet über
            "activities": true (Vorgabe in derive()), nur Admins und Mitreisende, Gäste nie */
-        if (DATA.activities && canEdit()) s.push({ id: 'ideas', icon: ic('bulb'), label: 'Ideenspeicher' });
+        if (DATA.activities && canSee()) s.push({ id: 'ideas', icon: ic('bulb'), label: 'Ideenspeicher' });
         // To-Dos als eigener Bereich; eine ältere Seite aus dem Cache ohne #todos zeigt sie weiter unter „Infos & mehr“
         const todoPane = DATA.todos && !!$('#todos');
         if (todoPane) s.push({ id: 'todos', icon: ic('checkCircle'), label: 'To-Dos' });
         /* Ausgaben & Kosten (shared/budget.js): nur Admins und Mitreisende, Gäste nie */
-        if (canEdit() && window.TBPack) s.push({ id: 'pack', icon: ic('backpack'), label: 'Packliste & Gewicht' });
-        if (canEdit() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Ausgaben & Kosten' });
+        if (canSee() && window.TBPack) s.push({ id: 'pack', icon: ic('backpack'), label: 'Packliste & Gewicht' });
+        if (canSee() && window.TBBudget) s.push({ id: 'budget', icon: ic('wallet'), label: 'Ausgaben & Kosten' });
         /* Infos & mehr nur für Admins/Mitreisende (Gäste bekommen Reisende nur für Farben und Anwesenheit) */
-        if (canEdit() && ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans))) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
-        if ((DATA.flights || []).length || (canEdit() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canEdit() ? 'Flüge & Transporte' : 'Flüge' });
+        if (canSee() && ((DATA.persons || []).some(p => p.start) || (legsOn && (DATA.persons || []).length) || DATA.workdays || (ROLE === 'admin' && canEdit()) || (DATA.todos && !todoPane) || DATA.infos || DATA.links || (ROLE === 'admin' && DATA.plans))) s.push({ id: 'misc', icon: ic('info'), label: 'Infos & mehr' });
+        if ((DATA.flights || []).length || (canSee() && !past && DATA.plans)) s.push({ id: 'flights', icon: ic('plane'), label: (DATA.flights || []).some(f => f.mode && f.mode !== 'flight') || canSee() ? 'Flüge & Transporte' : 'Flüge' });
         /* Sonstige Buchungen (Aktivitäten, Tickets …, shared/planner.js): nur Admins und Mitreisende, Daten im Abschnitt member */
-        if (canEdit() && window.TBPlanner && TBPlanner.renderOthers) s.push({ id: 'others', icon: ic('ticket'), label: 'Sonstige Buchungen' });
+        if (canSee() && window.TBPlanner && TBPlanner.renderOthers) s.push({ id: 'others', icon: ic('ticket'), label: 'Sonstige Buchungen' });
         if (DATA.climate || (ROLE === 'admin' && PLR())) s.push({ id: 'climate', icon: ic('cloudSun'), label: 'Klima & Wetter' });
         return s;
     }
@@ -426,7 +428,7 @@
     }
     /* Stopp-Liste neben der Karte (Desktop: Split-View) + Distanz im Kopf */
     function renderStopPanel() {
-        if (canEdit() && window.TBPlanner && TBPlanner.mountStops && DATA.places) TBPlanner.mountStops(RAW.places || {});
+        if (canSee() && window.TBPlanner && TBPlanner.mountStops && DATA.places) TBPlanner.mountStops(RAW.places || {});
     }
     /* Start-Ausschnitt erst setzen, wenn die Karte sichtbar ist – sonst rechnet Leaflet
        mit 0 Pixeln Größe und zoomt viel zu weit hinein.
@@ -705,7 +707,7 @@
     }
 
     /* Live-Planung bereit (Bearbeiten von Klima, Kategorien …) */
-    const PLR = () => canEdit() && window.TBPlanner && TBPlanner.ready && TBPlanner.renderClimate ? TBPlanner : null;
+    const PLR = () => canSee() && window.TBPlanner && TBPlanner.ready && TBPlanner.renderClimate ? TBPlanner : null;
 
     /* ---------- Gemeinsame To-Dos (Supabase) ---------- */
     let todoList = [], LISTS_ONLINE = false;
@@ -740,7 +742,7 @@
         const fetchAll = () => q(TB.sb.from('travelbase_todos').select('id, text, tag, done, sort_order').eq('trip_id', TRIP_ID).order('sort_order').order('created_at'));
         try {
             let rows = await fetchAll();
-            if (!rows.length && await q(TB.sb.rpc('travelbase_seed_todos', { p_trip: TRIP_ID, p_items: localTodoSeed() }))) rows = await fetchAll();
+            if (!rows.length && canEdit() && await q(TB.sb.rpc('travelbase_seed_todos', { p_trip: TRIP_ID, p_items: localTodoSeed() }))) rows = await fetchAll();
             todoList = rows;
             TB.cacheSet(LIST_CACHE, rows);
             LISTS_ONLINE = true;
@@ -918,10 +920,10 @@
         if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} Hinweise` };
         const people = (DATA.persons || []).map(p => p.name).join(', ');
         TBTripMobile.setData({ flags: TRIP_FLAGS, past, maybe: TRIP_MAYBE, today, route, tiles, people });
-        if (DATA.activities && canEdit()) {
+        if (DATA.activities && canSee()) {
             /* Ideenspeicher: Orte der Route, dazu alle nummerierten Stopps, die (noch) in keiner Zeile stehen (shared/ideas.js, bei Bedarf nachgeladen) */
             const stops = ideaRoute;
-            const go = () => TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, stops, cat: IDEAS_CAT });
+            const go = () => TBIdeas.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, uid: RES.userId, stops, cat: IDEAS_CAT });
             if (window.TBIdeas && TBIdeas.ready) TBIdeas.setStops(stops);
             else if (window.TBIdeas) go();
             else if (!document.querySelector('script[src$="shared/ideas.js"]')) { const sc = document.createElement('script'); sc.src = '../shared/ideas.js'; sc.onload = go; document.head.appendChild(sc); }
@@ -932,7 +934,7 @@
     function initPlanner() {
         if (!window.TBPlanner || !RES) return;
         TBPlanner.init({
-            tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, today: TODAY,
+            tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, offline: !!RES.offline, today: TODAY,
             get raw() { return RAW; },
             sections: RES.sections || [],
             meta: () => DATA.meta || {},
@@ -964,9 +966,9 @@
     }
     /* Ausgaben & Kosten: Reisende, Unterkünfte und Transporte kommen live aus RAW */
     function initBudget() {
-        if (!window.TBBudget || !canEdit() || !RES) return;
+        if (!window.TBBudget || !canSee() || !RES) return;
         const stations = () => Array.isArray(RAW.stations) ? RAW.stations : RAW.stations && typeof RAW.stations === 'object' ? Object.values(RAW.stations).filter(Array.isArray).flat() : [];
-        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [], others: () => RAW.others || [],
+        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, uid: RES.userId, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [], others: () => RAW.others || [],
             /* Hauptpersonen im Budget (budgetMain, fehlt = alle) */
             main: () => RAW.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { RAW.budgetMain = list; }),
             /* Reisezeitraum und eigene Kategorie-Farben (budgetColors, Mitreisende dürfen sie ändern) */
@@ -974,13 +976,13 @@
             colors: () => RAW.budgetColors, setColors: obj => TBPlanner.saveKeys(['budgetColors'], () => { RAW.budgetColors = obj; }) });
     }
     function initPack() {
-        if (window.TBPack && canEdit() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, persons: () => DATA.persons || [],
+        if (window.TBPack && canSee() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, persons: () => DATA.persons || [],
             /* Admins wählen, wer eine Packliste hat (packPeople, fehlt = alle Reisenden) */
             shown: () => RAW.packPeople, setShown: list => TBPlanner.saveKeys(['packPeople'], () => { RAW.packPeople = list; }) });
     }
     /* budget.js / packlist.js / planner-content.js nur für Admins und Mitreisende nachladen (die Seite bindet sie nicht fest ein) */
     function ensureBudget() {
-        if (!canEdit()) return Promise.resolve();
+        if (!canSee()) return Promise.resolve();
         const add = (have, src) => have ? Promise.resolve() : new Promise(res => {
             const sc = document.createElement('script');
             sc.src = src; sc.onload = sc.onerror = () => res();

@@ -721,7 +721,7 @@
     }
     /* Adresse einer Reise (generische Seite reise/?r=<slug>); Fallback für ältere travelbase.js aus dem Cache */
     const tripUrl = (slug, hash = '') => TB.tripUrl ? TB.tripUrl(slug, hash) : encodeURIComponent(slug) + '/' + hash;
-    const ROLE_LABEL = { admin: tbIcon('crown') + 'Admin', member: tbIcon('suitcase') + 'Mitreisend', guest: tbIcon('eye') + 'Gast' };
+    const ROLE_LABEL = { admin: tbIcon('crown') + 'Admin', member: tbIcon('suitcase') + 'Mitglied', traveler: tbIcon('backpack') + 'Mitreisend', guest: tbIcon('eye') + 'Gast' };
 
     /* Ansicht: nicht angemeldet */
     async function renderLoggedOut() {
@@ -847,7 +847,7 @@
         const d = document.createElement('div');
         d.className = 'mem-row';
         d.innerHTML = `<input type="text" inputmode="email" autocomplete="off" placeholder="name@beispiel.de" value="${esc(email)}">
-            <select aria-label="Rolle"><option value="member">Mitreisend</option><option value="guest">Gast</option><option value="admin">Admin</option></select>
+            <select aria-label="Rolle" title="Mitglied: plant mit · Mitreisend: sieht alles, ändert nur Eigenes · Gast: nur Route"><option value="member">Mitglied</option><option value="traveler">Mitreisend</option><option value="guest">Gast</option><option value="admin">Admin</option></select>
             <button type="button" class="icon-btn" aria-label="Entfernen">${tbIcon('x')}</button>`;
         d.querySelector('select').value = role;
         d.querySelector('button').onclick = () => d.remove();
@@ -883,7 +883,7 @@
             const r = await TB.createTrip({ slug, title, flags: parseFlags($('#nFlags').value), start, end: end || start, tentative: maybe });
             const results = [];
             for (const m of members) {
-                try { await TB.inviteMember(r.id, m.email, m.role); results.push({ ok: true, text: `${m.email} · ${{ admin: 'Admin', member: 'Mitreisend', guest: 'Gast' }[m.role]}` }); }
+                try { await TB.inviteMember(r.id, m.email, m.role); results.push({ ok: true, text: `${m.email} · ${{ admin: 'Admin', member: 'Mitglied', traveler: 'Mitreisend', guest: 'Gast' }[m.role]}` }); }
                 catch (err) { results.push({ ok: false, text: `${m.email}: ${TB.errorText(err)}` }); }
             }
             $('#newDlg').close();
@@ -1099,8 +1099,8 @@
     $('#dateDlgCancel').onclick = () => $('#dateDlg').close();
 
     /* Admin: Mitglieder je Reise (Name + Rolle) – angezeigt im „Mehr“-Menü der Kachel */
-    const PEOPLE_LABEL = { admin: 'Admin', member: 'Mitreisend', guest: 'Gast' };
-    const PEOPLE_ICON = { admin: 'crown', member: 'suitcase', guest: 'eye' };
+    const PEOPLE_LABEL = { admin: 'Admin', member: 'Mitglied', traveler: 'Mitreisend', guest: 'Gast' };
+    const PEOPLE_ICON = { admin: 'crown', member: 'suitcase', traveler: 'backpack', guest: 'eye' };
     async function renderPeople() {
         const rows = await TB.tripMembers();
         const by = {};

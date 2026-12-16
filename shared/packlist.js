@@ -168,7 +168,10 @@
         }
         loaded = true; render();
     }
+    /* Rolle „Mitreisend“: alle Packlisten sehen, nur die eigene (host.person) ändern – RLS prüft dasselbe */
+    const mayEdit = () => !H || H.role !== 'traveler' || (!!H.person && cur === H.person);
     function editable() {
+        if (!mayEdit()) { if (TB.hint) TB.hint('Du kannst nur deine eigene Packliste ändern.', 'lock'); else alert('Du kannst nur deine eigene Packliste ändern.'); return false; }
         if (online && navigator.onLine) return true;
         alert('📴 Offline – Änderungen an der Packliste sind gerade nicht möglich. Bitte später erneut versuchen.');
         return false;
@@ -375,15 +378,16 @@
         if (!root || !H) return;
         const ps = people();
         if (cur === ALL && ps.length < 2) cur = '';
-        if (cur !== ALL && !ps.some(p => p.key === cur)) cur = ps[0].key;
+        if (cur !== ALL && !ps.some(p => p.key === cur)) cur = H.role === 'traveler' && ps.some(p => p.key === H.person) ? H.person : ps[0].key;
         const c = ctx(), s = stats(c.mine);
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('pack', { text: items.length ? `${s.n}/${s.total} · ${kg(s.bag + s.body)}` : 'Noch leer' });
+        root.classList.toggle('pk-ro', !mayEdit());
         if (cur === ALL) return renderAll(root, ps);
         const mine = c.mine, others = c.others;
         const p = ps.find(x => x.key === cur) || {}, pc = col(p.color, '');
         root.style.setProperty('--pc', pc || 'var(--p1)');
         root.classList.toggle('pk-c', !!pc);
-        const can = online;
+        const can = online && mayEdit();
         root.innerHTML = `<div class="box pk-box">
                 ${tabsHtml(ps)}
                 <div class="mh"><h2 id="packlistTitle">${ic('backpack')}Packliste${ps.length > 1 || ps[0].key !== 'gemeinsam' ? ` (${esc(pName(cur))})` : ''}</h2>
@@ -391,10 +395,11 @@
                 <div class="pk-acts">
                     <button class="btn-action ok" type="button" data-pk="all" data-v="1"${can ? '' : ' disabled'}>${ic('checkCircle')}Alle einpacken</button>
                     <button class="btn-action danger" type="button" data-pk="all" data-v="0"${can ? '' : ' disabled'}>${ic('xCircle')}Alle auspacken</button>
-                    <button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>
+                    ${H.role === 'traveler' ? '' : `<button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>`}
                     ${H.limitsOn ? `<button class="btn-action" type="button" data-pk="limits"${can ? '' : ' disabled'}>${ic('scale')}Gepäcklimit</button>` : ''}
                     <button class="btn-action" type="button" data-pk="csv"${mine.length ? '' : ' disabled'}>${ic('table')}CSV Export</button>
                 </div>
+                ${mayEdit() ? '' : `<div class="tb-banner">${ic('eye')}<span>Nur Ansicht – ändern kannst du nur deine eigene Packliste.</span></div>`}
                 ${online || !loaded ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>`}
                 <div class="pack-summary">
                     ${stat(kg(s.bag), 'Gepäck (Rucksack/Taschen)')}${stat(kg(s.body), 'Am Körper getragen')}
@@ -404,7 +409,7 @@
                 </div>
                 <div class="pk-limits">${limitBars(s.used, limits[cur])}</div>
                 ${mine.length || others.length ? `<div class="pk-filter">${filterHtml(mine)}</div><div class="pk-list">${listHtml(mine, others, false)}</div>`
-                    : `<div class="pk-empty"><p class="note">${loaded ? 'Die Packliste ist noch leer. Lege Gegenstände an oder übernimm eine Liste aus einer früheren Reise.' : 'Lade Packliste …'}</p>${loaded ? `<button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>` : ''}</div>`}
+                    : `<div class="pk-empty"><p class="note">${loaded ? 'Die Packliste ist noch leer. Lege Gegenstände an oder übernimm eine Liste aus einer früheren Reise.' : 'Lade Packliste …'}</p>${loaded && H.role !== 'traveler' ? `<button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>` : ''}</div>`}
             </div>
             ${catBox(mine, 'Gewicht je Kategorie', 'Nur eingepackte Gegenstände.', false)}`;
     }
@@ -487,7 +492,7 @@
             if (v && v3) qu = qu.eq('maybe', false);
             write(() => q(qu));
         }
-        else if (a === 'import') { if (editable()) importDialog({ tripId: H.tripId, person: cur, label: pName(cur), onDone: load }); }
+        else if (a === 'import') { if (H.role !== 'traveler' && editable()) importDialog({ tripId: H.tripId, person: cur, label: pName(cur), onDone: load }); }
         else if (a === 'limits') { if (editable()) limitsSheet({ tripId: H.tripId, person: cur, label: pName(cur), limits: limits[cur], onDone: l => { limits[cur] = l; TB.cacheSet('packlimits_' + H.tripId, limits); render(); } }); }
         else if (a === 'csv') csv();
     }
@@ -502,7 +507,7 @@
         if (it) update(it, { [s.dataset.pk]: s.value });
     }
     function mount(host) {
-        if (!host || !window.TB || !TB.sb || !host.tripId || (host.role !== 'admin' && host.role !== 'member')) return;
+        if (!host || !window.TB || !TB.sb || !host.tripId || (host.role !== 'admin' && host.role !== 'member' && host.role !== 'traveler')) return;
         H = host;
         const el = document.getElementById('pack');
         if (!el) return;

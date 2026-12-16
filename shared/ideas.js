@@ -17,7 +17,7 @@
     'use strict';
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ic = n => window.tbIcon ? tbIcon(n) : '';
-    const BASE = 'id, location_name, kind, title, note, url, done, sort_order, area';
+    const BASE = 'id, location_name, kind, title, note, url, done, sort_order, area, created_by';
     const EXT = ', duration, cost_info, planned_day, tags';
     /* Kategorien mit Unterkategorien (Schlüssel werden gespeichert, Texte nur angezeigt); neue Unterkategorie = Eintrag ergänzen */
     const CATS = [
@@ -46,6 +46,9 @@
 
     let tripId = null, cacheKey = '', list = [], online = false, editing = null, stopsIn = [], places = [], ext = true, modal = null;
     let filter = { cat: '', sub: '', hideDone: false };
+    /* Rolle „Mitreisend“: alle Ideen sehen und neue anlegen, ändern/löschen/verschieben nur eigene (created_by, RLS) */
+    let trav = false, uid = null;
+    const own = a => !trav || (!!a && a.created_by === uid);
     const areaFilter = {};
     const sel = () => BASE + (ext ? EXT : '');
     const note = s => window.TB && TB.fmt ? TB.fmt(s) : esc(s);
@@ -154,9 +157,9 @@
                 a.cost_info ? `<span class="act-m">${ic('wallet')}${esc(a.cost_info)}</span>` : '',
                 d ? `<span class="act-m act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : ''
             ].filter(Boolean).join('');
-            return `<li class="todo-item act-item sw-row${a.done ? ' done' : ''}" data-id="${esc(a.id)}" data-cat="${esc(k)}">
-                <button type="button" class="tb-handle" data-list="ideas" aria-label="Verschieben: ${esc(a.title)} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>
-                <label class="act-done" title="Erledigt"><input type="checkbox" data-idea="done" data-id="${esc(a.id)}"${a.done ? ' checked' : ''} aria-label="Erledigt: ${esc(a.title)}"><span></span></label>
+            return `<li class="todo-item act-item${own(a) ? " sw-row" : ""}${a.done ? ' done' : ''}" data-id="${esc(a.id)}" data-cat="${esc(k)}">
+                ${trav ? '' : `<button type="button" class="tb-handle" data-list="ideas" aria-label="Verschieben: ${esc(a.title)} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>`}
+                <label class="act-done" title="Erledigt"><input type="checkbox" data-idea="done" data-id="${esc(a.id)}"${a.done ? ' checked' : ''} aria-label="Erledigt: ${esc(a.title)}"${own(a) ? '' : ' disabled'}><span></span></label>
                 <div class="act-main">
                     <div class="act-top"><b>${esc(a.title)}</b>${pills}</div>
                     ${meta ? `<div class="act-meta">${meta}</div>` : ''}
@@ -166,7 +169,7 @@
                 </div>
                 ${u ? `<a class="idea-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Link öffnen" title="Link öffnen">${ic('external')}</a>` : ''}
                 ${pl && pl.canEdit() && pl.dayOptions().length ? `<button type="button" data-idea="plan" data-id="${esc(a.id)}" aria-label="In Ablauf übernehmen" title="In Ablauf übernehmen">${ic('calendarPlus')}</button>` : ''}
-                <span class="sw-acts"><button type="button" class="sw-move" data-idea="move" data-id="${esc(a.id)}" aria-label="Zu anderer Etappe kopieren oder verschieben" title="Zu anderer Etappe kopieren oder verschieben">${ic('copy')}</button><button type="button" class="sw-edit" data-idea="edit" data-id="${esc(a.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-idea="del" data-id="${esc(a.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>
+                <span class="sw-acts"${own(a) ? '' : ' hidden'}><button type="button" class="sw-move" data-idea="move" data-id="${esc(a.id)}" aria-label="Zu anderer Etappe kopieren oder verschieben" title="Zu anderer Etappe kopieren oder verschieben">${ic('copy')}</button><button type="button" class="sw-edit" data-idea="edit" data-id="${esc(a.id)}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-idea="del" data-id="${esc(a.id)}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>
             </li>`;
         };
         const adding = editing && editing.loc === name && !editing.id && !editing.pick;
@@ -309,6 +312,7 @@
         const loc = box.dataset.iloc, act = b.dataset.idea, a = list.find(x => x.id === b.dataset.id);
         if (act === 'cancel') { editing = null; render(); return; }
         if (!editable()) { if (act === 'done') b.checked = !b.checked; return; }
+        if (a && act !== 'plan' && !own(a)) { if (act === 'done') b.checked = !b.checked; return; }
         if (act === 'done' && a) {
             a.done = b.checked;
             write(() => q(TB.sb.from('travelbase_ideas').update({ done: a.done }).eq('id', a.id)));
@@ -549,7 +553,7 @@
     let fixing = false;
     const tried = new Set();
     async function reattach() {
-        if (fixing || !online || !navigator.onLine || !tripId || !stopsIn.length) return;
+        if (trav || fixing || !online || !navigator.onLine || !tripId || !stopsIn.length) return;
         const names = new Set(stopsIn.map(s => s.name));
         const moves = [...new Set(list.map(a => a.location_name).filter(l => l && !names.has(l) && !tried.has(l)))].map(l => [l, stopFor(l)]).filter(([, t]) => t);
         if (!moves.length) return;
@@ -585,12 +589,14 @@
     }
     function init(o) {
         if (tripId || !o || !o.tripId || !window.TB || !TB.sb) return;
-        if (o.role !== 'admin' && o.role !== 'member') {
+        if (o.role !== 'admin' && o.role !== 'member' && o.role !== 'traveler') {
             /* Gäste: kein Ideenspeicher (Menüpunkt entfernen) */
             document.querySelectorAll('.pop-btn[data-t="ideas"], #ideas').forEach(x => x.remove());
             return;
         }
         tripId = o.tripId;
+        trav = o.role === 'traveler'; uid = o.uid || null;
+        if (trav) document.body.classList.add('tb-nolistdrag');
         cacheKey = `lists_${o.slug}_ideas`;
         stopsIn = o.stops || [];
         if (o.cat) filter.cat = o.cat;

@@ -82,7 +82,7 @@
     async function fetchTrip(slug) {
         if (oneCall) {
             const { data, error } = await withTimeout(sb.rpc('travelbase_load_trip', { p_slug: slug }), 12000);
-            if (!error) return data ? { trip: data.trip, role: data.role, secs: data.sections || [] } : null;
+            if (!error) return data ? { trip: data.trip, role: data.role, person: data.person || null, secs: data.sections || [] } : null;
             if (!/PGRST202|could not find the function/i.test(String(error.code) + ' ' + error.message)) throw error;
             oneCall = false;
         }
@@ -96,7 +96,7 @@
         if (!r) return { denied: true };
         const secs = r.secs.slice().sort((a, b) => (SECTION_ORDER[a.key] ?? 9) - (SECTION_ORDER[b.key] ?? 9));
         const result = {
-            trip: r.trip, role: r.role || 'guest',
+            trip: r.trip, role: r.role || 'guest', person: r.person || null,
             data: Object.assign({}, ...secs.map(s => s.data)),
             /* Wo welcher Schlüssel liegt (für das Speichern einzelner Bereiche, siehe saveSection) */
             sections: secs.map(s => ({ key: s.key, min_role: s.min_role, updated_at: s.updated_at, keys: Object.keys(s.data || {}) })),
@@ -217,6 +217,14 @@
         TB.lastSync = new Date();
         return res;
     }
+    /* Rolle „Mitreisend“: nur eigene Einträge einer Liste (flights/stations/others) speichern, fremde bleiben unverändert */
+    async function saveOwn(tripId, key, value, expected) {
+        const res = check(await withTimeout(sb.rpc('travelbase_save_own_items', {
+            p_trip_id: tripId, p_key: key, p_value: value, p_expected: expected || null
+        }), 15000));
+        TB.lastSync = new Date();
+        return res;
+    }
     /* Zuletzt geladenen Stand einer Reise im Offline-Cache nachziehen (nach dem Speichern) */
     function updateTripCache(slug, fn) {
         const c = cacheGet('trip_' + slug);
@@ -264,7 +272,7 @@
     /* Adresse einer Reise relativ zur Übersicht: alle Reisen laufen über die eine Seite reise/?r=<slug>
        (alte Ordner-Links /TravelBase/<slug>/ leitet 404.html weiter) */
     const tripUrl = (slug, hash = '') => 'reise/?r=' + encodeURIComponent(slug) + hash;
-    const inviteMember = (tripId, email, role) => rpc('travelbase_invite_member', { p_trip: tripId, p_email: email, p_role: role });
+    const inviteMember = (tripId, email, role, person) => rpc('travelbase_invite_member', Object.assign({ p_trip: tripId, p_email: email, p_role: role }, person != null ? { p_person: person } : {}));
     /* Kennzahlen je Reise (Stopps, Unterkünfte, Storno-Fristen); ohne die RPC (SQL noch nicht eingespielt) → leer */
     async function tripSummaries() {
         const session = await getSession();
@@ -634,7 +642,7 @@
     }
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
-        hint, appRole, saveSection, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
+        hint, appRole, saveSection, saveOwn, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
         leaflet, mapSize, mapTiles,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

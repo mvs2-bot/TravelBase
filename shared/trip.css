@@ -2427,3 +2427,6 @@ ol.tb-fmt { list-style: decimal; }
     .bk-card .pl-acts button { position: relative; }
     .bk-card .pl-acts button::after { content: ""; position: absolute; inset: -7px -2px; }
 }
+
+/* Rolle „Mitreisend“: fremde Packlisten nur ansehen (packlist.js setzt .pk-ro) */
+#pack.pk-ro .sw-row > td.sw-acts, #pack.pk-ro .sw-acts, #pack.pk-ro [data-pk="add"], #pack.pk-ro [data-pk="import"], #pack.pk-ro [data-pk="limits"], #pack.pk-ro [data-pk="all"] { display: none; }

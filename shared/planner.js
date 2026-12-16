@@ -48,10 +48,16 @@
     let H = null;
     const raw = () => H.raw;
     const canEdit = () => !!H && (H.role === 'admin' || H.role === 'member');
+    /* Rolle „Mitreisend“: sieht alles, ändert nur eigene Transporte/Unterkünfte/Buchungen (gebucht von = sie bzw. who = nur sie);
+       gespeichert über TB.saveOwn (RPC travelbase_save_own_items), Planung bleibt gesperrt */
+    const isTrav = () => !!H && H.role === 'traveler';
+    const myIds = () => { const k = H && H.person; if (!k) return []; const p = persons().find(x => pkey(x) === k); return [k, p && p.name].filter(Boolean); };
+    const mine = x => !isTrav() || (!!x && !!H.person && (myIds().includes(x.by) || (Array.isArray(x.who) && x.who.length === 1 && myIds().includes(x.who[0]))));
+    const canBook = () => canEdit() || (isTrav() && !!H.person);
 
     /* ---------- Speichern ---------- */
     function editable() {
-        if (!canEdit()) return false;
+        if (!canEdit() && !canBook()) return false;
         if (H.offline || !navigator.onLine) { alert('Offline – Änderungen sind gerade nicht möglich. Bitte später mit Internet erneut versuchen.'); return false; }
         return true;
     }
@@ -104,6 +110,15 @@
             setTimeout(() => c.classList.remove('pl-saved'), 1300);
         });
     }
+    /* Mitreisend: je Schlüssel eigene Einträge speichern (fremde bleiben in der Datenbank unverändert) */
+    async function saveOwn(sec, patch) {
+        let r = null;
+        for (const k of Object.keys(patch)) {
+            if (!['flights', 'stations', 'others'].includes(k)) throw new Error('„' + k + '“ darfst du nicht ändern.');
+            r = await TB.saveOwn(H.tripId, k, patch[k] || [], r ? r.updated_at : sec.updated_at);
+        }
+        return r;
+    }
     async function flush() {
         while (next) {
             run = next; next = null;
@@ -113,7 +128,7 @@
                 const bySec = new Map();
                 keys.forEach(k => { const s = sectionFor(k); if (!bySec.has(s)) bySec.set(s, {}); bySec.get(s)[k] = raw()[k] === undefined ? null : raw()[k]; });
                 for (const [sec, patch] of bySec) {
-                    const r = await TB.saveSection(H.tripId, sec.key, patch, sec.min_role, sec.updated_at);
+                    const r = isTrav() ? await saveOwn(sec, patch) : await TB.saveSection(H.tripId, sec.key, patch, sec.min_role, sec.updated_at);
                     sec.updated_at = r.updated_at;
                     Object.keys(patch).forEach(k => { if (patch[k] === null) sec.keys = sec.keys.filter(x => x !== k); else if (!sec.keys.includes(k)) sec.keys.push(k); });
                     if (sec.isNew) { delete sec.isNew; H.sections.push(sec); }
@@ -894,8 +909,8 @@
         const p = byPerson(k), name = String(p ? p.name || pkey(p) : k);
         return `<span class="pl-by" style="--c:${esc(color(p && p.color, 'var(--mute)'))}" title="Gebucht von ${esc(name)}" role="img" aria-label="Gebucht von ${esc(name)}">${esc(name.trim().charAt(0).toUpperCase())}</span>`;
     }
-    const byField = cur => persons().length ? field('Gebucht von', sel('by', cur || '', [['', '– keine Angabe –'], ...persons().map(x => [pkey(x), x.name || pkey(x)]), ...(cur && !byPerson(cur) ? [[cur, cur]] : [])])) : '';
-    const bySave = (f, o) => { if (f.elements.by) setOpt(o, 'by', val(f, 'by')); };
+    const byField = cur => isTrav() ? field('Gebucht von', `<input type="text" value="${esc((byPerson(H.person) || {}).name || H.person || '')}" disabled><small class="note">Du kannst nur eigene Einträge anlegen und ändern.</small>`) : persons().length ? field('Gebucht von', sel('by', cur || '', [['', '– keine Angabe –'], ...persons().map(x => [pkey(x), x.name || pkey(x)]), ...(cur && !byPerson(cur) ? [[cur, cur]] : [])])) : '';
+    const bySave = (f, o) => { if (isTrav()) { if (H.person) o.by = H.person; return; } if (f.elements.by) setOpt(o, 'by', val(f, 'by')); };
     /* Reisezeitraum (nur Admins): Beginn (und optional ein festes Ende). Die Vorlage kann das Setzen übernehmen
        (Vielleicht-Reise mit gewähltem Startdatum → H.setStart), sonst steht es in meta.start / meta.end. */
     /* gespeicherte UTC-Zeit → Wert für <input type="datetime-local"> (Ortszeit des Geräts) */
@@ -1763,8 +1778,8 @@
         pane = pane || accPane;
         if (!pane) return;
         accPane = pane;
-        if (!canEdit()) return renderAccGuest(pane);
-        const gs = groups(), all = allStations(), edit = canEdit(), L = legs();
+        if (!canEdit() && !isTrav()) return renderAccGuest(pane);
+        const gs = groups(), all = allStations(), edit = canBook(), L = legs();
         const booked = all.filter(s => S.status(s) === 'booked').length, open = all.filter(s => S.status(s) === 'open').length;
         const warn = warnings(), gp = gaps();
         const q = accFilter.q.toLowerCase();
@@ -1794,7 +1809,7 @@
                 <div class="bk-row">
                     <span class="bk-ic">${ic('bed')}</span>
                     <div class="bk-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>
-                    ${edit || details.trim() ? `<div class="pl-acts">${details.trim() ? detBtn() : ''}${edit ? `
+                    ${(edit && mine(s)) || details.trim() ? `<div class="pl-acts">${details.trim() ? detBtn() : ''}${edit && mine(s) ? `
                         <button type="button" data-pl="acc-edit" data-g="${esc(g.id)}" data-i="${i}" aria-label="Bearbeiten: ${esc(S.name(s))}">${ic('pencil')}</button>
                         ${drag ? `<button type="button" class="pl-handle" data-drag="acc" data-g="${esc(g.id)}" data-i="${i}" aria-label="Verschieben: ${esc(S.name(s))} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}` : ''}</div>` : ''}
                 </div>${cancel}
@@ -1835,7 +1850,7 @@
         /* übrige Unterkünfte (ohne Etappe), nach Gruppen */
         const rest = gs.map(g => {
             const items = g.list.map((s, i) => ({ s, i })).filter(o => !used.has(o.s) && match(o.s));
-            const drag = edit && !filtering && items.length > 1;
+            const drag = edit && canEdit() && !filtering && items.length > 1;
             if (accFilter.st === 'missing') return '';
             if (!items.length && (legSecs || gs.length > 1 || filtering)) return '';
             const title = gs.length > 1 && g.label ? g.label : legSecs ? 'Weitere Unterkünfte' : '';
@@ -1857,7 +1872,7 @@
             <div class="mh"><h2>${ic('bed')}Unterkünfte</h2>
                 <span class="pl-sum"><span class="pl-st ok">${booked} gebucht</span>${openN ? `<span class="pl-st warn">${openN} offen</span>` : ''}${missN ? `<span class="pl-st bad">${missN} fehlt</span>` : ''}</span></div>
             ${totalN ? `<div class="bk-prog big${bookedN >= totalN ? ' done' : ''}"><span><b>${bookedN} / ${totalN}</b> Nächte gebucht</span><i style="--pct:${Math.round(bookedN / totalN * 100)}"></i></div>` : ''}
-            ${edit && legN0 ? `<div class="tb-banner pl-gap">${ic('info')}<span>${legN0 === 1 ? 'Eine Unterkunft hat' : `${legN0} Unterkünfte haben`} noch alte Buchungsangaben aus dem Import, die man nicht bearbeiten kann.</span><button type="button" class="btn-action" data-pl="acc-legacy">In Notizen übernehmen</button></div>` : ''}
+            ${canEdit() && legN0 ? `<div class="tb-banner pl-gap">${ic('info')}<span>${legN0 === 1 ? 'Eine Unterkunft hat' : `${legN0} Unterkünfte haben`} noch alte Buchungsangaben aus dem Import, die man nicht bearbeiten kann.</span><button type="button" class="btn-action" data-pl="acc-legacy">In Notizen übernehmen</button></div>` : ''}
             ${warn.length ? `<div class="tb-banner pl-warn">${ic('alert')}<span><b>Storno-Fristen-Wächter:</b> ${warn.map(w => `${esc(w.name)} – ${esc(w.text)}`).join(' · ')}</span></div>` : ''}
             ${gp.length && !legSecs ? `<div class="tb-banner pl-gap">${ic('bed')}<span><b>Nächte ohne Unterkunft:</b> ${gp.map(x => `${fmt(x.from)} – ${fmt(x.to)}, ${nightsTxt(x.nights)}`).join(' · ')}</span></div>` : ''}
             ${all.length > 4 || missN ? `<div class="controls pl-filter">
@@ -1898,6 +1913,7 @@
         if (!g) return;
         const isNew = idx == null || idx < 0;
         const s = isNew ? (legKey && places()[legKey] ? { name: places()[legKey].name, place: legKey } : {}) : g.list[idx];
+        if (!mine(s)) return;
         const t = S.transfer(s);
         const lg = legFor(s);
         const pl = stopList();
@@ -2024,7 +2040,7 @@
     let trFilter = { q: '', mode: 'all' };
     function renderTransports(listEl) {
         if (!listEl) return;
-        const fc = window.tbFlights, edit = canEdit(), all = flights();
+        const fc = window.tbFlights, edit = canBook(), all = flights(), stopsOnly = canEdit() && !!document.getElementById('stops');
         const modeOf = f => f.mode || 'flight';
         const q = trFilter.q.toLowerCase();
         const shown = all.map((f, i) => ({ f, i })).filter(({ f }) => (trFilter.mode === 'all' || modeOf(f) === trFilter.mode)
@@ -2033,7 +2049,7 @@
         const sortable = trFilter.mode === 'all' && !q && all.length > 1;
         document.body.classList.toggle('pl-notrdrag', !trDragOn());
         document.body.classList.toggle('pl-trcompact', trCompact());
-        const tgs = `<span class="pl-head-acts pl-tr-tgs">${edit && sortable ? `<button type="button" class="pl-trdrag-tg${trDragOn() ? ' on' : ''}" data-pl="trdrag-toggle" aria-pressed="${trDragOn()}" title="Griffe zum Verschieben der Transporte ein- oder ausblenden">${ic('grip')}</button>` : ''}<button type="button" class="pl-trview-tg${trCompact() ? ' on' : ''}" data-pl="trview-toggle" aria-pressed="${trCompact()}" title="Zwischen Kompakt- und Detailansicht wechseln">${ic('list')}Kompakt</button></span>`;
+        const tgs = `<span class="pl-head-acts pl-tr-tgs">${edit && canEdit() && sortable ? `<button type="button" class="pl-trdrag-tg${trDragOn() ? ' on' : ''}" data-pl="trdrag-toggle" aria-pressed="${trDragOn()}" title="Griffe zum Verschieben der Transporte ein- oder ausblenden">${ic('grip')}</button>` : ''}<button type="button" class="pl-trview-tg${trCompact() ? ' on' : ''}" data-pl="trview-toggle" aria-pressed="${trCompact()}" title="Zwischen Kompakt- und Detailansicht wechseln">${ic('list')}Kompakt</button></span>`;
         let bar = listEl.previousElementSibling && listEl.previousElementSibling.classList.contains('pl-trbar') ? listEl.previousElementSibling : null;
         if (!bar) { bar = document.createElement('div'); bar.className = 'pl-trbar'; listEl.before(bar); }
         bar.innerHTML = (all.length > 3 || modes.length > 1 ? `<div class="controls pl-filter">
@@ -2041,14 +2057,14 @@
                 ${modes.length > 1 ? [['all', 'Alle', ''], ...MODES.filter(m => modes.includes(m[0]))].map(([k, l, icon]) => `<button type="button" class="f${trFilter.mode === k ? ' on' : ''}" data-pl="tr-filter" data-mode="${k}">${icon ? ic(icon) : ''}${l}</button>`).join('') : ''}
             </div>` : '')
             /* Transporte entstehen in den Etappen (Zeitstrahl); hier die Übersicht */
-            + (document.getElementById('stops') ? `<p class="note pl-srcnote">${ic('sparkles')}Aus den Etappen: Flüge, Züge, Busse usw. im Zeitstrahl der Etappen über „+“ eintragen.${edit ? ` <button type="button" class="link-inline" data-pl="go-stops">Zu den Etappen</button>` : ''}</p>` : '')
-            + (all.length ? `<div class="pl-toolbar">${edit && !document.getElementById('stops') ? `<button type="button" class="btn-action" data-pl="tr-add">${ic('plus')}Transport hinzufügen</button>` : ''}${edit && all.length > 1 ? `<button type="button" class="btn-action" data-pl="tr-sort">${ic('calendar')}Nach Datum sortieren</button>` : ''}${tgs}</div>`
-                : edit && !document.getElementById('stops') ? `<div class="pl-toolbar"><button type="button" class="btn-action" data-pl="tr-add">${ic('plus')}Transport hinzufügen</button></div>` : '');
+            + (stopsOnly ? `<p class="note pl-srcnote">${ic('sparkles')}Aus den Etappen: Flüge, Züge, Busse usw. im Zeitstrahl der Etappen über „+“ eintragen.${edit ? ` <button type="button" class="link-inline" data-pl="go-stops">Zu den Etappen</button>` : ''}</p>` : '')
+            + (all.length ? `<div class="pl-toolbar">${edit && !stopsOnly ? `<button type="button" class="btn-action" data-pl="tr-add">${ic('plus')}${isTrav() ? 'Eigenen Transport eintragen' : 'Transport hinzufügen'}</button>` : ''}${edit && canEdit() && all.length > 1 ? `<button type="button" class="btn-action" data-pl="tr-sort">${ic('calendar')}Nach Datum sortieren</button>` : ''}${tgs}</div>`
+                : edit && !stopsOnly ? `<div class="pl-toolbar"><button type="button" class="btn-action" data-pl="tr-add">${ic('plus')}${isTrav() ? 'Eigenen Transport eintragen' : 'Transport hinzufügen'}</button></div>` : '');
         const qi = bar.querySelector('[data-pl-tq]');
         if (qi) qi.oninput = () => { trFilter.q = qi.value; const pos = qi.selectionStart; renderTransports(listEl); const n = listEl.previousElementSibling.querySelector('[data-pl-tq]'); n.focus(); n.setSelectionRange(pos, pos); };
-        const acts = i => edit ? `<div class="pl-acts pl-tr-acts">
+        const acts = i => edit && mine(all[i]) ? `<div class="pl-acts pl-tr-acts">
                 <button type="button" data-pl="tr-edit" data-i="${i}" aria-label="Bearbeiten">${ic('pencil')}</button>
-                ${sortable ? `<button type="button" class="pl-handle" data-drag="tr" data-i="${i}" aria-label="Verschieben (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}</div>` : '';
+                ${sortable && canEdit() ? `<button type="button" class="pl-handle" data-drag="tr" data-i="${i}" aria-label="Verschieben (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>` : ''}</div>` : '';
         listEl.innerHTML = shown.map(({ f, i }) => {
             const card = fc && fc.isCard(f);
             const li = card ? fc.card(f, edit ? acts(i) : '', byDot(f.by)) : `<li>
@@ -2060,7 +2076,7 @@
                 </li>`;
             /* Handy: nach links wischen zeigt Bearbeiten / Löschen (.sw-acts), wie bei To-Dos */
             const sw = `<span class="sw-acts"><button type="button" class="sw-edit" data-pl="tr-edit" data-i="${i}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-pl="tr-del" data-i="${i}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>`;
-            return edit ? li.replace(/^\s*<li( class=")?/, (m, c) => `<li data-sort="tr" data-i="${i}" class="sw-row${c ? ' ' : '"'}`).replace(/<\/li>\s*$/, (card ? '' : acts(i)) + sw + '</li>') : li;
+            return edit && mine(f) ? li.replace(/^\s*<li( class=")?/, (m, c) => `<li data-sort="tr" data-i="${i}" class="sw-row${c ? ' ' : '"'}`).replace(/<\/li>\s*$/, (card ? '' : acts(i)) + sw + '</li>') : li;
         }).join('') || `<li class="pl-empty"><p class="note">${all.length ? 'Keine Treffer.' : 'Noch keine Flüge oder Transporte eingetragen.'}</p></li>`;
     }
     /* Zwischenstopps als Text: „Kürzel Ort Zeit“, alles optional (z. B. „IST Istanbul 14:05–16:30“, „LIM“, „Madrid“) */
@@ -2076,6 +2092,7 @@
         if (!editable()) return;
         const isNew = idx == null || idx < 0;
         const f0 = isNew ? Object.assign({ mode: 'flight', from: {}, to: {} }, preset || {}) : flights()[idx];
+        if (!isNew && !mine(f0)) return;
         const legacy = !isNew && !(f0.from && f0.to);
         const f = legacy ? { mode: 'flight', label: f0.date, note: stripTags([f0.route, f0.details].filter(Boolean).join(' – ')), cost: stripTags(f0.price), status: f0.status, from: {}, to: {} } : f0;
         const end = (side, o) => `<fieldset class="pl-end"><legend>${side === 'from' ? 'Abfahrt / Start' : 'Ankunft / Ziel'}</legend>
@@ -2170,7 +2187,7 @@
         pane = pane || otherPane;
         if (!pane || !H) return;
         otherPane = pane;
-        const edit = canEdit(), all = others(), P = places(), q = otherFilter.q.toLowerCase();
+        const edit = canBook(), all = others(), P = places(), q = otherFilter.q.toLowerCase();
         const shown = all.map((o, i) => ({ o, i }))
             .filter(({ o }) => (otherFilter.st === 'all' || ostat(o) === otherFilter.st)
                 && (!q || [o.title, o.code, o.note, okind(o)[1], P[o.place] && P[o.place].name].join(' ').toLowerCase().includes(q)))
@@ -2185,7 +2202,7 @@
                 <div class="bk-row">
                     <span class="bk-ic">${ic(kic)}</span>
                     <div class="bk-txt"><b>${esc(o.title || kl)}</b>${sub ? `<small>${sub}</small>` : ''}</div>
-                    ${edit || details ? `<div class="pl-acts">${details ? detBtn() : ''}${edit ? `<button type="button" data-pl="ot-edit" data-i="${i}" aria-label="Bearbeiten: ${esc(o.title || kl)}">${ic('pencil')}</button>` : ''}</div>` : ''}
+                    ${(edit && mine(o)) || details ? `<div class="pl-acts">${details ? detBtn() : ''}${edit && mine(o) ? `<button type="button" data-pl="ot-edit" data-i="${i}" aria-label="Bearbeiten: ${esc(o.title || kl)}">${ic('pencil')}</button>` : ''}</div>` : ''}
                 </div>${bkCancel(c)}
                 <div class="bk-meta"><div class="bk-tags"><span class="pl-st ${STATUS[st][1]}">${STATUS[st][0]}</span>${byDot(o.by)}${today ? `<span class="now-badge">${ic('pin')}Heute</span>` : ''}</div>${o.code ? `<span class="pl-code"><span>Buchung</span><code>${esc(o.code)}</code>${copyBtn(o.code, 'Buchungscode kopieren')}</span>` : ''}${price ? `<span class="pl-price">${esc(price)}</span>` : ''}</div>
                 ${details ? `<div class="bk-more">${details}</div>` : ''}
@@ -2208,7 +2225,7 @@
     function editOther(idx, preset) {
         if (!editable()) return;
         const isNew = idx == null || idx < 0, o = isNew ? Object.assign({ kind: 'activity', status: 'booked' }, preset || {}) : others()[idx];
-        if (!o) return;
+        if (!o || (!isNew && !mine(o))) return;
         const pl = stopList().filter(x => x.p), numbered = pl.filter(x => x.p.num != null), opts = numbered.length ? numbered : pl;
         sheet({
             title: isNew ? 'Neue Buchung' : 'Buchung bearbeiten', wide: true,
@@ -2358,7 +2375,7 @@
             case 'tr-add': return editTransport(null);
             case 'tr-edit': return editTransport(i);
             case 'leg-edit': return pickLeg(b.dataset.k, b.dataset.n);
-            case 'tr-del': { const f = flights()[i]; if (f && editable() && confirm('Diesen Eintrag löschen?')) commit(['flights'], () => raw().flights.splice(i, 1)); return; }
+            case 'tr-del': { const f = flights()[i]; if (f && mine(f) && editable() && confirm('Diesen Eintrag löschen?')) commit(['flights'], () => raw().flights.splice(i, 1)); return; }
             case 'tr-sort': return sortTransports();
             case 'ot-add': return editOther(null);
             case 'ot-edit': return editOther(i);

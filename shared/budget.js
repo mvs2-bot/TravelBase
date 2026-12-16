@@ -33,11 +33,15 @@
     const DEF_COL = { flights: '#5856d6', accommodation: '#c2410c', transport: '#0e7490', activities: '#d97706', food: '#db2777', visa_other: '#6b7280' };
     const CURS = ['EUR', 'USD', 'THB', 'LKR', 'PEN', 'CLP', 'BOB', 'ARS', 'COP', 'MXN', 'GTQ', 'CRC', 'GBP', 'CHF', 'NOK', 'SEK', 'DKK', 'ISK', 'CZK', 'HUF', 'JPY', 'VND', 'IDR', 'AUD', 'NZD'];
     const SYM = { '€': 'EUR', 'EURO': 'EUR', '$': 'USD', 'US$': 'USD', '฿': 'THB', '£': 'GBP', 'S/': 'PEN', 'S/.': 'PEN', 'RS': 'LKR', 'LKR': 'LKR', 'FR.': 'CHF' };
-    const FIELDS = 'id, title, category, amount, currency, exchange_rate_eur, paid_by, split_with, expense_date, is_planned, linked_ref, note, created_at';
+    const FIELDS = 'id, title, category, amount, currency, exchange_rate_eur, paid_by, split_with, expense_date, is_planned, linked_ref, note, created_at, created_by';
     const q = async p => { const { data, error } = await TB.withTimeout(p, 12000); if (error) throw error; return data; };
 
     let H = null, rows = [], online = false, state = 'load', errMsg = '', root = null;
     const filt = { cats: [], person: '', status: '', day: '' }, sort = { k: 'date', dir: -1 };
+    /* Rolle „Mitreisend“: sieht nur Ausgaben, an denen sie beteiligt ist (RLS), ändert nur selbst angelegte */
+    const trav = () => !!H && H.role === 'traveler';
+    const ownRow = r => !trav() || (!!r && !!H.uid && r.created_by === H.uid);
+    const onlyOwn = () => { const m = 'Du kannst nur Ausgaben ändern, die du selbst eingetragen hast.'; if (TB.hint) TB.hint(m, 'lock'); else alert(m); };
 
     /* ---------- Rechnen ---------- */
     const persons = () => (H && H.persons ? H.persons() : []) || [];
@@ -366,7 +370,7 @@
         const payTxt = r => { const m = mode(r); return m === 'each' ? `jeder selbst · ${parts(r).filter(x => x.paid).length}/${parts(r).length}` : m === 'one' ? (r.paid_by ? pName(r.paid_by) + (parts(r).length && parts(r).every(x => settled(r, x)) ? ' · beglichen' : '') : 'wer?') : 'offen'; };
         const amt = r => `<b>${esc(money(val(r)))}</b>${filt.person && Math.abs(val(r) - eur(r)) > 0.004 ? `<small class="bd-orig">von ${esc(money(eur(r)))}</small>` : r.currency !== 'EUR' ? `<small class="bd-orig">${esc(money(r.amount, r.currency))}</small>` : ''}`;
         const catPill = r => `<span class="bd-catpill"><i class="bd-cat-sw" style="background:${esc(catCol(catOf(r)))}"></i>${ic(CAT[catOf(r)].i)}${esc(CAT[catOf(r)].l)}</span>`;
-        const acts = r => `<button class="icon-act sw-edit" type="button" data-bd="edit" data-id="${esc(r.id)}" aria-label="Bearbeiten" title="Bearbeiten"${canW ? '' : ' disabled'}>${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-bd="del" data-id="${esc(r.id)}" aria-label="Löschen" title="Löschen"${canW ? '' : ' disabled'}>${ic('trash')}</button>`;
+        const acts = r => `<button class="icon-act sw-edit" type="button" data-bd="edit" data-id="${esc(r.id)}" aria-label="Bearbeiten" title="Bearbeiten"${canW && ownRow(r) ? '' : ' disabled'}>${ic('pencil')}</button><button class="icon-act del sw-del" type="button" data-bd="del" data-id="${esc(r.id)}" aria-label="Löschen" title="Löschen"${canW && ownRow(r) ? '' : ' disabled'}>${ic('trash')}</button>`;
         const detail = r => {
             const sh = shares(r), src = r.linked_ref ? (r.linked_ref.startsWith('st:') ? 'Unterkünften' : r.linked_ref.startsWith('ot:') ? 'Sonstigen Buchungen' : 'Transporten') : '';
             return `<div class="bd-det">
@@ -376,7 +380,7 @@
                 ${parts(r).length ? `<dl class="bd-det-wide"><dt>Anteile</dt><dd class="bd-det-sh">${parts(r).map(x => `<span>${dot(x.person)}${esc(pName(x.person))} ${esc(money(sh[x.person] || 0))} <small>${esc(pState(r, x.person)[1])}</small></span>`).join('')}</dd></dl>` : ''}
                 ${r.note ? `<dl class="bd-det-wide"><dt>Notiz</dt><dd class="bd-det-note">${esc(r.note)}</dd></dl>` : ''}
                 ${src ? `<dl class="bd-det-wide"><dt>Herkunft</dt><dd>${ic('link')}Aus ${src} übernommen</dd></dl>` : ''}
-                <div class="bd-det-acts"><button type="button" class="pl-d-editbtn" data-bd="edit" data-id="${esc(r.id)}"${canW ? '' : ' disabled'}>${ic('pencil')}Bearbeiten</button><button type="button" class="btn-action bd-del-btn" data-bd="del" data-id="${esc(r.id)}"${canW ? '' : ' disabled'}>${ic('trash')}Löschen</button></div></div>`;
+                <div class="bd-det-acts"><button type="button" class="pl-d-editbtn" data-bd="edit" data-id="${esc(r.id)}"${canW && ownRow(r) ? '' : ' disabled'}>${ic('pencil')}Bearbeiten</button><button type="button" class="btn-action bd-del-btn" data-bd="del" data-id="${esc(r.id)}"${canW && ownRow(r) ? '' : ' disabled'}>${ic('trash')}Löschen</button></div></div>`;
         };
         const isOpen = r => String(openId) === String(r.id);
         const trow = (r, withDate) => `<tr class="bd-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}${isOpen(r) ? ' sel' : ''}" data-bd="open" data-id="${esc(r.id)}" aria-expanded="${isOpen(r)}">
@@ -434,7 +438,7 @@
                 <div class="box bd-list bd-days">${dayKeys.length ? `<div class="tw bd-table"><table>${thead(false)}<tbody>${dayKeys.map(d => `<tr class="bd-dayrow"><td colspan="6">${dayHead(d)}</td></tr>${byDate[d].map(r => trow(r, false)).join('')}`).join('')}</tbody></table></div>
                     <div class="bd-cards">${dayKeys.map(d => `<div class="bd-dayc">${dayHead(d)}</div><ul class="bd-cards">${byDate[d].map(card).join('')}</ul>`).join('')}</div>` : empty}</div>`,
             cats: `<div class="bd-grid2">${chartBox('donut')}
-                <div class="box bd-cats"><div class="mh"><h2>${ic('tag')}Kategorien</h2>${canW && H.setColors ? `<button type="button" class="ql-edit" data-bd="colors" aria-label="Farben der Kategorien anpassen" title="Farben anpassen">${ic('pencil')}</button>` : ''}</div>
+                <div class="box bd-cats"><div class="mh"><h2>${ic('tag')}Kategorien</h2>${canW && H.setColors && !trav() ? `<button type="button" class="ql-edit" data-bd="colors" aria-label="Farben der Kategorien anpassen" title="Farben anpassen">${ic('pencil')}</button>` : ''}</div>
                 <div class="bd-cat-list">${byCat.length ? byCat.map(c => `<button type="button" class="bd-cat${filt.cats.includes(c.k) ? ' on' : ''}" data-bd="cat" data-k="${c.k}">
                     <span class="bd-cat-ic" style="--cc:${esc(catCol(c.k))}">${ic(CAT[c.k].i)}</span>
                     <span class="bd-cat-main"><span class="bd-cat-top"><b>${esc(CAT[c.k].l)}</b><em>${esc(money(c.paid + c.plan))}</em></span>
@@ -461,7 +465,7 @@
         root.innerHTML = `
             <div class="box bd-head">
                 <div class="mh">${head}
-                    <div class="bd-head-acts"><button type="button" data-bd="sync"${canW ? '' : ' disabled'} title="Kosten aus Buchungen übernehmen" aria-label="Kosten aus Buchungen übernehmen">${ic('download')}<span>Aus Buchungen übernehmen</span></button>
+                    <div class="bd-head-acts"><button type="button" data-bd="sync"${canW && !trav() ? '' : ' disabled'}${trav() ? ' hidden' : ''} title="Kosten aus Buchungen übernehmen" aria-label="Kosten aus Buchungen übernehmen">${ic('download')}<span>Aus Buchungen übernehmen</span></button>
                     <button type="button" class="bd-add" data-bd="add"${canW ? '' : ' disabled'}>${ic('plus')}<span>Ausgabe</span></button></div></div>
                 ${state === 'offline' ? `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>` : ''}
                 <div class="bd-fbar"><button type="button" class="bd-fbtn${fOpen ? ' on' : ''}" data-bd="ftoggle" aria-expanded="${fOpen}" aria-controls="bdFilter">${ic('filter')}<span>Filter</span>${nF ? `<b>${nF}</b>` : ''}${ic(fOpen ? 'chevronUp' : 'chevronDown')}</button>
@@ -673,6 +677,8 @@
         if (!b || b.tagName === 'SELECT' || !(root && root.contains(b)) && !b.closest('.bd-full')) return;
         const a = b.dataset.bd, k = b.dataset.k || '', byId = () => rows.find(r => String(r.id) === b.dataset.id);
         const refilter = () => { openId = null; render(); };
+        if ((a === 'edit' || a === 'del') && !ownRow(byId())) { e.stopPropagation(); return onlyOwn(); }
+        if (trav() && (a === 'sync' || a === 'colors' || a === 'main')) return;
         if (a === 'edit') { e.stopPropagation(); if (state === 'ok') editExpense(byId()); else editable(); }
         else if (a === 'del') { e.stopPropagation(); removeExpense(byId()); }
         else if (a === 'open') { if (e.target.closest('.sw-acts, .bd-acts-td')) return; openId = String(openId) === b.dataset.id ? null : b.dataset.id; render(); }
@@ -703,8 +709,9 @@
 
     function init(host) {
         if (!host || !window.TB || !TB.sb || !host.tripId) return;
-        if (host.role !== 'admin' && host.role !== 'member') return;   /* Gäste: kein Budget */
+        if (host.role !== 'admin' && host.role !== 'member' && host.role !== 'traveler') return;   /* Gäste: kein Budget */
         H = host;
+        if (trav() && H.person && !filt.person) filt.person = H.person;   /* Mitreisend: Ansicht aus ihrer Sicht */
         let el = document.getElementById('budget');
         if (!el) return;
         if (!el.dataset.bdBound) {
