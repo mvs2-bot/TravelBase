@@ -643,12 +643,25 @@
             title: 'Kosten übernehmen', submit: `${fresh.length} übernehmen`,
             body: `<p class="note">Diese Preise stehen bei Unterkünften, Transporten und Sonstigen Buchungen und sind noch nicht bei den Ausgaben${known ? ` (${known} schon übernommen)` : ''}. Danach sind noch keine Beteiligten ausgewählt; das trägst du je Ausgabe nach (orange markiert).</p>
                 <fieldset class="pl-who bd-sync"><legend>Übernehmen</legend>${fresh.map((c, i) => `<label class="pl-check bd-sync-row"><input type="checkbox" name="c${i}" checked><span>${ic(CAT[c.category].i)}<b>${esc(c.title)}</b><small>${esc([fmtD(c.expense_date), c.is_planned ? 'geplant' : 'bezahlt'].filter(Boolean).join(' · '))}</small><em>${esc(money(c.amount, c.currency))}</em></span></label>`).join('')}</fieldset>
-                ${curs.map(c => PL.ui.field(`Kurs: 1 ${esc(c)} = … EUR`, PL.ui.inp('rate_' + c, lastRate(c) ? String(lastRate(c)).replace('.', ',') : '', 'inputmode="decimal" required'))).join('')}`,
+                ${curs.map(c => `<div class="bd-sync-rate" data-cur="${esc(c)}">${PL.ui.field(`Kurs: 1 ${esc(c)} = … EUR`, PL.ui.inp('rate_' + c, lastRate(c) ? String(lastRate(c)).replace('.', ',') : '', 'inputmode="decimal"'))}</div>`).join('')}`,
+            /* Zähler im Knopf und Kurs-Felder folgen der Auswahl: Kurs nur für Währungen, die angehakt sind */
+            onOpen: f => {
+                const upd = () => {
+                    const sel = fresh.filter((c, i) => f.elements['c' + i].checked), used = new Set(sel.map(c => c.currency));
+                    f.querySelectorAll('.bd-sync-rate').forEach(d => { d.hidden = !used.has(d.dataset.cur); });
+                    const b = f.querySelector('.pl-save'); if (b) { b.innerHTML = ic('check') + esc(`${sel.length} übernehmen`); b.disabled = !sel.length; }
+                };
+                f.querySelector('.bd-sync').addEventListener('change', upd); upd();
+            },
             done: async f => {
+                const sel = fresh.filter((c, i) => f.elements['c' + i].checked);
+                if (!sel.length) return true;
                 const rates = { EUR: 1 };
-                for (const c of curs) { const v = num(f.elements['rate_' + c].value); if (!(v > 0)) { alert(`Bitte den Wechselkurs für ${c} eingeben.`); return false; } rates[c] = v; }
-                const pick = fresh.filter((c, i) => f.elements['c' + i].checked).map(c => ({ ...c, trip_id: H.tripId, exchange_rate_eur: rates[c.currency], split_with: [] }));
-                if (!pick.length) return true;
+                for (const c of curs) {
+                    if (!sel.some(x => x.currency === c)) continue;
+                    const v = num(f.elements['rate_' + c].value); if (!(v > 0)) { alert(`Bitte den Wechselkurs für ${c} eingeben.`); return false; } rates[c] = v;
+                }
+                const pick = sel.map(c => ({ ...c, trip_id: H.tripId, exchange_rate_eur: rates[c.currency], split_with: [] }));
                 if (!editable()) return false;
                 return write(async () => { rows.push(...await q(TB.sb.from('travelbase_expenses').insert(pick).select(FIELDS))); });
             }
