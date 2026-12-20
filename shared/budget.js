@@ -363,9 +363,10 @@
             : `<div class="box"><p class="note">Lege in den Etappen unter „Reisende“ Personen an, um Kosten aufzuteilen.</p></div>`;
         /* Liste: Tabelle (ab 768 px) / Karten (Handy); Antippen klappt die Details auf */
         const pill = r => { const [c, l] = stOf(r); return `<span class="bd-st ${c}">${esc(l)}</span>`; };
-        const dots = r => {
+        /* short: Tabelle (schmale Spalte „Beteiligt“) zeigt nur „Fehlt“, voller Text als Tooltip */
+        const dots = (r, short) => {
             const ps0 = parts(r), m = mode(r);
-            if (!ps0.length) return `<span class="bd-none">${ic('alert')}Niemand ausgewählt</span>`;
+            if (!ps0.length) return short ? `<span class="bd-none" title="Niemand ausgewählt">${ic('alert')}Fehlt</span>` : `<span class="bd-none">${ic('alert')}Niemand ausgewählt</span>`;
             return `<span class="bd-dots">${ps0.map(x => { const done = settled(r, x), t = m === 'one' && !r.is_planned ? (x.person === r.paid_by ? ' · hat ausgelegt' : done ? ' · zurückgezahlt' : ' · schuldet noch') : done ? ' · bezahlt' : ' · offen'; return `<i class="bd-pdot${done ? '' : ' open'}" style="--c:${esc(pColor(x.person))}" title="${esc(pName(x.person) + t)}"></i>`; }).join('')}</span>`;
         };
         const payTxt = r => { const m = mode(r); return m === 'each' ? `jeder selbst · ${parts(r).filter(x => x.paid).length}/${parts(r).length}` : m === 'one' ? (r.paid_by ? pName(r.paid_by) + (parts(r).length && parts(r).every(x => settled(r, x)) ? ' · beglichen' : '') : 'wer?') : 'offen'; };
@@ -387,7 +388,7 @@
         const trow = (r, withDate) => `<tr class="bd-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}${isOpen(r) ? ' sel' : ''}" data-bd="open" data-id="${esc(r.id)}" aria-expanded="${isOpen(r)}">
                 ${withDate ? `<td class="bd-td-date">${esc(fmtD(r.expense_date)) || '–'}</td>` : ''}
                 <td class="bd-td-title"><b>${esc(strip(r.title))}</b>${r.linked_ref ? `<span class="bd-link" title="Übernommen">${ic('link')}</span>` : ''}${r.note ? `<small class="bd-note">${esc(r.note)}</small>` : ''}</td>
-                <td>${catPill(r)}</td><td class="num">${amt(r)}</td><td>${dots(r)}</td>
+                <td>${catPill(r)}</td><td class="num">${amt(r)}</td><td>${dots(r, true)}</td>
                 <td>${pill(r)}<small class="bd-pay">${mode(r) === 'one' && r.paid_by ? dot(r.paid_by) : ''}${esc(payTxt(r))}</small></td><td class="bd-acts-td">${acts(r)}</td></tr>
                 ${isOpen(r) ? `<tr class="bd-detrow"><td colspan="${withDate ? 7 : 6}">${detail(r)}</td></tr>` : ''}`;
         const thead = withDate => {
