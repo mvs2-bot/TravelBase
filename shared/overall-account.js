@@ -308,7 +308,13 @@
         .oa-msg.ok { background: var(--ok-soft, #dcfce7); color: var(--ok, #15803d); }
         :root[data-theme="dark"] .oa-msg.ok { background: var(--ok-soft, #14361f); color: var(--ok, #86efac); }
         .oa-msg[hidden] { display: none !important; }
-        .oa-dialog.oa-inline { max-width: none; max-height: none; overflow: visible; background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; font-family: inherit; }`;
+        .oa-dialog.oa-inline { max-width: none; max-height: none; overflow: visible; background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; font-family: inherit; }
+        /* Touch: Tippflächen mind. 44 px (mvs2-bot.github.io/docs/ANZEIGEARTEN.md) */
+        @media (pointer: coarse) {
+            .oa-btn, .oa-ghost { min-height: 44px; }
+            .oa-close { min-width: 44px; min-height: 44px; }
+            .oa-link { position: relative; } .oa-link::after { content: ''; position: absolute; inset: -12px -4px; }
+        }`;
     document.head.appendChild(css);
 
     window.OverallAccount = { openSettings, openPassword, openEmail, mountSettings, mountPassword, mountEmail, loadPhoto, pwnedCount, pwnedText, close: closeModal, genderLabel: g => GENDERS[g || ''] };
