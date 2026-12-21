@@ -54,8 +54,8 @@ Import-Skripte mit Reisedaten gehören **nicht** ins Repo.
 | `flights.js` | `tbFlights.isCard(f)` / `card(f)`: strukturierte Karten für Flug/Zug/Fähre/Bus/Mietwagen (`mode`, Schema im Dateikopf); alte Text-Einträge bleiben kompatibel. |
 | `icons.js` | SVG-Sprite + `tbIcon(name, cls)`. |
 | `profile.js` | Profil-Button `#tbProfileBtn` + Menü (Name, Rolle, Cloud-Sync-Status, Dashboard, `/konto.html`, `/admin.html`, Abmelden). Liest `overall_profiles` und RPC `overall_app_role`. |
-| `overall-account.js` | **Kopie** – Original in `supabase-core`. Gemeinsames Konto-Modul (Profilbild, Passwort inkl. Pwned-Check). Hier nicht ändern, sondern im Original und dann kopieren. |
-| `ios-nav.js` | **Kopie** – Original in `mvs2-bot.github.io`. Zurück/Neu-laden-Leiste nur für installierte iOS-Web-Apps (`navigator.standalone`), Test mit `?iosnav=1`. |
+| `/shared/overall-account.js` | zentral aus `mvs2-bot.github.io/shared/` geladen (Original in `supabase-core`, keine Kopie hier). Gemeinsames Konto-Modul (Profilbild, Passwort inkl. Pwned-Check). |
+| `/shared/ios-nav.js` | zentral aus `mvs2-bot.github.io/shared/` geladen (keine Kopie hier). Zurück/Neu-laden-Leiste nur für installierte iOS-Web-Apps (`navigator.standalone`), Test mit `?iosnav=1`. |
 | `flags.css` | Flaggen-Emoji-Schrift (Windows-Fix). |
 
 Ladereihenfolge in jeder Seite: supabase-js → `icons.js` → `config.js` → `travelbase.js` → `overall-account.js` → (`trip-mobile.js`, `flights.js`, `planner.js`, `budget.js`, `packlist.js`) → `profile.js` → `trip.js`/Inline-Code; `ios-nav.js` mit `defer`. `reise/index.html`: alle Skripte mit `defer` (auch Leaflet und `trip.js`), `budget.js`/`packlist.js`/`planner-content.js` lädt `trip.js` nur für admin/member nach (`ensureBudget`). Die Übersicht lädt synchron (Inline-Code braucht die Globals sofort).

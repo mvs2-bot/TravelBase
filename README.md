@@ -10,7 +10,7 @@ index.html            Login + Übersicht (ohne Login: nur Flaggen)
 verwaltung.html       Weiterleitung auf die gemeinsamen Admin-Einstellungen im Dashboard (/admin.html)
 shared/config.js      Supabase-URL + Publishable Key (dürfen öffentlich sein)
 shared/travelbase.js  Login, Datenzugriff, Offline-Zwischenspeicher
-shared/overall-account.js  gemeinsames Konto-Modul aller Apps (Name, Bild, Geburtsdatum, Geschlecht, Größe, Gewicht, Passwort);
+/shared/overall-account.js gemeinsames Konto-Modul aller Apps (Name, Bild, Geburtsdatum, Geschlecht, Größe, Gewicht, Passwort);
                       Original im Repo supabase-core, hier nur eine Kopie
 shared/profile.js     Profil-Button oben rechts mit Menü (nutzt overall-account.js)
 shared/flags.css      Flaggen-Schrift (Fix für Windows)
