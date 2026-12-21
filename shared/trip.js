@@ -642,7 +642,7 @@
         const ps = (DATA.persons || []).map(p => { const r = PLr ? PLr.get(p.key) : p.start && homeOf(p) ? { start: p.start, end: homeOf(p) } : null; return r && r.start && r.end ? { p, r } : null; }).filter(Boolean);
         $('#statsBox').hidden = !ps.length;
         if (ps.length) {
-            $('#stats').innerHTML = ps.map(({ p, r }) => `<div class="stat"><span style="color:${p.color}">●</span> ${esc(p.name)}<b>${dayNum(r.end) - dayNum(r.start) + 1} Tage</b>${fmtD(r.start)} – ${fmtD(r.end)}</div>`).join('');
+            $('#stats').innerHTML = ps.map(({ p, r }) => `<div class="stat"><span style="color:${p.color}">●</span> ${esc(p.name)}<b>${(x => `${x} ${x === 1 ? 'Tag' : 'Tage'}`)(dayNum(r.end) - dayNum(r.start) + 1)}</b>${fmtD(r.start)} – ${fmtD(r.end)}</div>`).join('');
         }
         /* Arbeitstage (shared/planner.js: Feiertage je Region, Urlaubstage, Admins richten ein); ohne Planer die alte feste Liste */
         const w = DATA.workdays;
@@ -656,7 +656,7 @@
                     const wd = cur.getDay();
                     if (wd && wd !== 6 && !r.holidays.includes(localISO(cur))) n++;
                 }
-                return `<div class="stat"><span style="color:${esc(col(r.color))}">●</span> ${esc(r.label)}<b>${n} Tage</b>bis Abflug ${fmtD(w.until)}</div>`;
+                return `<div class="stat"><span style="color:${esc(col(r.color))}">●</span> ${esc(r.label)}<b>${n} ${n === 1 ? 'Tag' : 'Tage'}</b>bis Abflug ${fmtD(w.until)}</div>`;
             }).join('');
             $('#workHolidays').textContent = w.note || '';
         }
@@ -889,7 +889,7 @@
         route = route.filter(x => !flagOf(x, 'noRoute'));
         /* kurze Zusatzinfos unter den Kacheln */
         const tiles = {};
-        if (DATA.places) tiles.mapview = { text: `${Object.values(P).filter(p => !(p && p.same && P[p.same])).length} Orte` };
+        if (DATA.places) tiles.mapview = { text: (n => `${n} ${n === 1 ? 'Ort' : 'Orte'}`)(Object.values(P).filter(p => !(p && p.same && P[p.same])).length) };
         /* Zeilen können mehrere Tage umfassen („Tag 33–38“) */
         /* erster Ablauf: dazu die Etappen-Tage ohne Eintrag (wie in der Liste) */
         const PLd = window.TBPlanner && TBPlanner.ready && TBPlanner.legDays ? TBPlanner : null;
@@ -902,7 +902,7 @@
             }
             tiles[p.id] = { text: `${n} Tage` };
         });
-        if ((DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} Personen` };
+        if ((DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} ${DATA.persons.length === 1 ? 'Person' : 'Personen'}` };
         if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.otherStats && SECTIONS.some(x => x.id === 'others')) {
             const o = TBPlanner.otherStats();
@@ -917,8 +917,8 @@
             const g = TBPlanner.legs(RAW.places || {}), n = Object.values(P).filter(p => p && p.num != null).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
             tiles.stops = { text: g.on ? `${n} Stopps · ${g.total} ${g.total === 1 ? 'Nacht' : 'Nächte'}` : n ? `${n} Stopps` : 'Noch leer' };
         }
-        if (DATA.climate) tiles.climate = { text: `${(Array.isArray(DATA.climate) ? DATA.climate : DATA.climate.rows || []).length} Orte` };
-        if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} Hinweise` };
+        if (DATA.climate) tiles.climate = { text: (n => `${n} ${n === 1 ? 'Ort' : 'Orte'}`)((Array.isArray(DATA.climate) ? DATA.climate : DATA.climate.rows || []).length) };
+        if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} ${DATA.infos.length === 1 ? 'Hinweis' : 'Hinweise'}` };
         const people = (DATA.persons || []).map(p => p.name).join(', ');
         TBTripMobile.setData({ flags: TRIP_FLAGS, past, maybe: TRIP_MAYBE, today, route, tiles, people });
         if (DATA.activities && canSee()) {
@@ -1094,7 +1094,13 @@
         safe(initBudget);
         safe(initPack);
         tabFromHash();
-        window.addEventListener('hashchange', tabFromHash);
+        /* Hash-Wechsel (Link auf #bereich, Zurück/Vor im Browser): aus der Route heraus muss die Route-Ansicht weg,
+           sonst bleibt sie über dem neuen Bereich liegen */
+        window.addEventListener('hashchange', () => {
+            const h = location.hash.slice(1);
+            if (h && h !== 'route') document.body.classList.remove('m-route');
+            tabFromHash();
+        });
         safe(mobileData);
     });
     if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));

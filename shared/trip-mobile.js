@@ -110,9 +110,9 @@
             const svg = span && span.querySelector('svg') ? span.innerHTML : ic('calendar');
             items.push({ id, label, group: known ? GROUP[id] : 'trip', color: COLOR[id] || PLAN_COLORS[plan++ % PLAN_COLORS.length], icon: svg, value: ((data.tiles || {})[id] || {}).text });
             /* Route (Reihenfolge danach über RANK) */
-            if (id === 'mapview' && (data.route || []).length) items.push({ id: 'route', label: 'Route', group: 'trip', color: COLOR.route, icon: ic('pin'), value: `${data.route.length} Stationen` });
+            if (id === 'mapview' && (data.route || []).length) items.push({ id: 'route', label: 'Route', group: 'trip', color: COLOR.route, icon: ic('pin'), value: `${data.route.length} ${data.route.length === 1 ? 'Station' : 'Stationen'}` });
         });
-        if ((data.route || []).length && !items.some(i => i.id === 'route')) items.push({ id: 'route', label: 'Route', group: 'trip', color: COLOR.route, icon: ic('pin'), value: `${data.route.length} Stationen` });
+        if ((data.route || []).length && !items.some(i => i.id === 'route')) items.push({ id: 'route', label: 'Route', group: 'trip', color: COLOR.route, icon: ic('pin'), value: `${data.route.length} ${data.route.length === 1 ? 'Station' : 'Stationen'}` });
         /* feste Reihenfolge: Gruppe, dann RANK; gleiche Stufe (mehrere Tagespläne) behält die Seiten-Reihenfolge */
         const gi = g => GROUPS.findIndex(x => x[0] === g), rk = i => RANK[i.id] ?? 5;
         return items.map((it, n) => ({ it, n })).sort((a, b) => gi(a.it.group) - gi(b.it.group) || rk(a.it) - rk(b.it) || a.n - b.n).map(x => x.it);
@@ -175,7 +175,7 @@
         trAll.forEach(t => { const k = t.keys.find(x => idx.has(x)), i = k == null ? -1 : idx.get(k); if (!trAt.has(i)) trAt.set(i, []); trAt.get(i).push(t); });
         const trRows = i => trOn() ? (trAt.get(i) || []).map(t => `<div class="m-stop m-tr"><i>${ic(t.icon)}</i><div><b><span class="m-nm">${esc(t.title)}</span></b><small>${esc(t.when)}${t.status}</small></div></div>`).join('') : '';
         if (routeList) routeList.innerHTML = stops.length ? `<div class="box m-route">
-                <div class="mh"><h2>${ic('pin')}Route · ${stops.length} Stationen</h2>${trAll.length ? `<button type="button" class="m-tr-tg${trOn() ? ' on' : ''}" data-m-tr aria-pressed="${trOn()}" title="Eingetragene Transporte ein- oder ausblenden">${ic('plane')}</button>` : ''}</div>
+                <div class="mh"><h2>${ic('pin')}Route · ${stops.length} ${stops.length === 1 ? 'Station' : 'Stationen'}</h2>${trAll.length ? `<button type="button" class="m-tr-tg${trOn() ? ' on' : ''}" data-m-tr aria-pressed="${trOn()}" title="Eingetragene Transporte ein- oder ausblenden">${ic('plane')}</button>` : ''}</div>
                 ${hasStops() ? `<p class="note m-src">${ic('sparkles')}Aus den Etappen – Änderungen dort eintragen.</p>` : ''}
                 <div class="m-tl">${trRows(-1)}${stops.map((s, si) => `<div class="m-stop${s.now ? ' now' : ''}" style="--c:${esc(s.color || 'var(--p1)')}">${act
                     ? `<button type="button" class="m-num" data-loc="${esc(s.name)}" data-num="${esc(s.num ?? '')}" aria-label="Ideenspeicher: ${esc(s.name)}" title="Ideenspeicher">${esc(s.num ?? '')}</button>`
@@ -347,7 +347,11 @@
         buildBar();
         document.body.appendChild(bar);
         /* Start: Übersicht, außer beim Neuladen eines offenen Bereichs */
-        const s = stored();
+        /* Direktlink mit Bereich (z. B. …#budget vom Dashboard oder geteilt) öffnet diesen Bereich statt der Übersicht */
+        const h = decodeURIComponent(location.hash.slice(1));
+        let fresh = true;
+        try { const n = performance.getEntriesByType('navigation')[0]; fresh = !n || n.type === 'navigate'; } catch (e) {}
+        const s = (fresh && h && h !== 'home') ? h : stored();
         if (s === 'route') { setHome(false); document.body.classList.add('m-route'); store('route'); mark('route'); }
         else { setHome(!s || s === 'home'); if (s && s !== 'home') mark(s); }
         /* Seite fertig geladen (tb-loading weg) oder Countdown aktualisiert → Übersicht neu zeichnen */

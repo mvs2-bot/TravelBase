@@ -921,7 +921,7 @@
         $('#tSub').textContent = fmtRange(t.start_date, t.end_date) + (t.st.text && t.start_date ? ' · ' + t.st.text : '');
         $('#tFacts').innerHTML = `<span class="chip">${ROLE_LABEL[t.role] || esc(t.role)}</span>`
             + (t.tentative ? '<span class="chip maybe">Vielleicht</span>' : '')
-            + (r && r.stops ? `<span class="chip soft">${tbIcon('pin')}${r.stops} Stopps</span>` : '')
+            + (r && r.stops ? `<span class="chip soft">${tbIcon('pin')}${r.stops} ${r.stops === 1 ? 'Stopp' : 'Stopps'}</span>` : '')
             + (stays ? `<span class="chip soft">${tbIcon('bed')}${r.stays_booked}/${stays} gebucht</span>` : '')
             + (r && r.cancel_warn ? `<span class="chip warn">${tbIcon('alert')}Storno-Frist ${fmtDM(r.next_cancel)}</span>` : '');
         $('#tPeopleBox').hidden = !people.length;
@@ -1044,14 +1044,14 @@
             if (!r || !t || t.st.past) return;
             /* wie die Seite „Unterkünfte“: gebucht / (gebucht + offen + fehlende Etappen) */
             const stays = r.stays_booked + r.stays_open + (r.stays_missing || 0);
-            const facts = [r.stops ? `${r.stops} Stopps` : '', stays ? `${r.stays_booked}/${stays} Unterkünfte gebucht` : ''].filter(Boolean);
+            const facts = [r.stops ? `${r.stops} ${r.stops === 1 ? 'Stopp' : 'Stopps'}` : '', stays ? `${r.stays_booked}/${stays} Unterkünfte gebucht` : ''].filter(Boolean);
             el.innerHTML = (facts.length ? `<span>${facts.join('&nbsp;· ')}</span>` : '')
                 + (r.cancel_warn ? `<span class="chip warn">${tbIcon('alert')}Storno-Frist ${fmtDM(r.next_cancel)}</span>` : '');
         });
         /* Hinweis oben: Storno-Fristen in den nächsten 7 Tagen (oder abgelaufen) */
         const warn = list.filter(t => !t.st.past && (by[t.id] || {}).cancel_warn);
         $('#cancelHint').hidden = !warn.length;
-        $('#cancelHint').innerHTML = warn.length ? `${tbIcon('alert')}<span><b>Storno-Fristen prüfen:</b> ${warn.map(t => `<a href="${tripUrl(t.slug, '#acc')}">${esc(t.title)}</a> (bis ${fmtDM(by[t.id].next_cancel)})`).join(' · ')}</span>` : '';
+        $('#cancelHint').innerHTML = warn.length ? `${tbIcon('alert')}<span><b>Storno-Fristen prüfen:</b> ${warn.map(t => `<a href="${tripUrl(t.slug, '#acc')}">${esc(t.title)}</a> bis ${fmtDM(by[t.id].next_cancel)}`).join(' · ')}</span>` : '';
         /* Varianten-Gruppen: Original + alle Kopien (variant_of), sobald eine davon „Vielleicht“ ist */
         const groups = {};
         list.filter(t => !t.st.past).forEach(t => { const k = t.variant_of || t.id; (groups[k] = groups[k] || []).push(t); });

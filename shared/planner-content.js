@@ -257,7 +257,7 @@
             E.stats.innerHTML = on ? wd.regions.map(r => {
                 let n = 0;
                 for (const cur = new Date(today + 'T12:00:00'); cur < end; cur.setDate(cur.getDate() + 1)) { const d = cur.getDay(); if (d && d !== 6 && !(r.holidays || []).includes(isoLocal(cur))) n++; }
-                return `<div class="stat"><span style="color:${esc(color(r.color, '#64748b'))}">●</span> ${esc(r.label)}<b>${n} Tage</b>bis Abflug ${fmt(wd.until)}</div>`;
+                return `<div class="stat"><span style="color:${esc(color(r.color, '#64748b'))}">●</span> ${esc(r.label)}<b>${n} ${n === 1 ? 'Tag' : 'Tage'}</b>bis Abflug ${fmt(wd.until)}</div>`;
             }).join('') : '';
             if (E.holidays) E.holidays.textContent = on ? wd.note || '' : '';
             return true;
@@ -278,7 +278,7 @@
             }
             const past = ISO.test(start) && start <= today;
             return `<div class="stat"><span style="color:${esc(color(x.color, '#64748b'))}">●</span> Arbeitstage ${esc(x.name || r.person)}
-                <b>${ISO.test(start) ? Math.max(0, n - v) : '–'} Tage</b>${!ISO.test(start) ? 'Noch kein Reisebeginn' : past ? 'Reise hat begonnen' : `bis ${fmt(start)}`}${v ? `<small>abzgl. ${v} Urlaubstag${v === 1 ? '' : 'e'}</small>` : ''}</div>`;
+                <b>${ISO.test(start) ? (x => `${x} ${x === 1 ? 'Tag' : 'Tage'}`)(Math.max(0, n - v)) : '– Tage'}</b>${!ISO.test(start) ? 'Noch kein Reisebeginn' : past ? 'Reise hat begonnen' : `bis ${fmt(start)}`}${v ? `<small>abzgl. ${v} Urlaubstag${v === 1 ? '' : 'e'}</small>` : ''}</div>`;
         });
         if (E.box) E.box.hidden = !rows.length && !admin;
         if (E.note) E.note.textContent = rows.length ? 'Werktage (Mo–Fr) ab heute bis zum Tag vor dem eigenen Reisebeginn laut Etappen. Der heutige Tag zählt mit. Gesetzliche Feiertage (automatisch berechnet) und die eingetragenen Urlaubstage sind abgezogen.'

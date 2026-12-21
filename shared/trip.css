@@ -987,7 +987,7 @@ ul.fl-list li.pl-empty::before { content: none; }
 @media (prefers-reduced-motion: reduce) { .pl-sheet[open] { animation: none; } .pl-toast, .pl-day-plus .ic { transition: none; } }
 
 /* Reisende & Farben (Etappen-Kopf, Stopp-Maske) */
-.pl-head-acts { display: inline-flex; gap: 6px; flex: 0 0 auto; }
+.pl-head-acts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: 0 1 auto; min-width: 0; }
 .pl-people { display: inline-flex; }
 .pl-people i, .pl-who i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--card); }
 .pl-people i + i { margin-left: -4px; }
@@ -1360,9 +1360,9 @@ button.pl-leg:hover .ic { color: var(--p1); }
     .bk-card .bk-ic { display: none; } /* Status zeigen Streifen und Pille, das Symbol kostet am Handy nur Breite */
     #pack .mh h2 { flex: 1 1 100%; }
     .pack-summary { grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 8px 10px; }
-    .pack-summary > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+    .pack-summary > div { min-width: 0; } /* Wert oben, Text darunter (bricht um statt „Gegenstän…“) */
     .pack-stat-val { font-size: var(--fs); white-space: nowrap; }
-    .pack-stat-lbl { font-size: var(--fs-2xs); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pack-stat-lbl { font-size: var(--fs-2xs); overflow-wrap: anywhere; }
     /* Formular: Name über die ganze Breite, darunter zwei Spalten, Knopf rechts */
     #pack .pack-add-form { display: grid; grid-template-columns: 1fr 1fr; }
     #pack .pack-add-form input[type=text] { grid-column: 1 / -1; min-width: 0; }
@@ -1444,6 +1444,7 @@ tr.ab-virt.ab-ro td { color: var(--text); }
 .pl-modes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 5px; margin: 0 -18px; padding: 0 18px 2px; }
 .pl-modes::-webkit-scrollbar { display: none; }
 .pl-modes .pl-chip { flex: 0 0 auto; }
+@media (min-width: 768px) { .pl-modes { flex-wrap: wrap; overflow-x: visible; } } /* ab Tablet umbrechen statt versteckt seitlich scrollen */
 @media (max-width: 767.98px) {
     .pl-foot { flex-wrap: nowrap; gap: 6px; padding-top: 10px; }
     .pl-foot .btn-action { min-height: 44px; }
