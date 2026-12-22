@@ -201,7 +201,8 @@
     .f-check { flex-direction: row !important; align-items: center; gap: 8px !important; font-size: var(--fs) !important; color: var(--ink) !important; min-height: 44px; cursor: pointer; }
     .f-check input { width: 20px; height: 20px; accent-color: var(--p1); }
     .f-hint { font-size: var(--fs-xs); color: var(--mute); font-weight: 400; }
-    .flag-preview { font-size: 26px; line-height: 1; min-height: 26px; }
+    .flag-preview { font-size: 26px; line-height: 1; }
+    .flag-preview:empty { display: none; }
     .mem-row { display: flex; gap: 6px; align-items: center; }
     .mem-row input { flex: 1 1 auto; }
     .mem-row select { flex: 0 0 130px; width: 130px !important; }
@@ -485,7 +486,7 @@
             <form id="newForm" novalidate>
                 <div>
                     <h2>Neue Reise</h2>
-                    <p class="note" style="margin:0">Legt die Reise in Supabase an. Danach fehlt nur noch der Ordner auf GitHub.</p>
+                    <p class="note" style="margin:0">Die Reise ist sofort erreichbar.</p>
                 </div>
                 <label>Titel<input type="text" id="nTitle" maxlength="120" required placeholder="z. B. Japan 2028"></label>
                 <label>Kennung (Ordnername)<input type="text" id="nSlug" maxlength="60" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" placeholder="japan-2028" autocapitalize="off" spellcheck="false">

@@ -503,8 +503,11 @@
         if (origin) {
             const r = origin.getBoundingClientRect(), hd = document.querySelector('.sticky-header');
             from0 = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-            panel.style.top = ((hd ? hd.getBoundingClientRect().bottom : 0) + 8) + 'px';
-            panel.style.setProperty('--dx', (r.left - 8) + 'px');
+            /* am Handy sitzt der Punkt des Fensters unter dem Punkt der Route, sonst mittig */
+            if (!matchMedia('(min-width: 768px)').matches) {
+                panel.style.setProperty('--top', ((hd ? hd.getBoundingClientRect().bottom : 0) + 8) + 'px');
+                if (r.left < 80) panel.style.setProperty('--dx', (r.left - 8) + 'px'); /* Glühbirne weiter rechts: Titel bleibt links */
+            }
         }
         /* eigener Verlaufseintrag: Zurück (Geste/Taste) schließt nur das Fenster */
         if (!(history.state && history.state.tbActModal)) history.pushState({ ...(history.state || {}), tbActModal: true }, '', location.href);
@@ -519,7 +522,8 @@
         const c = from0 || { x: dr.left + dr.width / 2, y: dr.top + dr.height / 2 }, cx = c.x - pr.left, cy = c.y - pr.top;
         const R = Math.hypot(Math.max(cx, pr.width - cx), Math.max(cy, pr.height - cy));
         const frames = [{ clipPath: `circle(${dr.width / 2}px at ${cx}px ${cy}px)` }, { clipPath: `circle(${R}px at ${cx}px ${cy}px)` }];
-        const opt = { duration: reduced() ? 0 : back ? 260 : 380, easing: back ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
+        const opt = { duration: reduced() ? 0 : back ? 260 : 380, easing: back ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(.2,.8,.2,1)', fill: back ? 'both' : 'backwards' }; /* offen kein clip-path: das Fenster wächst mit dem Formular */
+        [modal, panel].forEach(el => el.getAnimations().forEach(x => x.cancel()));
         modal.animate([{ backgroundColor: 'rgba(0,0,0,0)' }, { backgroundColor: 'rgba(0,0,0,.32)' }], { ...opt, direction: back ? 'reverse' : 'normal' });
         return panel.animate(back ? frames.reverse() : frames, opt).finished;
     }

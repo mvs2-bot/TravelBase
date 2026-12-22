@@ -153,6 +153,7 @@ header p { font-size: var(--fs-s); font-weight: 500; color: var(--mute); }
 .box { background: var(--card); border: 0; border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
 .box.full { position: fixed; inset: 0; z-index: 9999; border-radius: 0; margin: 0; overflow: auto; background: var(--bg); padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 16px; }
 .mh { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.box > :last-child, .box > :last-child > .note:last-child { margin-bottom: 0; } /* unten nicht mehr Luft als oben */
 .box h2, .mh h2 { font-size: var(--fs-m); line-height: 1.3; font-weight: 600; letter-spacing: -.01em; color: var(--ink); margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
 .mh h2 { margin-bottom: 0; }
 .box h2 > .ic, .mh h2 > .ic { color: var(--p1); width: 18px; height: 18px; }
@@ -682,6 +683,7 @@ body.tb-loading .pane.on { display: none; }
 .idea-kind::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
 .idea-form .idea-kind select { flex: 0 1 auto; width: auto; min-width: 0; appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0; min-height: 30px; color: inherit; font: inherit; font-size: 16px; cursor: pointer; }
 .idea-form .idea-kind select:focus { outline: 0; }
+:root[data-theme="dark"] .idea-form .idea-kind select { background: none; }
 .idea-pop > summary { list-style: none; }
 .idea-pop > summary::-webkit-details-marker { display: none; }
 .idea-pop[open] > summary { border-style: solid; border-color: var(--p1); color: var(--ink); }
@@ -703,9 +705,8 @@ body.tb-loading .pane.on { display: none; }
 /* Expanding Modal: Panel wächst aus dem Routen-Punkt; --dx = Abstand des Punkts vom linken Panelrand */
 .act-modal { display: none; position: fixed; inset: 0; z-index: 10001; background: rgba(0, 0, 0, .32); }
 .act-modal.open { display: block; }
-.act-panel { position: fixed; top: 12vh; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 640px; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-radius: 18px; padding: 14px 12px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
+.act-panel { position: fixed; top: var(--top, 12vh); left: 8px; right: 8px; max-height: calc(100dvh - var(--top, 12vh) - 8px - env(safe-area-inset-bottom, 0px)); max-width: 860px; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-radius: 18px; padding: 14px 12px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
 :root[data-theme="dark"] .act-panel { background: #1c1c1e; }
-.act-panel[style*="top"] { max-width: none; }
 .act-head { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px max(0px, calc(var(--dx, 16px) - 12px)); } /* nie links aus dem Panel heraus */
 .act-head h2 { font-size: var(--fs-h); font-weight: 600; color: var(--ink); line-height: 22px; }
 .act-dot { flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--c); color: #fff; font: inherit; font-size: var(--fs-2xs); font-weight: 700; display: grid; place-items: center; cursor: pointer; box-shadow: 0 0 0 3px var(--bg); transition: transform .15s; }
@@ -853,7 +854,8 @@ body:has(.pl-dragging) { user-select: none; -webkit-user-select: none; }
 .pl-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--mute); min-width: 0; flex: 1 1 140px; }
 .pl-field.grow { flex: 3 1 200px; }
 .pl-body > * { flex-shrink: 0; } /* sonst schrumpfen Kinder mit overflow (z. B. Suchergebnisse) auf 0 px */
-.pl-body > .pl-field, .pl-body > .pl-check { flex: 0 0 auto; } /* flex-basis gilt in der Spalte als Höhe, sonst Lücken */
+.pl-body > .pl-field, .pl-body > .pl-check, .pl-acc-rest > .pl-field, .pl-acc-rest > .pl-check { flex: 0 0 auto; } /* flex-basis gilt in der Spalte als Höhe, sonst Lücken */
+.pl-body > .note, .pl-acc-rest > .note, .pl-body > .pl-who, .pl-acc-rest > .pl-who, .pl-body > .pl-people-list { margin: 0; } /* Abstand macht allein gap */
 .pl-field input, .pl-field select, .pl-field textarea { width: 100%; min-height: 44px; background: var(--well); border: 0; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); }
 .pl-field textarea { resize: vertical; line-height: 1.4; }
 .pl-field input[type=color] { padding: 4px; height: 44px; cursor: pointer; }
@@ -981,10 +983,11 @@ ul.fl-list li.pl-empty::before { content: none; }
 .pl-who .pl-check { flex: 0 0 auto; min-height: 40px; }
 .pl-who .pl-check span { display: inline-flex; align-items: center; gap: 6px; }
 .pl-who i { border: 0; }
+.pl-wd .pl-field:has(> .pl-short) { flex: 1 1 140px; } /* „Urlaubstage bis dahin“ in einer Zeile */
 .pl-people-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .pl-person { display: flex; align-items: center; gap: 8px; }
-.pl-person input[name=pc] { flex: 0 0 44px; width: 44px; height: 40px; padding: 2px; border: 0; border-radius: 10px; background: var(--well); }
-.pl-person input[name=pn] { flex: 1 1 auto; min-width: 0; min-height: 40px; font-size: 16px; padding: 6px 12px; border: 0; border-radius: 10px; background: var(--well); color: var(--ink); }
+.pl-person input[type=color] { flex: 0 0 44px; width: 44px; height: 40px; padding: 2px; border: 0; border-radius: 10px; background: var(--well); }
+.pl-person input:not([type=color]) { flex: 1 1 auto; min-width: 0; min-height: 40px; font-size: 16px; padding: 6px 12px; border: 0; border-radius: 10px; background: var(--well); color: var(--ink); }
 .pl-person-x { flex: 0 0 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--mute); display: grid; place-items: center; }
 .pl-person-x:hover { color: var(--danger); background: var(--danger-soft); }
 
@@ -1594,8 +1597,8 @@ tr.ab-virt.ab-ro td { color: var(--text); }
 .pl-choice-btn b { display: block; font-size: var(--fs-m); }
 .pl-choice-btn small { display: block; font-size: var(--fs-xs); color: var(--mute); }
 /* Hinweis „Aus den Etappen“ (Flüge, Route) */
-.pl-srcnote, .m-src { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: var(--fs-xs); color: var(--mute); margin: 0 0 10px; }
-.pl-srcnote .ic, .m-src .ic { width: 13px; height: 13px; color: var(--p1); flex: none; }
+.pl-srcnote, .m-src { font-size: var(--fs-xs); color: var(--mute); margin: 0 0 10px; }
+.pl-srcnote .ic, .m-src .ic { width: 13px; height: 13px; color: var(--p1); margin-right: 5px; vertical-align: -2px; }
 /* Unterkünfte: „Details“ als Pfeil neben dem Stift, Inhalt aufklappbar über die ganze Breite */
 .pl-st.bad { background: var(--danger-soft); color: var(--danger); }
 .bk-card .pl-acts .bk-det { color: var(--p1); cursor: pointer; }
@@ -1795,6 +1798,7 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
    Statt zwei Spalten nebeneinander: links Etappe mit Zeitraum und Fortschritt,
    rechts die Unterkünfte. So bleibt die Reihenfolge der Reise von oben nach unten lesbar. */
 .bk-items > .bk-card:first-child, .bk-items > .bk-missing:first-child { margin-top: 10px; }
+.bk-flat > .bk-items > .bk-card:first-child { margin-top: 0; } /* ohne Kopf darüber kein Abstand */
 @media (min-width: 900px) {
     .bk-list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .bk-sec { display: grid; grid-template-columns: 250px minmax(0, 1fr); column-gap: 20px; align-items: start; padding: 12px 14px; }
@@ -1876,7 +1880,9 @@ button.bd-nobody { width: 100%; border: 0; font: inherit; text-align: left; curs
 .bd-grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 14px; }
 .bd-grid2 > .box { min-width: 0; }
 .bd-chart-box .mh { flex-wrap: nowrap; }
+.bd-chart-box { display: flex; flex-direction: column; }
 .bd-chart { min-width: 0; }
+.bd-chart[data-chart=donut] { margin-block: auto; } /* Karte so hoch wie „Verlauf“ daneben: Ring mittig statt Leere unten */
 .bd-chart svg { display: block; max-width: 100%; height: auto; }
 .bd-fs-btn { flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--well); color: var(--mute); display: inline-grid; place-items: center; padding: 0; cursor: pointer; }
 .bd-fs-btn:hover { background: var(--hover); color: var(--ink); }
@@ -2091,8 +2097,10 @@ button.bd-nobody { width: 100%; border: 0; font: inherit; text-align: left; curs
 .bd-payer small, .bd-each-hint { font-size: var(--fs-xs); color: var(--mute); }
 .bd-pay .bd-mode span { font-size: var(--fs-xs); text-align: center; padding: 0 6px; }
 .bd-split-hint { font-size: var(--fs-xs); color: var(--mute); width: 100%; }
-.bd-sync { display: flex; flex-direction: column; }
-.bd-sync-row span { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; }
+.bd-sync { display: flex; flex-direction: column; row-gap: 4px; }
+.pl-who .bd-sync-row span { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 8px; flex: 1; }
+.bd-sync-row span > small { grid-row: 2; grid-column: 2; }
+.bd-sync-row span > em { grid-column: 3; grid-row: 1 / span 2; }
 .bd-sync-row b { color: var(--ink); font-weight: 600; }
 .bd-sync-row small { color: var(--mute); font-size: var(--fs-xs); }
 .bd-sync-row em { margin-left: auto; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
