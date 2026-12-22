@@ -846,14 +846,14 @@ body:has(.pl-dragging) { user-select: none; -webkit-user-select: none; }
 .pl-x .ic { width: 16px; height: 16px; }
 .pl-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 12px; display: flex; flex-direction: column; gap: 12px; }
 .pl-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--sep); background: var(--sheet); }
-.pl-foot .btn-action { min-height: 40px; padding: 8px 14px; }
+.pl-foot .btn-action { min-height: 40px; margin-top: 0; padding: 8px 14px; }
 .pl-foot .pl-save { background: var(--p1); color: var(--on-p1); font-weight: 600; }
 .pl-foot .pl-save:hover { filter: brightness(1.08); background: var(--p1); }
 .pl-sp { flex: 1; }
 .pl-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--mute); min-width: 0; flex: 1 1 140px; }
 .pl-field.grow { flex: 3 1 200px; }
 .pl-body > * { flex-shrink: 0; } /* sonst schrumpfen Kinder mit overflow (z. B. Suchergebnisse) auf 0 px */
-.pl-body > .pl-field { flex: 0 0 auto; }
+.pl-body > .pl-field, .pl-body > .pl-check { flex: 0 0 auto; } /* flex-basis gilt in der Spalte als Höhe, sonst Lücken */
 .pl-field input, .pl-field select, .pl-field textarea { width: 100%; min-height: 44px; background: var(--well); border: 0; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); }
 .pl-field textarea { resize: vertical; line-height: 1.4; }
 .pl-field input[type=color] { padding: 4px; height: 44px; cursor: pointer; }
@@ -861,7 +861,7 @@ body:has(.pl-dragging) { user-select: none; -webkit-user-select: none; }
 .pl-field input:focus, .pl-field select:focus, .pl-field textarea:focus { outline: 2px solid var(--p1); outline-offset: 0; }
 .pl-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .pl-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--fs); color: var(--ink); flex: 1 1 200px; cursor: pointer; }
-.pl-check input { width: 20px; height: 20px; accent-color: var(--p1); }
+.pl-check input { flex: none; width: 20px; height: 20px; accent-color: var(--p1); }
 .pl-search { display: flex; gap: 8px; align-items: flex-end; }
 .pl-search .btn-action { min-height: 44px; }
 .pl-results { list-style: none; background: var(--well); border-radius: 12px; overflow: hidden; }
