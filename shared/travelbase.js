@@ -535,7 +535,11 @@
 
     async function signOut() {
         clearCache();
-        if (sb) { try { await sb.auth.signOut(); } catch (e) {} }
+        if (!sb) return;
+        let error;
+        try { ({ error } = await withTimeout(sb.auth.signOut(), 8000)); } catch (e) { error = e; }
+        /* Ohne Netz scheitert das Abmelden am Server: Sitzung auf diesem Gerät selbst entfernen */
+        if (error) { try { localStorage.removeItem(sb.auth.storageKey); } catch (e) {} }
     }
 
     async function resetPassword(email) {
