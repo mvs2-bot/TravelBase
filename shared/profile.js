@@ -136,6 +136,7 @@
     const ADMIN = '/admin.html?from=travelbase#app-travelbase';
 
     async function logout() {
+        if (window.TBOutbox && !TBOutbox.confirmLeave()) return;
         await TB.signOut();
         location.href = ROOT;
     }

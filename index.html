@@ -18,6 +18,7 @@
     <script src="shared/icons.js"></script>
     <script src="shared/config.js"></script>
     <script src="shared/travelbase.js"></script>
+    <script src="shared/outbox.js"></script>
     <script src="/shared/overall-account.js"></script>
     <script src="shared/profile.js"></script>
     <script src="/shared/ios-nav.js" data-bottom="84" defer></script>
@@ -732,6 +733,7 @@
     /* Ansicht: angemeldet */
     async function renderLoggedIn(session) {
         show($('#viewLoggedOut'), false); show($('#viewRecovery'), false); show($('#viewLoggedIn')); appChrome(true);
+        if (window.TBOutbox) TBOutbox.init({ uid: session.user.id });
         $('#userEmail').textContent = TB.cacheGet('name_' + session.user.id) || session.user.email;
         /* Schutz: falls der Browser noch eine ältere travelbase.js ohne displayName hat */
         if (TB.displayName) TB.displayName(session).then(n => { $('#userEmail').textContent = n; }).catch(() => {});

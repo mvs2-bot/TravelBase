@@ -640,6 +640,7 @@
         if (/email not confirmed/i.test(m)) return 'Diese E-Mail ist noch nicht bestätigt.';
         if (/password should be at least|weak password/i.test(m)) return 'Das Passwort ist zu kurz oder zu einfach (mind. 8 Zeichen empfohlen).';
         if (/rate limit|too many/i.test(m)) return 'Zu viele Versuche – bitte kurz warten.';
+        if ((e && e.code === '42501') || /row-level security|permission denied/i.test(m)) return 'Dafür fehlt dir die Berechtigung.';
         if (isNetErr(e)) return 'Keine Verbindung zum Server. Bist du online?';
         if (/could not find the function|PGRST202/i.test(m)) return 'Diese Funktion ist in der Datenbank noch nicht eingerichtet (SQL-Update für supabase-core fehlt).';
         return m;

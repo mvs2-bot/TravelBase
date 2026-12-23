@@ -65,18 +65,24 @@
             /* neue Spalten fehlen (Migration travelbase_ideas_merge noch nicht eingespielt) → ohne Dauer/Kosten/Unterkategorien weiter */
             try { list = await get(); }
             catch (e) { if (!ext || !/duration|cost_info|planned_day|tags|42703/i.test(String(e && (e.message || e.code)))) throw e; ext = false; list = await get(); }
+            if (OB()) list = OB().apply(IT, tripId, list);
             TB.cacheSet(cacheKey, list);
             online = true;
         } catch (e) {
             list = TB.cacheGet(cacheKey) || [];
+            if (OB()) list = OB().apply(IT, tripId, list);
             online = false;
             if (!TB.isNetErr(e)) console.error('Ideenspeicher laden', e);
         }
         render();
         reattach();
     }
-    function editable() {
-        if (online && navigator.onLine) return true;
+    /* Ausgang für Einträge ohne Netz (outbox.js); strict = nur mit Netz (Reihenfolge, Ablauf) */
+    const OB = () => window.TBOutbox && TBOutbox.can() ? TBOutbox : null, IT = 'travelbase_ideas';
+    const dbUpdate = (id, patch) => OB() ? OB().update(IT, id, patch) : q(TB.sb.from(IT).update(patch).eq('id', id));
+    const dbInsert = async row => OB() ? (await OB().insert(IT, [row], sel()))[0] : q(TB.sb.from(IT).insert(row).select(sel()).single());
+    function editable(strict) {
+        if ((online && navigator.onLine) || (!strict && OB())) return true;
         alert('📴 Offline – der Ideenspeicher kann gerade nicht bearbeitet werden. Bitte später erneut versuchen.');
         return false;
     }
@@ -271,7 +277,7 @@
         if (pane) pane.innerHTML = `<div class="idea-layout">${shown.length > 1 ? `<nav class="idea-toc" aria-label="Etappen"><h3>Etappen</h3>${jumpItems(shown)}<div class="idea-toc-ft">${jumpTools()}</div></nav>` : ''}<div class="idea-main"><div class="box">
                 <div class="mh"><h2>${ic('bulb')}Ideenspeicher</h2>${list.length ? `<span class="pl-head-acts">${toggles()}</span>` : ''}</div>
                 <p class="note">Alles, was ihr an einem Ort machen, besichtigen, essen, buchen oder ausprobieren könntet. Orte, die mehrfach in der Route vorkommen, teilen sich ihre Ideen. Mit dem Kalender-Knopf landet eine Idee direkt in einem Tag des Ablaufs.</p>
-                ${online ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>`}
+                ${online ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand.${OB() ? ' Änderungen werden gemerkt und mit Internet übertragen.' : ' Bearbeiten ist erst wieder mit Internet möglich.'}</span></div>`}
                 ${list.length ? filters() : ''}
             </div>${shown.length > 1 ? `<button type="button" class="idea-jump" data-idea-jump aria-haspopup="dialog">${jumpLabel(shown[0])}</button>` : ''}` + shown.map(p => {
                 const xs = forLoc(p.name), dn = xs.filter(a => a.done).length, shut = foldLoc.has(p.name);
@@ -315,14 +321,14 @@
         if (a && act !== 'plan' && !own(a)) { if (act === 'done') b.checked = !b.checked; return; }
         if (act === 'done' && a) {
             a.done = b.checked;
-            write(() => q(TB.sb.from('travelbase_ideas').update({ done: a.done }).eq('id', a.id)));
+            write(() => dbUpdate(a.id, { done: a.done }));
         } else if (act === 'plan' && a) { editing = { loc, pick: a.id }; render(); }
         else if (act === 'move' && a) { editing = { loc, move: a.id }; render(); const s = box.querySelector('.act-move select'); if (s) s.focus(); }
         else if (act === 'add') { editing = { loc }; render(); focusForm(box); }
         else if (act === 'edit' && a) { editing = { loc, id: a.id }; render(); focusForm(box); }
         else if (act === 'del' && a && confirm(`„${a.title}“ löschen?`)) {
             list = list.filter(x => x !== a);
-            write(() => q(TB.sb.from('travelbase_ideas').delete().eq('id', a.id)));
+            write(() => OB() ? OB().remove(IT, a.id) : q(TB.sb.from(IT).delete().eq('id', a.id)));
         }
     }
     function onInput(e) {
@@ -380,7 +386,7 @@
     /* „In Ablauf übernehmen“: im Konfigurator am Tag auswählen, sonst Titel als Pille in den Tag und planned_day merken */
     async function onPick(f) {
         const a = list.find(x => x.id === f.dataset.id), ref = f.elements.day.value, pl = planner();
-        if (!a || !ref || !pl || !editable()) return;
+        if (!a || !ref || !pl || !editable(true)) return;
         editing = null;
         const cfg = pl.cfgOn && pl.cfgOn();
         const got = await pl.addToDay(ref, cfg ? { idea: a.id } : a.title);
@@ -388,7 +394,7 @@
         /* Etappen-Tag ohne Eintrag: der Planer legt ihn an und gibt die echte Referenz zurück */
         const real = typeof got === 'string' ? got : ref;
         a.planned_day = real;
-        write(() => q(TB.sb.from('travelbase_ideas').update({ planned_day: real }).eq('id', a.id)));
+        write(() => dbUpdate(a.id, { planned_day: real }));
     }
     /* Idee zu einer anderen Etappe: verschieben (location_name ändern) oder kopieren (neuer Eintrag ohne erledigt/Ablauf-Tag), jeweils ans Ende */
     function onMove(f, op) {
@@ -397,11 +403,11 @@
         editing = null;
         const sort_order = forLoc(to).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
         if (op === 'copy') {
-            const { id, done, planned_day, ...rest } = a;
-            write(async () => list.push(await q(TB.sb.from('travelbase_ideas').insert({ ...rest, trip_id: tripId, location_name: to, sort_order }).select(sel()).single())));
+            const { id, done, planned_day, created_by, created_at, ...rest } = a;
+            write(async () => list.push(await dbInsert({ ...rest, trip_id: tripId, location_name: to, sort_order })));
         } else {
             Object.assign(a, { location_name: to, sort_order });
-            write(() => q(TB.sb.from('travelbase_ideas').update({ location_name: to, sort_order }).eq('id', a.id)));
+            write(() => dbUpdate(a.id, { location_name: to, sort_order }));
         }
     }
     function onSubmit(e) {
@@ -424,10 +430,10 @@
         editing = null;
         if (id) {
             Object.assign(list.find(x => x.id === id), fields);
-            write(() => q(TB.sb.from('travelbase_ideas').update(fields).eq('id', id)));
+            write(() => dbUpdate(id, fields));
         } else {
             const sort_order = forLoc(loc).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
-            write(async () => list.push(await q(TB.sb.from('travelbase_ideas').insert({ trip_id: tripId, location_name: loc, sort_order, ...fields }).select(sel()).single())));
+            write(async () => list.push(await dbInsert({ trip_id: tripId, location_name: loc, sort_order, ...fields })));
         }
     }
 
@@ -448,7 +454,7 @@
         closePops(e.target.closest && e.target.closest('.idea-pop'));
         const g = e.target.closest && e.target.closest('.tb-handle[data-list="ideas"]');
         if (!g || e.button > 0 || !TB.listDragOn() || g.closest('.act-modal')) return;
-        if (!editable()) { e.preventDefault(); return; }
+        if (!editable(true)) { e.preventDefault(); return; }
         const loc = g.closest('[data-iloc]').dataset.iloc, items = rowsOf(g);
         TB.dragSort(e, g, items, (from, to) => move(loc, items, from, to));
     }
@@ -618,6 +624,7 @@
         window.TBIdeas.ready = true;
         render();
         load();
+        if (window.TBOutbox) TBOutbox.onSent(() => { if (!editing) load(); });
     }
 
     /* neue Idee anlegen (Konfigurator im Ablauf); gibt den Eintrag zurück oder null */
@@ -625,7 +632,7 @@
         if (!tripId || !loc || !fields || !fields.title || !editable()) return null;
         const sort_order = forLoc(loc).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
         try {
-            const a = await q(TB.sb.from('travelbase_ideas').insert({ trip_id: tripId, location_name: loc, sort_order, kind: 'activity', ...fields }).select(sel()).single());
+            const a = await dbInsert({ trip_id: tripId, location_name: loc, sort_order, kind: 'activity', ...fields });
             list.push(a); TB.cacheSet(cacheKey, list); render();
             return a;
         } catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); return null; }
@@ -633,7 +640,7 @@
 
     window.TBIdeas = {
         init, open, close, setStops, setFilter, renameLocation, create, refresh: () => render(),
-        forLocation: name => forLoc(name), byId: id => list.find(a => a.id === id),
+        forLocation: name => forLoc(name), all: () => list, byId: id => list.find(a => a.id === id),
         /* offene Ideen eines Orts, noch keinem Tag zugeordnet (Ablauf ohne Konfigurator) */
         ideas: name => list.filter(a => a.location_name === name && !a.done && !a.planned_day),
         cats: CATS.map(c => [c[0], c[1], c[2]]), kinds: CATS.map(c => [c[0], c[1]]), kindIcon: k => cat(k)[2], kindLabel: k => cat(k)[1],

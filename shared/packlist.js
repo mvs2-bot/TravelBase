@@ -167,13 +167,16 @@
             throw e;
         }
     }
+    /* Ausgang für Einträge ohne Netz (outbox.js) */
+    const OB = () => window.TBOutbox && TBOutbox.can() ? TBOutbox : null, PT = 'travelbase_packlist_items';
+    const writable = () => online || !!OB();
     async function load() {
         try {
             const [rows, lim] = await Promise.all([fetchAll(), loadLimits(H.tripId)]);
-            items = rows; limits = lim || {}; H.limitsOn = !!lim; online = true;
+            items = OB() ? OB().apply('travelbase_packlist_items', H.tripId, rows) : rows; limits = lim || {}; H.limitsOn = !!lim; online = true;
             TB.cacheSet(CK(), items);
         } catch (e) {
-            online = false; items = TB.cacheGet(CK()) || []; limits = TB.cacheGet('packlimits_' + H.tripId) || {};
+            online = false; items = TB.cacheGet(CK()) || []; if (OB()) items = OB().apply('travelbase_packlist_items', H.tripId, items); limits = TB.cacheGet('packlimits_' + H.tripId) || {};
             if (!TB.isNetErr(e)) console.error('Packliste laden', e);
         }
         loaded = true; render();
@@ -182,7 +185,7 @@
     const mayEdit = () => !H || H.role !== 'traveler' || (!!H.person && cur === H.person);
     function editable() {
         if (!mayEdit()) { if (TB.hint) TB.hint('Du kannst nur deine eigene Packliste ändern.', 'lock'); else alert('Du kannst nur deine eigene Packliste ändern.'); return false; }
-        if (online && navigator.onLine) return true;
+        if ((online && navigator.onLine) || (loaded && OB())) return true;
         alert('📴 Offline – Änderungen an der Packliste sind gerade nicht möglich. Bitte später erneut versuchen.');
         return false;
     }
@@ -207,7 +210,7 @@
         const by = new Map();
         pairs.forEach(([it, patch]) => { Object.assign(it, patch); const k = JSON.stringify(patch); if (!by.has(k)) by.set(k, { patch, ids: [] }); by.get(k).ids.push(it.id); });
         render();
-        return write(async () => { for (const g of by.values()) for (const ids of chunks(g.ids, 80)) await q(T().update(g.patch).in('id', ids)); });
+        return write(async () => { for (const g of by.values()) for (const ids of chunks(g.ids, 80)) await (OB() ? OB().update(PT, ids, g.patch) : q(T().update(g.patch).in('id', ids))); });
     }
     /* list ändern (patch = Objekt oder Funktion je Gegenstand, null = unverändert); msg → Meldung mit „Rückgängig“ */
     function change(list, patch, msg) {
@@ -229,10 +232,11 @@
         if (!list.length || !editable()) return;
         const ids = list.map(i => i.id), copy = list.map(i => ({ ...i }));
         items = items.filter(i => !ids.includes(i.id)); render();
-        write(async () => { for (const c of chunks(ids, 80)) await q(T().delete().in('id', c)); });
+        write(async () => { for (const c of chunks(ids, 80)) await (OB() ? OB().remove(PT, c) : q(T().delete().in('id', c))); });
         undoToast(copy.length === 1 ? `„${copy[0].name}“ gelöscht` : `${copy.length} Gegenstände gelöscht`, () => {
             items = items.concat(copy); render();
-            write(() => q(T().insert(copy.map(i => ({ ...i, trip_id: H.tripId })))));
+            const back = copy.map(({ created_by, created_at, ...i }) => ({ ...i, trip_id: H.tripId }));
+            write(() => OB() ? OB().insert(PT, back) : q(T().insert(back)));
         });
     }
     /* Neue Zeilen anlegen; liefert die gespeicherten Gegenstände (oder null bei Fehler) */
@@ -243,7 +247,7 @@
             if (base[r.person] == null) base[r.person] = items.filter(i => i.person === r.person).reduce((m, i) => Math.max(m, i.sort_order || 0), -1);
             return { packed: false, ...r, trip_id: H.tripId, sort_order: ++base[r.person] };
         });
-        await write(async () => { out = await q(T().insert(rows).select(fields)); items.push(...out); }, true);
+        await write(async () => { out = OB() ? await OB().insert(PT, rows, fields) : await q(T().insert(rows).select(fields)); items.push(...out); }, true);
         return out;
     }
     let undoEl = null, undoT = 0;
@@ -255,7 +259,7 @@
         }
         clearTimeout(undoT); undoEl.inert = false;
         undoEl.innerHTML = `<span>${esc(text)}</span><button type="button">Rückgängig</button>`;
-        undoEl.querySelector('button').onclick = () => { hideUndo(); if (online && navigator.onLine) fn(); else alert('📴 Offline – Rückgängig geht erst wieder mit Internet.'); };
+        undoEl.querySelector('button').onclick = () => { hideUndo(); if ((online && navigator.onLine) || OB()) fn(); else alert('📴 Offline – Rückgängig geht erst wieder mit Internet.'); };
         void undoEl.offsetWidth; undoEl.classList.add('show');
         undoT = setTimeout(hideUndo, 7000);
     }
@@ -358,7 +362,7 @@
     let QA = null;                                     /* Schnelleingabe unter einer Kategorie: { g, v } */
     function groupHtml(c, list, all) {
         const n = list.filter(i => i.packed).length, need = list.filter(i => !maybe(i)), g = need.reduce((s, i) => s + wt(i), 0), done = n === list.length;
-        const shut = !SEL && !isFiltered() && folds().has(fk(c)), can = online && mayEdit() && !all, ck = SEL ? list.every(i => SEL.has(i.id)) : done, part = !ck && (SEL ? list.some(i => SEL.has(i.id)) : n > 0);
+        const shut = !SEL && !isFiltered() && folds().has(fk(c)), can = writable() && mayEdit() && !all, ck = SEL ? list.every(i => SEL.has(i.id)) : done, part = !ck && (SEL ? list.some(i => SEL.has(i.id)) : n > 0);
         return `<section class="pk-g${shut ? ' shut' : ''}${done ? ' done' : ''}">
             <div class="pk-gh">${can || SEL ? `<label class="pk-ck"><input type="checkbox" class="pack-check${SEL ? ' sq' : ''}${part ? ' part' : ''}" data-pk="g-check" data-g="${esc(c)}"${ck ? ' checked' : ''} aria-label="${esc(c)}: alle ${SEL ? 'auswählen' : 'einpacken'}"></label>` : ''}
                 <button type="button" class="pk-gb" data-pk="fold" data-g="${esc(c)}" aria-expanded="${!shut}"><b>${esc(c)}</b><small>${n}/${list.length} · ${kg(g)}</small>${ic('chevronDown')}</button>
@@ -468,11 +472,11 @@
             ${adm ? it('people', 'users', 'Wer hat eine Packliste?', true) : ''}
             ${it('csv', 'table', 'CSV Export', mine.length > 0)}</div></details>`;
     };
-    const banners = () => (online || !loaded ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>`);
+    const banners = () => (online || !loaded ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand.${OB() ? ' Änderungen werden gemerkt und mit Internet übertragen.' : ' Bearbeiten ist erst wieder mit Internet möglich.'}</span></div>`);
 
     /* ---------- Reiter „Alle Personen“: Überblick · Gesamtliste · Besorgen ---------- */
     function renderAll(root, ps) {
-        const c = ctx(), list = c.mine, s = stats(list), can = online;
+        const c = ctx(), list = c.mine, s = stats(list), can = writable();
         const buyList = list.filter(i => prepOf(i) !== 'have');
         const seg = `<span class="pk-seg pk-av" role="group" aria-label="Ansicht">${[['sum', 'Überblick'], ['list', 'Gesamtliste'], ['buy', `Besorgen${s.buy ? ` (${s.buy})` : ''}`]].filter(x => v3 || x[0] !== 'buy').map(([k, l]) => `<button type="button" class="${AV === k ? 'on' : ''}" aria-pressed="${AV === k}" data-pk="av" data-v="${k}">${l}</button>`).join('')}</span>`;
         const view = AV === 'buy' && !v3 ? 'sum' : AV;
@@ -543,7 +547,7 @@
         const p = ps.find(x => x.key === cur) || {}, pc = col(p.color, '');
         root.style.removeProperty('--pc'); root.style.setProperty('--pcr', pc || 'var(--p1)');
         root.classList.toggle('pk-c', !!pc);
-        const can = online && mayEdit();
+        const can = writable() && mayEdit();
         root.innerHTML = `<div class="box pk-box">
                 ${tabsHtml(ps)}
                 <div class="mh"><h2 id="packlistTitle">${ic('backpack')}Packliste${ps.length > 1 || ps[0].key !== 'gemeinsam' ? ` (${esc(pName(cur))})` : ''}</h2>
@@ -797,7 +801,7 @@
                 SEL = null; render();
                 undoToast(`${out.length} zu ${pName(k)} kopiert${out.length < l.length ? `, ${l.length - out.length} schon da` : ''}`, () => {
                     const ids = out.map(i => i.id); items = items.filter(i => !ids.includes(i.id)); render();
-                    write(async () => { for (const c of chunks(ids, 80)) await q(T().delete().in('id', c)); });
+                    write(async () => { for (const c of chunks(ids, 80)) await (OB() ? OB().remove(PT, c) : q(T().delete().in('id', c))); });
                 });
             }
         });
@@ -901,9 +905,15 @@
             let away = 0;
             const again = () => { if (!pending && !SEL && !QA && navigator.onLine && !document.querySelector('dialog[open]')) load(); };
             document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else if (away && Date.now() - away > 30000) again(); });
-            window.addEventListener('online', again); }
+            window.addEventListener('online', again);
+            if (window.TBOutbox) TBOutbox.onSent(again); }
         window.TBPack.ready = true;
         render(); load();
     }
-    window.TBPack = { mount, ready: false, refresh: () => render(), loadLimits, limitBars, limitsSheet, importDialog, worn, LIMIT_LOCS };
+    window.TBPack = { mount, ready: false, refresh: () => render(),
+        /* für „Heute“ und die Suche: Fortschritt einer Person (ohne Angabe: erste), Liste, Gegenstand zeigen */
+        progress: k => { const ps = people(), p = ps.find(x => x.key === k) || ps[0]; if (!p) return null; const s = stats(items.filter(i => i.person === p.key)); return { name: ps.length > 1 ? p.name || p.key : '', n: s.n, total: s.total - s.mayN, buy: s.buy }; },
+        list: () => { const ks = people().map(p => p.key); return items.filter(i => ks.includes(i.person)).map(i => ({ id: i.id, name: i.name, sub: [pName(i.person), i.cat, i.packed ? 'eingepackt' : 'offen'].filter(Boolean).join(' · ') })); },
+        show: id => { const i = items.find(x => x.id === id); if (!i) return; cur = i.person; F.st = ''; ['prep', 'w', 'loc', 'cat', 'who'].forEach(k => { F[k] = []; }); F.q = i.name; render(); },
+        loadLimits, limitBars, limitsSheet, importDialog, worn, LIMIT_LOCS };
 })();

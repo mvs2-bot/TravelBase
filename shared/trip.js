@@ -725,13 +725,16 @@
         if (todoTags().some(t => t.label === prev)) el.value = prev;
         if (PLR() && PLR().mountTodoTags) PLR().mountTodoTags($('#todoBox'), [{ label: 'Allgemein' }]);
     }
+    /* Ausgang für Einträge ohne Netz (outbox.js) */
+    const OB = () => window.TBOutbox && TBOutbox.can() ? TBOutbox : null, TT = 'travelbase_todos';
+    const todoUpdate = (id, patch) => OB() ? OB().update(TT, id, patch) : q(TB.sb.from(TT).update(patch).eq('id', id));
     function editable() {
-        if (LISTS_ONLINE && navigator.onLine) return true;
+        if ((LISTS_ONLINE && navigator.onLine) || OB()) return true;
         alert('📴 Offline – Änderungen an den To-Dos sind gerade nicht möglich. Bitte später erneut versuchen.');
         return false;
     }
     async function dbWrite(fn) {
-        try { await fn(); } catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); await loadTodos(); }
+        try { await fn(); TB.cacheSet(LIST_CACHE, todoList); } catch (e) { alert('⚠️ Speichern fehlgeschlagen: ' + TB.errorText(e)); await loadTodos(); }
     }
     function localTodoSeed() {
         const t = DATA.todos;
@@ -744,11 +747,12 @@
         try {
             let rows = await fetchAll();
             if (!rows.length && canEdit() && await q(TB.sb.rpc('travelbase_seed_todos', { p_trip: TRIP_ID, p_items: localTodoSeed() }))) rows = await fetchAll();
-            todoList = rows;
-            TB.cacheSet(LIST_CACHE, rows);
+            todoList = OB() ? OB().apply(TT, TRIP_ID, rows) : rows;
+            TB.cacheSet(LIST_CACHE, todoList);
             LISTS_ONLINE = true;
         } catch (e) {
             todoList = TB.cacheGet(LIST_CACHE) || [];
+            if (OB()) todoList = OB().apply(TT, TRIP_ID, todoList);
             LISTS_ONLINE = false;
             if (!TB.isNetErr(e)) console.error('To-Dos laden', e);
         }
@@ -765,6 +769,7 @@
             if (term && !`${item.text} ${item.tag}`.toLowerCase().includes(term)) return;
             shown++;
             const li = document.createElement('li');
+            li.dataset.id = item.id;
             li.className = 'todo-item sw-row' + (item.done ? ' done' : '');
             const c = tagColor(item.tag);
             li.innerHTML = `<label><input type="checkbox" ${item.done ? 'checked' : ''}><span></span></label>
@@ -788,7 +793,7 @@
         if (!editable()) { renderTodos(); return; }
         item.done = !item.done;
         renderTodos();
-        dbWrite(() => q(TB.sb.from('travelbase_todos').update({ done: item.done }).eq('id', item.id)));
+        dbWrite(() => todoUpdate(item.id, { done: item.done }));
     }
     function addTodo() {
         const text = $('#newTodoText').value.trim();
@@ -798,7 +803,8 @@
         const sort_order = todoList.reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
         $('#newTodoText').value = '';
         dbWrite(async () => {
-            const row = await q(TB.sb.from('travelbase_todos').insert({ trip_id: TRIP_ID, text, tag, done: false, sort_order }).select('id, text, tag, done, sort_order').single());
+            const cols = 'id, text, tag, done, sort_order', neu = { trip_id: TRIP_ID, text, tag, done: false, sort_order };
+            const row = OB() ? (await OB().insert(TT, [neu], cols))[0] : await q(TB.sb.from(TT).insert(neu).select(cols).single());
             todoList.push(row);
             TB.cacheSet(LIST_CACHE, todoList);
             renderTodos();
@@ -813,7 +819,7 @@
             if (!text) return;
             Object.assign(item, { text, tag });
             renderTodos();
-            dbWrite(() => q(TB.sb.from('travelbase_todos').update({ text, tag }).eq('id', item.id)));
+            dbWrite(() => todoUpdate(item.id, { text, tag }));
         };
         const PL = window.TBPlanner && TBPlanner.ready && TBPlanner.sheet ? TBPlanner : null;
         if (!PL) { const t = prompt('To-Do:', item.text); if (t !== null) save(t, item.tag); return; }
@@ -832,7 +838,7 @@
         if (!confirm(`„${item.text}“ löschen?`)) return;
         todoList.splice(idx, 1);
         renderTodos();
-        dbWrite(() => q(TB.sb.from('travelbase_todos').delete().eq('id', item.id)));
+        dbWrite(() => OB() ? OB().remove(TT, item.id) : q(TB.sb.from(TT).delete().eq('id', item.id)));
     }
     function initTodos() {
         if (!DATA.todos) return;
@@ -841,6 +847,7 @@
         $('#addTodoBtn').onclick = addTodo;
         $('#newTodoText').onkeydown = e => { if (e.key === 'Enter') addTodo(); };
         $('#todoSearch').oninput = renderTodos;
+        if (window.TBOutbox) TBOutbox.onSent(loadTodos);
         loadTodos();
     }
 
@@ -878,8 +885,10 @@
         if (LG && LG.on && LG.list.length) route = LG.list.map(g => ({
             k: g.k, num: (P[g.k] || {}).label ?? g.p.num, name: g.p.name || g.k, color: placeColor(g.k),
             when: [g.from ? (g.n ? `${fmt(g.from)} – ${fmt(g.to)}` : fmt(g.from)) : '', g.n ? `${g.n} ${g.n === 1 ? 'Nacht' : 'Nächte'}` : 'Zwischenstopp'].filter(Boolean).join(' · '),
-            now: !!(g.from && TODAY >= g.from && TODAY < (g.n ? g.to : g.from + 'z'))
+            now: !!(g.from && TODAY >= g.from && TODAY < (g.n ? g.to : g.from + 'z')), past: PLr.legPast ? PLr.legPast(g) : false, nights: g.n
         }));
+        /* „Jetzt“: Zwischenstopps des Tages treten hinter den Ort zurück, an dem übernachtet wird */
+        if (LG && LG.on && route.some(x => x.now && x.nights)) route.forEach(x => { if (!x.nights) x.now = false; });
         /* ohne Tagesplan (Gäste) oder ohne Ortszuordnung in den Zeilen: die Orte nach Nummer */
         if (!route.length) route = placeStops;
         /* Etappen-Häkchen: places[k].noRoute blendet in der Route aus, noIdeas im Ideenspeicher (altes noActs der früheren
@@ -969,12 +978,27 @@
     function initBudget() {
         if (!window.TBBudget || !canSee() || !RES) return;
         const stations = () => Array.isArray(RAW.stations) ? RAW.stations : RAW.stations && typeof RAW.stations === 'object' ? Object.values(RAW.stations).filter(Array.isArray).flat() : [];
-        TBBudget.init({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, uid: RES.userId, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [], others: () => RAW.others || [],
+        /* Land der heutigen Etappe (eigene zuerst) für die vorbelegte Währung */
+        const region = () => { if (!window.TBPlanner || !TBPlanner.ready || !TBPlanner.dayFacts) return ''; const F = TBPlanner.dayFacts(TODAY), n = F.night.concat(F.stops); return (n.find(g => RES.person && g.region && g.who.some(p => p.key === RES.person)) || n.find(g => g.region) || {}).region || ''; };
+        TBBudget.init({ today: TODAY, region, tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, uid: RES.userId, offline: !!RES.offline, persons: () => DATA.persons || [], stations, flights: () => RAW.flights || [], others: () => RAW.others || [],
             /* Hauptpersonen im Budget (budgetMain, fehlt = alle) */
             main: () => RAW.budgetMain, setMain: list => TBPlanner.saveKeys(['budgetMain'], () => { RAW.budgetMain = list; }),
             /* Reisezeitraum und eigene Kategorie-Farben (budgetColors, Mitreisende dürfen sie ändern) */
             range: () => ({ start: (DATA.meta || {}).start, end: (DATA.meta || {}).end }),
             colors: () => RAW.budgetColors, setColors: obj => TBPlanner.saveKeys(['budgetColors'], () => { RAW.budgetColors = obj; }) });
+    }
+    /* Karte „Heute“ (today.js) und Suche über die ganze Reise (search.js) */
+    function initToday() {
+        const goto = t => { if (window.TBTripMobile && TBTripMobile.go && TBTripMobile.go(t)) return; switchTab(t); };
+        const num = name => { const e = Object.entries(DATA.places || {}).find(([, p]) => p && !p.same && p.name === name); return e ? e[1].label ?? e[1].num ?? '' : ''; };
+        const host = {
+            today: TODAY, now: localISO(new Date()), maybe: TRIP_MAYBE, canSee: canSee(), person: RES.person || null, meta: () => DATA.meta || {}, persons: () => DATA.persons || [],
+            todos: () => DATA.todos ? todoList : [], infos: () => DATA.infos || [], links: () => DATA.links || [], goto, num,
+            ideas: (k, el) => { const p = (DATA.places || {})[k]; if (p && window.TBIdeas && TBIdeas.ready) TBIdeas.open(p.name, num(p.name), el); },
+            openTodo: id => { $('#todoSearch').value = ''; renderTodos(); goto('todos'); const li = document.querySelector(`#todoList [data-id="${CSS.escape(String(id))}"]`); if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('pl-saved'); setTimeout(() => li.classList.remove('pl-saved'), 1600); } }
+        };
+        if (window.TBToday) TBToday.init(host);
+        if (window.TBSearch) TBSearch.init(host);
     }
     function initPack() {
         if (window.TBPack && canSee() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, persons: () => DATA.persons || [],
@@ -998,12 +1022,12 @@
         if ($('#others') && window.TBPlanner && TBPlanner.ready && TBPlanner.renderOthers && SECTIONS.some(x => x.id === 'others')) TBPlanner.renderOthers($('#others'));
         renderCancelBanner();
     }
-    /* Hinweis oben in der Reise: Storno-Fristen in den nächsten 7 Tagen oder abgelaufen */
+    /* Hinweis oben in der Reise: Storno-Fristen in den nächsten 7 Tagen (abgelaufene stehen nur noch bei den Unterkünften, dort steht auch der eigene Hinweis) */
     function renderCancelBanner() {
         if (!window.TBPlanner || !TBPlanner.ready) return;
         let el = $('#tbCancelWarn');
         if (!el) { $('#tbLimited').insertAdjacentHTML('afterend', '<div id="tbCancelWarn" class="tb-banner pl-warn" hidden></div>'); el = $('#tbCancelWarn'); }
-        const w = TBPlanner.warnings();
+        const w = TBPlanner.warnings().filter(x => x.days >= 0);
         el.hidden = !w.length;
         el.innerHTML = w.length ? `${ic('alert')}<span><b>Storno-Frist${w.length > 1 ? 'en' : ''}:</b> ${w.map(x => `${esc(x.name)} – ${esc(x.text)}`).join(' · ')} <button type="button" class="link-inline" data-goto="acc">Zu den Unterkünften</button></span>` : '';
         const b = el.querySelector('[data-goto]');
@@ -1068,7 +1092,7 @@
             if ($('#mapBox').classList.contains('full')) $('#fs').click();
             $('#navPopover').classList.remove('open');
         });
-        $('#tbLogout').onclick = async () => { await TB.signOut(); location.href = '../'; };
+        $('#tbLogout').onclick = async () => { if (window.TBOutbox && !TBOutbox.confirmLeave()) return; await TB.signOut(); location.href = '../'; };
 
         if (!await load()) return;
         document.body.classList.remove('tb-loading');
@@ -1080,6 +1104,8 @@
             $('#tbLimited').hidden = false;
             $('#tbLimited').innerHTML = ic('eye') + `<span>Du siehst die Route und den Zeitraum. Weitere Details sind nur für ${m.detailsFor === 'admin' ? 'den Admin' : 'Mitreisende'} sichtbar.</span>`;
         }
+        /* offline gemachte Einträge übertragen (outbox.js) */
+        if (window.TBOutbox && canSee()) TBOutbox.init({ uid: RES.userId });
         await ensurePlanner();
         await ensureBudget();
         safe(initPlanner);
@@ -1093,6 +1119,7 @@
         safe(initTodos);
         safe(initBudget);
         safe(initPack);
+        safe(initToday);
         tabFromHash();
         /* Hash-Wechsel (Link auf #bereich, Zurück/Vor im Browser): aus der Route heraus muss die Route-Ansicht weg,
            sonst bleibt sie über dem neuen Bereich liegen */

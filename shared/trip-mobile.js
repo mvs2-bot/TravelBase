@@ -147,14 +147,17 @@
                     ${i.value ? `<small>${esc(i.value)}</small>` : ''}${ic('chevronRight')}
                 </button>`).join('')}</div>` : '';
         };
+        const under = window.TBToday && TBToday.phase() === 'on';
         home.innerHTML = `
-            <button type="button" class="m-status"${t && t.plan ? ` data-open="${esc(t.plan)}"` : ''}>
+            ${window.TBSearch ? `<button type="button" class="m-search" data-search>${ic('search')}Reise durchsuchen</button>` : ''}
+            ${under ? '' : `<button type="button" class="m-status"${t && t.plan ? ` data-open="${esc(t.plan)}"` : ''}>
                 ${data.flags && data.flags.length ? `<span class="m-flags">${data.flags.map(esc).join('')}</span>` : ''}
                 <span class="m-st">
                     <span class="m-cd">${cd && cd.innerHTML.trim() ? cd.innerHTML : esc(title)}</span>
                     ${t ? `<small>${esc(t.label)}: ${esc(t.title)}</small>` : ''}
                 </span>
-            </button>
+            </button>`}
+            <div data-today></div>
             ${main ? `<button type="button" class="m-main" data-open="stops">
                 <span class="m-main-ic">${main.icon}</span>
                 <span class="m-main-t"><b>${esc(main.label)}</b><small>${esc(MAIN_HINT)} – Route, Unterkünfte, Ablauf und Anwesenheit ergeben sich daraus</small>${main.value ? `<span class="m-main-v">${esc(main.value)}</span>` : ''}</span>
@@ -173,16 +176,18 @@
         const trAll = window.TBPlanner && TBPlanner.ready && TBPlanner.routeTransports ? TBPlanner.routeTransports() : [];
         const trAt = new Map(), idx = new Map(stops.map((s, i) => [s.k, i]));
         trAll.forEach(t => { const k = t.keys.find(x => idx.has(x)), i = k == null ? -1 : idx.get(k); if (!trAt.has(i)) trAt.set(i, []); trAt.get(i).push(t); });
-        const trRows = i => trOn() ? (trAt.get(i) || []).map(t => `<div class="m-stop m-tr"><i>${ic(t.icon)}</i><div><b><span class="m-nm">${esc(t.title)}</span></b><small>${esc(t.when)}${t.status}</small></div></div>`).join('') : '';
-        if (routeList) routeList.innerHTML = stops.length ? `<div class="box m-route">
+        const trRows = i => trOn() ? (trAt.get(i) || []).map(t => `<div class="m-stop m-tr" data-past="${t.past ? 1 : 0}"><i>${ic(t.icon)}</i><div><b><span class="m-nm">${esc(t.title)}</span></b><small>${esc(t.when)}${t.status}</small></div></div>`).join('') : '';
+        if (routeList) routeList.innerHTML = '<div data-today></div>' + (stops.length ? `<div class="box m-route">
                 <div class="mh"><h2>${ic('pin')}Route · ${stops.length} ${stops.length === 1 ? 'Station' : 'Stationen'}</h2>${trAll.length ? `<button type="button" class="m-tr-tg${trOn() ? ' on' : ''}" data-m-tr aria-pressed="${trOn()}" title="Eingetragene Transporte ein- oder ausblenden">${ic('plane')}</button>` : ''}</div>
                 ${hasStops() ? `<p class="note m-src">${ic('sparkles')}Aus den Etappen – Änderungen dort eintragen.</p>` : ''}
-                <div class="m-tl">${trRows(-1)}${stops.map((s, si) => `<div class="m-stop${s.now ? ' now' : ''}" style="--c:${esc(s.color || 'var(--p1)')}">${act
+                <div class="m-tl">${trRows(-1)}${stops.map((s, si) => `<div class="m-stop${s.now ? ' now' : ''}" data-past="${s.past ? 1 : 0}" style="--c:${esc(s.color || 'var(--p1)')}">${act
                     ? `<button type="button" class="m-num" data-loc="${esc(s.name)}" data-num="${esc(s.num ?? '')}" aria-label="Ideenspeicher: ${esc(s.name)}" title="Ideenspeicher">${esc(s.num ?? '')}</button>`
                     : `<i>${esc(s.num ?? '')}</i>`}
                     <div><b><span class="m-nm">${esc(s.name)}</span>${nightsOf(s.when) ? `<span class="m-n">${esc(nightsOf(s.when))}</span>` : ''}${s.now ? ` <span class="m-now">${s.label || 'Jetzt'}</span>` : ''}</b>
                     ${datesOf(s.when) ? `<small>${esc(datesOf(s.when))}</small>` : ''}</div></div>${trRows(si)}`).join('')}</div>
-            </div>` : `<div class="box m-route"><h2>${ic('pin')}Route</h2><p class="note">Für diese Reise sind noch keine Stationen hinterlegt.</p></div>`;
+            </div>` : `<div class="box m-route"><h2>${ic('pin')}Route</h2><p class="note">Für diese Reise sind noch keine Stationen hinterlegt.</p></div>`);
+        /* unterwegs: vergangene Stationen einklappen */
+        if (routeList && window.TBPlanner && TBPlanner.ready && TBPlanner.foldPast) TBPlanner.foldPast(routeList.querySelector('.m-tl'), 'route', ['vergangene Station', 'vergangene Stationen']);
         if (routeView) routeView.querySelectorAll('.m-num').forEach(b => b.onclick = () => TBIdeas.open(b.dataset.loc, b.dataset.num, b));
         const tg = routeList && routeList.querySelector('[data-m-tr]');
         if (tg) tg.onclick = () => {
@@ -192,6 +197,7 @@
             /* kurzer Hinweis, was der Schalter gemacht hat (TB.hint) */
             if (window.TB && TB.hint) TB.hint(on ? 'Transporte in der Route eingeblendet' : 'Transporte in der Route ausgeblendet', 'plane');
         };
+        if (window.TBToday) TBToday.paint();
         if (sideBuild) sideBuild();
     }
 
@@ -444,6 +450,14 @@
         /* die Seite hat selbst den Bereich gewechselt (z. B. Stopp → Karte) */
         mark(id) { if (document.body.classList.contains('m-home') || document.body.classList.contains('m-route')) return; mark(id); },
         showRoute,
+        /* Bereich von überall öffnen (Heute-Karte, Suche); true = erledigt */
+        go(id) {
+            if (mq.matches) { if (id === 'home') { setHome(true); return true; } if (id !== 'route' && !document.querySelector(`.pop-btn[data-t="${CSS.escape(id)}"]`)) return false; open(id); return true; }
+            if (id === 'route' || id === 'home') { showRoute(); if (sideBuild) sideBuild(); return true; }
+            const b = document.querySelector(`.pop-btn[data-t="${CSS.escape(id)}"]`);
+            if (!b) return false;
+            b.click(); document.body.classList.remove('m-route'); if (sideBuild) sideBuild(); return true;
+        },
         a11yOverlay
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

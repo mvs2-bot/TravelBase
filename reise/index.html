@@ -24,10 +24,13 @@
     <script src="../shared/icons.js" defer></script>
     <script src="../shared/config.js" defer></script>
     <script src="../shared/travelbase.js" defer></script>
+    <script src="../shared/outbox.js" defer></script>
     <script src="/shared/overall-account.js" defer></script>
     <script src="../shared/trip-mobile.js" defer></script>
     <script src="../shared/flights.js" defer></script>
     <script src="../shared/planner.js" defer></script>
+    <script src="../shared/today.js" defer></script>
+    <script src="../shared/search.js" defer></script>
     <script src="../shared/profile.js" defer></script>
     <script src="/shared/ios-nav.js" defer></script>
 </head>
@@ -42,7 +45,9 @@
                     <div id="countdown"></div>
                 </div>
             </div>
+            <button type="button" class="m-find" data-search aria-label="Reise durchsuchen"><svg class="ic"><use href="#i-search"></use></svg></button>
             <div class="header-actions">
+                <button class="burger-btn hd-find" type="button" data-search aria-label="Reise durchsuchen" title="Suchen ( / )"><svg class="ic"><use href="#i-search"></use></svg></button>
                 <button id="themeToggleHdr" class="burger-btn theme-toggle" type="button" aria-label="Zum dunklen Modus wechseln"><svg class="ic"><use href="#i-moon"></use></svg></button>
                 <button id="tbProfileBtn" class="burger-btn" type="button" aria-label="Profil-Menü öffnen" hidden><svg class="ic"><use href="#i-person"></use></svg></button>
             </div>
@@ -80,7 +85,7 @@
         <div class="map-split">
             <div class="box map" id="mapBox" style="margin-bottom:0">
                 <div class="mh">
-                    <h2>Interaktive Reiseroute &amp; Karte</h2>
+                    <h2>Karte</h2>
                     <span id="mapKm" class="map-km" hidden></span>
                     <button id="fs" type="button"><svg class="ic"><use href="#i-expand"></use></svg>Vollbild</button>
                 </div>
@@ -131,11 +136,11 @@
     <div id="todos" class="pane">
         <div class="box" id="todoBox" hidden>
             <div class="mh">
-                <h2><svg class="ic"><use href="#i-checkCircle"></use></svg>Reise To-Do &amp; Vorbereitungen</h2>
+                <h2><svg class="ic"><use href="#i-checkCircle"></use></svg><span><span class="d-only">Reise </span>To-Do<span class="d-only"> &amp; Vorbereitungen</span></span></h2>
                 <span id="todoProgress" style="font-size:13px;font-weight:600;color:var(--p1)">0/0 erledigt</span>
             </div>
             <p class="note">Gemeinsame Liste für alle Mitreisenden (Änderungen der anderen nach dem Neuladen sichtbar).</p>
-            <div class="lists-offline tb-banner" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>
+            <div class="lists-offline tb-banner" hidden><svg class="ic"><use href="#i-wifiOff"></use></svg><span>Offline – du siehst den letzten Stand. Änderungen werden gemerkt und mit Internet übertragen.</span></div>
             <div class="controls todo-search">
                 <input type="search" id="todoSearch" class="q-input" placeholder="To-Dos durchsuchen...">
             </div>

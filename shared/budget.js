@@ -112,12 +112,39 @@
     }
     const lastRate = cur => { const r = rows.filter(x => x.currency === cur).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; return r ? +r.exchange_rate_eur : null; };
 
+    /* ---------- Unterwegs schnell eintragen: Landeswährung und Tageskurs ---------- */
+    /* Land der heutigen Etappe (host.region(), Text wie „Thailand“) → Währung */
+    const COUNTRY = { thailand: 'THB', 'sri lanka': 'LKR', peru: 'PEN', chile: 'CLP', bolivien: 'BOB', argentinien: 'ARS', kolumbien: 'COP', mexiko: 'MXN', guatemala: 'GTQ', 'costa rica': 'CRC', usa: 'USD', 'vereinigte staaten': 'USD', ecuador: 'USD', panama: 'USD',
+        'vereinigtes königreich': 'GBP', england: 'GBP', schottland: 'GBP', schweiz: 'CHF', norwegen: 'NOK', schweden: 'SEK', dänemark: 'DKK', island: 'ISK', tschechien: 'CZK', ungarn: 'HUF', japan: 'JPY', vietnam: 'VND', indonesien: 'IDR', australien: 'AUD', neuseeland: 'NZD' };
+    const localCur = () => { const r = String((H.region && H.region()) || '').toLowerCase(), k = Object.keys(COUNTRY).find(c => r.includes(c)); return k ? COUNTRY[k] : 'EUR'; };
+    const onTrip = () => { const { start, end } = span(); return !!(H.today && start && H.today >= start && H.today <= end); };
+    /* Tageskurse von open.er-api.com (kostenlos, ohne Schlüssel, täglich neu; Quellenangabe Pflicht), für offline in localStorage „tb_fx“ */
+    const FXK = 'tb_fx';
+    const fxGet = () => { try { const v = JSON.parse(localStorage.getItem(FXK)); return v && v.rates ? v : null; } catch (e) { return null; } };
+    async function fxLoad() {
+        const c = fxGet();
+        if (c && Date.now() - c.got < 12 * 3600e3) return c;
+        if (!navigator.onLine) return c;
+        try {
+            const r = await TB.withTimeout(fetch('https://open.er-api.com/v6/latest/EUR'), 8000), j = r.ok ? await r.json() : null;
+            if (!j || j.result !== 'success' || !j.rates) return c;
+            const v = { got: Date.now(), at: (j.time_last_update_unix || Date.now() / 1000) * 1000, rates: j.rates };
+            localStorage.setItem(FXK, JSON.stringify(v));
+            return v;
+        } catch (e) { return c; }
+    }
+    /* Tageskurs (höchstens 14 Tage alt) als „1 Währung = … EUR“, auf 4 gültige Stellen */
+    const fxRate = cur => { const c = fxGet(), r = c && +c.rates[cur]; return r > 0 && Date.now() - c.at < 14 * 864e5 ? { rate: +(1 / r).toPrecision(4), at: new Date(c.at) } : null; };
+
     /* ---------- Laden & Schreiben ---------- */
     const CK = () => `budget_${H.slug}`;
     const missingTable = e => /PGRST205|42P01|travelbase_expenses|schema cache|does not exist/i.test(String(e && (e.code || '') + ' ' + (e.message || e)));
+    /* Ausgang für Einträge ohne Netz (outbox.js) */
+    const OB = () => window.TBOutbox && TBOutbox.can() ? TBOutbox : null, XT = 'travelbase_expenses';
     async function load() {
         try {
             rows = await q(TB.sb.from('travelbase_expenses').select(FIELDS).eq('trip_id', H.tripId).order('expense_date', { ascending: true, nullsFirst: false }).order('created_at'));
+            if (OB()) rows = OB().apply(XT, H.tripId, rows);
             TB.cacheSet(CK(), rows); online = true; state = 'ok';
         } catch (e) {
             online = false;
@@ -125,11 +152,12 @@
             if (TB.isNetErr(e) && c) { rows = c; state = 'offline'; }
             else if (TB.isNetErr(e)) { rows = []; state = 'offline'; }
             else { rows = []; state = 'error'; errMsg = missingTable(e) ? 'Die Ausgaben-Tabelle ist in der Datenbank noch nicht eingerichtet (SQL-Update travelbase_budget in supabase-core fehlt).' : TB.errorText(e); console.error('Budget laden', e); }
+            if (state === 'offline' && OB()) rows = OB().apply(XT, H.tripId, rows);
         }
         render();
     }
     function editable() {
-        if (online && navigator.onLine) return true;
+        if ((online && navigator.onLine) || (state !== 'error' && state !== 'load' && OB())) return true;
         alert('📴 Offline – Änderungen an den Ausgaben sind gerade nicht möglich. Bitte später erneut versuchen.');
         return false;
     }
@@ -469,7 +497,7 @@
                 <div class="mh">${head}
                     <div class="bd-head-acts"><button type="button" data-bd="sync"${canW && !trav() ? '' : ' disabled'}${trav() ? ' hidden' : ''} title="Kosten aus Buchungen übernehmen" aria-label="Kosten aus Buchungen übernehmen">${ic('download')}<span>Aus Buchungen übernehmen</span></button>
                     <button type="button" class="bd-add" data-bd="add"${canW ? '' : ' disabled'}>${ic('plus')}<span>Ausgabe</span></button></div></div>
-                ${state === 'offline' ? `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand. Bearbeiten ist erst wieder mit Internet möglich.</span></div>` : ''}
+                ${state === 'offline' ? `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand.${OB() ? ' Änderungen werden gemerkt und mit Internet übertragen.' : ' Bearbeiten ist erst wieder mit Internet möglich.'}</span></div>` : ''}
                 <div class="bd-fbar"><button type="button" class="bd-fbtn${fOpen ? ' on' : ''}" data-bd="ftoggle" aria-expanded="${fOpen}" aria-controls="bdFilter">${ic('filter')}<span>Filter</span>${nF ? `<b>${nF}</b>` : ''}${ic(fOpen ? 'chevronUp' : 'chevronDown')}</button>
                     ${activeChips()}${nF ? `<button type="button" class="link-inline" data-bd="reset">Zurücksetzen</button>` : ''}</div>
                 ${panel}
@@ -509,7 +537,10 @@
     function editExpense(r) {
         const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
         if (!PL || !editable()) { if (!PL) alert('Der Editor konnte nicht geladen werden. Bitte die Seite neu laden.'); return; }
-        const isNew = !r, u = PL.ui, ps = persons(), x = r || { category: 'visa_other', currency: 'EUR', exchange_rate_eur: 1, is_planned: false, split_with: [] };
+        const isNew = !r, u = PL.ui, ps = persons(), trip = isNew && onTrip(), cur0 = trip ? localCur() : 'EUR',
+            x = r || { category: 'visa_other', currency: cur0, exchange_rate_eur: cur0 === 'EUR' ? 1 : (fxRate(cur0) || {}).rate || lastRate(cur0) || '', is_planned: false, split_with: [], expense_date: trip ? H.today : '' };
+        /* „Wie zuletzt“: Beteiligte und Bezahlung der letzten eigenen Eingabe mit Beteiligten */
+        const prev = isNew ? rows.filter(y => !y.linked_ref && parts(y).length && parts(y).every(z => z.amount == null && ps.some(p => p.key === z.person))).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] : null;
         const sw = parts(x), pm = isNew ? 'open' : mode(x), sm = sw.some(y => y.amount != null) ? 'custom' : 'eq';
         const inSw = k => sw.some(y => y.person === k), paidOf = k => sw.some(y => y.person === k && y.paid);
         const amtOf = k => { const y = sw.find(z => z.person === k); return y && y.amount != null ? String(y.amount).replace('.', ',') : ''; };
@@ -519,6 +550,7 @@
         /* Beteiligte (Vorgabe: niemand) + Bezahlung: offen · eine Person hat ausgelegt · jeder zahlt seinen Anteil selbst */
         const split = ps.length ? `<div class="bd-share s-${sm} p-${pm}">
                 <fieldset class="pl-who bd-split"><legend>Wer ist beteiligt?<button type="button" class="link-inline bd-all">Alle</button></legend>
+                ${prev ? `<button type="button" class="bd-again">${ic('refresh')}<span>Wie zuletzt: ${esc(parts(prev).map(z => pName(z.person)).join(', '))}${prev.paid_by ? ` · ${esc(pName(prev.paid_by))} hat ausgelegt` : mode(prev) === 'each' ? ' · jeder selbst' : ' · noch offen'}</span></button>` : ''}
                 ${ps.map((p, i) => `<div class="bd-sp"><label class="pl-check"><input type="checkbox" name="sp${i}"${inSw(p.key) ? ' checked' : ''}><span><i style="background:${esc(col(p.color, 'var(--p1)'))}"></i>${esc(p.name || p.key)}</span></label>
                     <input name="amt${i}" class="bd-amt" value="${esc(amtOf(p.key))}" inputmode="decimal" placeholder="Rest" aria-label="Anteil ${esc(p.name || p.key)}">
                     <label class="bd-pd"><input type="checkbox" name="pd${i}"${paidOf(p.key) ? ' checked' : ''}><span>${ic('check')}<b class="t-each">bezahlt</b><b class="t-one">zurückgezahlt</b></span></label></div>`).join('')}
@@ -538,7 +570,7 @@
                 + `<div class="pl-row">${u.field('Kategorie', u.sel('category', x.category, CATS.map(([k, l]) => [k, l])))}${u.field('Datum', u.inp('date', x.expense_date || '', 'type="date"'))}</div>`
                 + `<div class="pl-row">${u.field('Betrag', u.inp('amount', x.amount != null ? String(x.amount).replace('.', ',') : '', 'inputmode="decimal" placeholder="0,00" required'))}
                    ${u.field('Währung', `<input name="currency" value="${esc(x.currency || 'EUR')}" list="bdCurList" maxlength="3" autocapitalize="characters" class="pl-short"><datalist id="bdCurList">${curList.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`)}</div>`
-                + `<div class="pl-row bd-rate-row">${u.field('Kurs: 1 <span class="bd-cur">' + esc(x.currency || 'EUR') + '</span> = … EUR', u.inp('rate', String(x.exchange_rate_eur ?? 1).replace('.', ','), 'inputmode="decimal"'))}<output class="bd-conv"></output></div>`
+                + `<div class="pl-row bd-rate-row">${u.field('Kurs: 1 <span class="bd-cur">' + esc(x.currency || 'EUR') + '</span> = … EUR', u.inp('rate', String(x.exchange_rate_eur ?? 1).replace('.', ','), 'inputmode="decimal"'))}<output class="bd-conv"></output><small class="bd-fx"></small></div>`
                 + split
                 + u.field('Notiz', u.area('note', x.note || '', 'maxlength="2000"')),
             onOpen: f => {
@@ -548,11 +580,26 @@
                     f.querySelector('.bd-rate-row').hidden = cur === 'EUR';
                     f.querySelector('.bd-conv').textContent = cur !== 'EUR' && a > 0 && rate > 0 ? '= ' + money(a * rate) : '';
                 };
-                f.elements.currency.addEventListener('change', () => {
-                    const cur = curCode(f.elements.currency.value); f.elements.currency.value = cur;
-                    const lr = cur === 'EUR' ? 1 : lastRate(cur); if (lr) f.elements.rate.value = String(lr).replace('.', ',');
-                    conv();
-                });
+                /* Kurs vorbelegen: Tageskurs, sonst der zuletzt benutzte; ein selbst eingetragener Kurs bleibt */
+                const de = v => String(v).replace('.', ',');
+                let own = !isNew;
+                const fxInfo = () => {
+                    const cur = curCode(f.elements.currency.value || 'EUR'), fx = cur === 'EUR' ? null : fxRate(cur), lr = cur === 'EUR' ? null : lastRate(cur), v = num(f.elements.rate.value);
+                    const alt = [fx && v !== fx.rate ? ['Tageskurs', fx.rate] : null, lr && v !== lr && !(fx && fx.rate === lr) ? ['zuletzt benutzt', lr] : null].filter(Boolean);
+                    f.querySelector('.bd-fx').innerHTML = [fx && v === fx.rate ? `Tageskurs vom ${fmtD(fx.at.toISOString().slice(0, 10))}` : '', ...alt.map(([l, r]) => `<button type="button" class="link-inline" data-rate="${r}">${l}: ${de(r)}</button>`),
+                        fx ? '<a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>' : ''].filter(Boolean).join(' · ');
+                };
+                const setRate = () => {
+                    const cur = curCode(f.elements.currency.value || 'EUR');
+                    if (cur === 'EUR') f.elements.rate.value = '1';
+                    else if (!own) { const v = (fxRate(cur) || {}).rate || lastRate(cur); f.elements.rate.value = v ? de(v) : ''; }
+                    conv(); fxInfo();
+                };
+                f.elements.currency.addEventListener('change', () => { f.elements.currency.value = curCode(f.elements.currency.value); own = false; setRate(); fxLoad().then(() => { if (f.isConnected) setRate(); }); });
+                f.elements.rate.addEventListener('input', () => { own = true; fxInfo(); });
+                f.querySelector('.bd-fx').addEventListener('click', e => { const b = e.target.closest('[data-rate]'); if (!b) return; f.elements.rate.value = de(b.dataset.rate); own = true; conv(); fxInfo(); });
+                fxInfo();
+                if (x.currency !== 'EUR') fxLoad().then(() => { if (f.isConnected) { if (own) fxInfo(); else setRate(); } });
                 ['input', 'change'].forEach(ev => { f.elements.amount.addEventListener(ev, conv); f.elements.rate.addEventListener(ev, conv); });
                 conv();
                 const box = f.querySelector('.bd-share');
@@ -566,6 +613,13 @@
                     };
                     box.addEventListener('change', sync);
                     box.querySelector('.bd-all').onclick = () => { const all = ps.every((p, i) => f.elements['sp' + i].checked); ps.forEach((p, i) => { f.elements['sp' + i].checked = !all; }); sync(); };
+                    const ag = box.querySelector('.bd-again');
+                    if (ag) ag.onclick = () => {
+                        ps.forEach((p, i) => { f.elements['sp' + i].checked = parts(prev).some(z => z.person === p.key); f.elements['pd' + i].checked = false; });
+                        const m = f.querySelector(`input[name=pmode][value="${mode(prev) === 'one' && !prev.paid_by ? 'open' : mode(prev)}"]`); if (m) m.checked = true;
+                        if (prev.paid_by) f.elements.paid_by.value = prev.paid_by;
+                        ag.classList.add('on'); sync();
+                    };
                     sync();
                 }
                 const del = f.closest('dialog').querySelector('.bd-del-btn');
@@ -596,15 +650,16 @@
                 };
                 if (!editable()) return false;
                 return write(async () => {
-                    if (isNew) rows.push(await q(TB.sb.from('travelbase_expenses').insert({ ...payload, trip_id: H.tripId }).select(FIELDS).single()));
-                    else Object.assign(r, await q(TB.sb.from('travelbase_expenses').update(payload).eq('id', r.id).select(FIELDS).single()));
+                    if (isNew) rows.push(...(OB() ? await OB().insert(XT, [{ ...payload, trip_id: H.tripId }], FIELDS) : await q(TB.sb.from(XT).insert({ ...payload, trip_id: H.tripId }).select(FIELDS))));
+                    else if (OB()) { await OB().update(XT, r.id, payload); Object.assign(r, payload); }
+                    else Object.assign(r, await q(TB.sb.from(XT).update(payload).eq('id', r.id).select(FIELDS).single()));
                 });
             }
         });
     }
     function removeExpense(r) {
         if (!r || !editable() || !confirm(`„${strip(r.title)}“ löschen?`)) return;
-        write(async () => { await q(TB.sb.from('travelbase_expenses').delete().eq('id', r.id)); rows = rows.filter(x => x !== r); });
+        write(async () => { await (OB() ? OB().remove(XT, r.id) : q(TB.sb.from(XT).delete().eq('id', r.id))); rows = rows.filter(x => x !== r); });
     }
 
     /* ---------- Kosten aus Unterkünften & Transporten übernehmen (einmalig, ohne Duplikate über linked_ref) ---------- */
@@ -664,7 +719,7 @@
                 }
                 const pick = sel.map(c => ({ ...c, trip_id: H.tripId, exchange_rate_eur: rates[c.currency], split_with: [] }));
                 if (!editable()) return false;
-                return write(async () => { rows.push(...await q(TB.sb.from('travelbase_expenses').insert(pick).select(FIELDS))); });
+                return write(async () => { rows.push(...(OB() ? await OB().insert(XT, pick, FIELDS) : await q(TB.sb.from(XT).insert(pick).select(FIELDS)))); });
             }
         });
     }
@@ -694,7 +749,7 @@
         const refilter = () => { openId = null; render(); };
         if ((a === 'edit' || a === 'del') && !ownRow(byId())) { e.stopPropagation(); return onlyOwn(); }
         if (trav() && (a === 'sync' || a === 'colors' || a === 'main')) return;
-        if (a === 'edit') { e.stopPropagation(); if (state === 'ok') editExpense(byId()); else editable(); }
+        if (a === 'edit') { e.stopPropagation(); if (editable()) editExpense(byId()); }
         else if (a === 'del') { e.stopPropagation(); removeExpense(byId()); }
         else if (a === 'open') { if (e.target.closest('.sw-acts, .bd-acts-td')) return; openId = String(openId) === b.dataset.id ? null : b.dataset.id; render(); }
         else if (a === 'add') editExpense(null);
@@ -730,7 +785,10 @@
         let el = document.getElementById('budget');
         if (!el) return;
         if (!el.dataset.bdBound) {
-            el.dataset.bdBound = '1'; el.addEventListener('click', onClick); el.addEventListener('change', onChange);
+            el.dataset.bdBound = '1';
+            /* ab 14 Tagen vor der Reise den Tageskurs holen, damit er unterwegs auch ohne Netz da ist */
+            { const { start, end } = span(); if (H.today && start && addD(H.today, 14) >= start && H.today <= end) fxLoad(); }
+            if (window.TBOutbox) TBOutbox.onSent(load); el.addEventListener('click', onClick); el.addEventListener('change', onChange);
             el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-bd], tr[data-bd]')) { e.preventDefault(); onClick(e); } });
             /* Diagramme neu zeichnen, wenn sich die Breite ändert (Drehen, Seitenleiste, Bereich wird sichtbar) */
             if (window.ResizeObserver) new ResizeObserver(() => { if (root && root.clientWidth && Math.abs(root.clientWidth - lastW) > 4) drawCharts(); }).observe(el);
@@ -739,5 +797,9 @@
         render();
         load();
     }
-    window.TBBudget = { init, ready: false, refresh: () => render(), reload: () => H && load(), shares, settle, balances };
+    window.TBBudget = { init, ready: false, refresh: () => render(), reload: () => H && load(), shares, settle, balances,
+        /* für „Heute“ und die Suche: neue Ausgabe, Liste, Eintrag zeigen */
+        add: () => editExpense(null),
+        list: () => rows.map(r => ({ id: r.id, title: r.title, note: r.note, sub: [money(+r.amount, r.currency), CAT[catOf(r)].l, fmtD(r.expense_date)].filter(Boolean).join(' · ') })),
+        show: id => { filt.cats = []; filt.person = trav() ? filt.person : ''; filt.status = filt.day = ''; tab = 'list'; openId = id; render(); const el = root && [...root.querySelectorAll('[data-id]')].find(x => x.dataset.id === String(id) && x.offsetParent); if (el) el.scrollIntoView({ block: 'center' }); } };
 })();

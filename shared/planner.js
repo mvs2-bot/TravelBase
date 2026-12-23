@@ -565,6 +565,26 @@
         document.querySelectorAll(sel).forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         document.body.classList.toggle(cls, cls === 'pl-notrdrag' ? !on : on);
     }
+    /* Unterwegs: Vergangenes am Anfang einer Liste einklappen (Etappen, Route, Unterkünfte, Transporte), aktuelle Einträge stehen oben.
+       Einträge tragen data-past="1|0"; ausgeblendet wird alles vor dem ersten mit 0, ein Knopf (data-pl="past") zeigt es wieder. */
+    const pastOpen = new Set();
+    const underway = () => { const m = (H && H.meta()) || {}; return !!m.start && H.today > m.start && H.today <= (m.end || m.start); };
+    const isPast = (a, b) => ISO.test(a || '') && (ISO.test(b || '') ? b : a) < H.today;
+    /* Etappe vorbei: abgereist (mit Nächten: Abreisetag erreicht), Zwischenstopp: Tag vorbei */
+    const legPast = g => !!g && !!g.from && (g.n ? g.to <= H.today : g.from < H.today);
+    function foldPast(box, key, word) {
+        if (!box || !underway()) return;
+        const kids = [...box.children], end = kids.findIndex(x => x.dataset.past === '0');
+        const hide = end > 0 ? kids.slice(0, end).filter(x => !x.classList.contains('pl-tl-row')) : [], n = hide.filter(x => x.dataset.past === '1' && !x.matches('.pl-tr, .m-tr')).length || hide.filter(x => x.dataset.past === '1').length;
+        if (!n) return;
+        const on = pastOpen.has(key), li = document.createElement(box.matches('ul, ol') ? 'li' : 'div');
+        li.className = 'past-tg';
+        li.innerHTML = `<button type="button" data-pl="past" data-k="${esc(key)}" aria-expanded="${on}">${ic(on ? 'chevronUp' : 'chevronDown')}${on ? 'Vergangenes einklappen' : `${n} ${n === 1 ? word[0] : word[1]}`}</button>`;
+        hide[0].before(li);
+        hide.forEach(x => x.classList.toggle('past-h', !on));
+        box.classList.toggle('past-folded', !on);
+        li.firstChild._again = () => { pastOpen[on ? 'delete' : 'add'](key); };
+    }
     function renderStops(el, P) {
         document.body.classList.toggle('pl-noins', !insOn());
         document.body.classList.toggle('pl-nodrag', !dragOn());
@@ -614,7 +634,7 @@
             const toD = f.to.date && f.to.date !== f.from.date ? fmt(f.to.date) : '';
             const when = [fmt(f.from.date), f.from.time, toD || f.to.time ? `– ${[toD, f.to.time].filter(Boolean).join(' ')}` : ''].filter(Boolean).join(' ');
             const who = Array.isArray(f.who) && f.who.length ? f.who.join(', ') : '';
-            return `<li class="pl-stop pl-tr"><span class="pl-dot" aria-hidden="true">${ic(icon)}</span>
+            return `<li class="pl-stop pl-tr" data-past="${isPast(f.from.date, f.to.date) ? 1 : 0}"><span class="pl-dot" aria-hidden="true">${ic(icon)}</span>
                 <button type="button" class="pl-stop-main" data-pl="tr-edit" data-i="${i}"${edit ? '' : ' disabled'}><b>${esc(lab)} · ${esc(route)}${ic('chevronRight')}</b><small>${esc([when, who].filter(Boolean).join(' · '))}${trSt(f)}</small></button></li>`;
         };
         const trs = pos => (trAfter.get(pos) || []).map(trLi).join('');
@@ -641,7 +661,7 @@
                 ${l.map(({ k, p }, i) => {
                     const g = lg.get(k), when = g ? (g.from && g.n ? legShort(g) : legText(g)) : p.date || '';
                     const whenX = [p.kind ? kindLabel(p.kind) + (p.parallel ? ' (parallel)' : '') : p.parallel ? 'parallel' : '', p.noStay && !p.kind && g && g.n ? `${when} · ohne Unterkunft` : when].filter(Boolean).join(' · ');
-                    return `<li class="pl-stop" data-k="${esc(k)}" data-sort="stops">
+                    return `<li class="pl-stop${g && g.n && g.from <= H.today && H.today < g.to && underway() ? ' now' : ''}" data-k="${esc(k)}" data-sort="stops" data-past="${legPast(g) ? 1 : 0}">
                     <button type="button" class="pl-dot" data-pl="stop-focus" data-k="${esc(k)}" style="--c:${esc(H.placeColor ? H.placeColor(k) : color(p.color, 'var(--p1)'))}" aria-label="Auf der Karte zeigen: ${esc(p.name)}">${p.num != null ? esc(lab.get(k) ?? p.num) : ic('pin')}</button>
                     <button type="button" class="pl-stop-main" data-pl="stop-open" data-k="${esc(k)}">
                         <b>${esc(p.name || k)}${p.same ? `<span class="pl-again-tag">${ic('refresh')}<span class="pl-again-txt">erneut</span></span>` : ''}${ic('chevronRight')}</b>
@@ -662,6 +682,7 @@
                     <button type="button" data-pl="fab-tr">${ic('plane')}Transport hinzufügen</button>
                     <button type="button" data-pl="fab-acc">${ic('bed')}Unterkunft hinzufügen</button>
                 </div><button type="button" class="pl-fab" data-pl="fab" aria-label="Hinzufügen" aria-expanded="false">${ic('plus')}</button></div>` : ''}`;
+        foldPast(el.querySelector('.pl-tl'), 'stops', ['vergangene Etappe', 'vergangene Etappen']);
         if (detailK && dlg && dlg.open) renderDetail();
     }
     /* Eingetragene Transporte für die Route am Handy (trip-mobile.js): Platz wie im Zeitstrahl der Etappen (trPos).
@@ -676,7 +697,7 @@
                 const pos = trPos(f, l, lg), [, lab, icon] = MODES.find(x => x[0] === (f.mode || 'flight')) || MODES[0];
                 const toD = f.to.date && f.to.date !== f.from.date ? fmt(f.to.date) : '';
                 return {
-                    keys: l.slice(0, pos + 1).map(x => x.k).reverse(), icon, status: trSt(f),
+                    keys: l.slice(0, pos + 1).map(x => x.k).reverse(), past: isPast(f.from.date, f.to.date), icon, status: trSt(f),
                     title: `${lab} · ${[f.from.code || f.from.city, f.to.code || f.to.city].filter(Boolean).join(' → ')}`,
                     when: [fmt(f.from.date), f.from.time, toD || f.to.time ? `– ${[toD, f.to.time].filter(Boolean).join(' ')}` : '', Array.isArray(f.who) && f.who.length ? '· ' + f.who.join(', ') : ''].filter(Boolean).join(' ')
                 };
@@ -1838,7 +1859,7 @@
                 <div class="bk-items"><div class="bk-missing">${ic('bed')}<span><b>Unterkunft fehlt</b><small>${nightsTxt(x.n)} zu planen</small></span>
                     ${legOk(x.k) ? `<button type="button" class="btn-action" data-pl="acc-leg" data-g="${esc(g0.id)}" data-k="${esc(x.k)}">${ic('plus')}Eintragen</button>` : ''}</div></div></section>`;
             if (filtering && !stays.length) return '';
-            return `<section class="bk-sec">
+            return `<section class="bk-sec" data-past="${legPast(x) ? 1 : 0}">
                 <div class="bk-head">
                     <span class="pl-dot" style="--c:${esc(H.placeColor ? H.placeColor(x.k) : color(x.p.color, 'var(--p1)'))}">${esc(labels().get(x.k) ?? x.p.num ?? '')}</span>
                     <div><h3>${esc(x.p.name || x.k)}</h3><small><span>${esc(legShort(x))}</span> · <span>${nightsTxt(x.n)}</span></small></div>
@@ -1888,6 +1909,7 @@
             </div>` : ''}
         </div>
         <div class="bk-list">${legSecs}${rest || (!legSecs ? `<section class="bk-sec"><p class="note">Noch keine Unterkünfte.</p>${edit ? `<button type="button" class="btn-action pl-add" data-pl="acc-add" data-g="">${ic('plus')}Unterkunft</button>` : ''}</section>` : '')}</div>`;
+        if (!filtering) { pane.querySelectorAll('.bk-list > :not([data-past])').forEach(x => { x.dataset.past = '0'; }); foldPast(pane.querySelector('.bk-list'), 'acc', ['vergangene Etappe', 'vergangene Etappen']); }
         const qi = pane.querySelector('[data-pl-q]');
         if (qi) qi.oninput = () => { accFilter.q = qi.value; const pos = qi.selectionStart; renderAcc(pane); const n = pane.querySelector('[data-pl-q]'); n.focus(); n.setSelectionRange(pos, pos); };
     }
@@ -2085,6 +2107,10 @@
             const sw = `<span class="sw-acts"><button type="button" class="sw-edit" data-pl="tr-edit" data-i="${i}" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" data-pl="tr-del" data-i="${i}" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>`;
             return edit && mine(f) ? li.replace(/^\s*<li( class=")?/, (m, c) => `<li data-sort="tr" data-i="${i}" class="sw-row${c ? ' ' : '"'}`).replace(/<\/li>\s*$/, (card ? '' : acts(i)) + sw + '</li>') : li;
         }).join('') || `<li class="pl-empty"><p class="note">${all.length ? 'Keine Treffer.' : 'Noch keine Flüge oder Transporte eingetragen.'}</p></li>`;
+        if (shown.length && trFilter.mode === 'all' && !q) {
+            [...listEl.children].forEach((x, n) => { const f = shown[n] && shown[n].f; if (f) x.dataset.past = f.from && isPast(f.from.date, (f.to || {}).date) ? '1' : '0'; });
+            foldPast(listEl, 'tr', ['vergangener Transport', 'vergangene Transporte']);
+        }
     }
     /* Zwischenstopps als Text: „Kürzel Ort Zeit“, alles optional (z. B. „IST Istanbul 14:05–16:30“, „LIM“, „Madrid“) */
     const stopStr = s => s && typeof s === 'object' ? [s.code, s.city, s.time].filter(Boolean).join(' ') : String(s || '');
@@ -2349,6 +2375,15 @@
             case 'stop-acts': { const p = places()[b.dataset.k]; if (dlg) dlg.close(); return p && window.TBIdeas && TBIdeas.open(p.name, labels().get(b.dataset.k) ?? p.num ?? '', b, { all: true }); }
             case 'fab': { const m = b.parentElement.querySelector('.pl-fab-menu'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); b.classList.toggle('on', !m.hidden); return; }
             case 'fab-tr': closeFab(); return editTransport(null);
+            case 'past': {
+                if (!b._again) return;
+                const y = b.getBoundingClientRect().top; b._again();
+                const k = b.dataset.k;
+                if (k === 'route') { if (window.TBTripMobile) TBTripMobile.setData({}); } else if (k === 'acc') renderAcc(); else if (k === 'tr') renderTransports(document.getElementById('flightList')); else if (H.refresh) H.refresh();
+                const n = [...document.querySelectorAll(`[data-pl="past"][data-k="${k}"]`)].find(x => x.offsetParent);
+                if (n) { n.focus({ preventScroll: true }); window.scrollBy(0, n.getBoundingClientRect().top - y); }
+                return;
+            }
             case 'go-stops': { const t = document.querySelector('.tabs .tab[data-t="stops"], .pop-btn[data-t="stops"]'); if (t) t.click(); return; }
             case 'info-del': { const x = (raw().infos || [])[i]; if (x && editable() && confirm(`„${stripTags(x.title || x.text).slice(0, 60)}“ löschen?`)) commit(['infos'], () => raw().infos.splice(i, 1)); return; }
             case 'gap-add': return addAt(b.dataset.at != null ? +b.dataset.at : null, b.dataset.k, b.dataset.n);
@@ -2396,7 +2431,7 @@
         if (from === to) return;
         if (g.dataset.drag === 'stops') {
             /* Index in der Stoppliste = Position unter den sortierbaren Zeilen */
-            moveStop(g.dataset.k, to);
+            moveStop(g.dataset.k, to + document.querySelectorAll('.pl-tl > .past-h[data-sort="stops"]').length);
         } else if (g.dataset.drag === 'acc') moveStation(g.dataset.g, +g.dataset.i, +g.dataset.i + (to - from));
         else if (g.dataset.drag === 'tr') moveTransport(+g.dataset.i, +g.dataset.i + (to - from));
     }
@@ -2959,7 +2994,59 @@
             }).then(ok => { if (ok && I && I.refresh) I.refresh(); return ok; });
         }
     }
+    /* Alles zu einem Reisetag als Daten (Karte „Heute“ in today.js, Suche): Orte der Nacht, Zwischenstopps, Transporte, Unterkünfte,
+       Sonstige Buchungen, ausgewählte Ideen, Notiz; next = nächster Transport danach. Transporte „nur zur Info“ zählen nicht. */
+    function dayFacts(iso) {
+        const L = legs(), P = places(), all = persons().map(x => pkey(x));
+        const wh = p => { const w = Array.isArray(p.who) ? p.who : null; return w && all.length && w.length < all.length ? w.map(k => byPerson(k)).filter(Boolean).map(x => ({ key: pkey(x), name: x.name || pkey(x), color: color(x.color, 'var(--mute)') })) : []; };
+        const leg = g => ({ k: g.k, name: g.p.name || g.k, num: (labels().get(g.k) ?? g.p.num) ?? '', from: g.from, to: g.to, n: g.n, night: g.n ? dn(iso) - dn(g.from) + 1 : 0, left: g.n ? dn(g.to) - dn(iso) : 0,
+            lat: +(P[baseKey(g.k)] || g.p).lat, lng: +(P[baseKey(g.k)] || g.p).lng, region: g.p.region || (P[baseKey(g.k)] || {}).region || '', who: wh(g.p), color: H.placeColor ? H.placeColor(g.k) : '' });
+        const on = L.on && L.start ? L.list.filter(g => g.from) : [];
+        const night = on.filter(g => g.n && g.from <= iso && iso < g.to).map(leg);
+        const leave = on.filter(g => g.n && g.to === iso).map(leg);
+        const stops = on.filter(g => !g.n && g.from === iso).map(leg);
+        const tr = f => { const m = MODES.find(x => x[0] === f.mode) || MODES[0], a = f.from || {}, b = f.to || {};
+            return { i: flights().indexOf(f), f, icon: m[2], mode: m[1], route: trRoute(f), label: stripTags(f.label || ''), dep: tOf(a.time), arr: tOf(b.time), depDate: a.date || '', arrDate: b.date || '', arrives: a.date !== iso && b.date === iso,
+                code: f.booking || '', nos: (Array.isArray(f.flightNos) ? f.flightNos : f.flightNos ? [f.flightNos] : []).join(', '), airline: f.airline || '', status: url(f.status || ''), open: !!f.planned, who: Array.isArray(f.who) ? f.who : [] }; };
+        const b = dayBookings(iso), real = flights().filter(f => f && !f.info && f.from && f.to && ISO.test(f.from.date || ''));
+        const byTime = (x, y) => (x.arrives ? x.arr : x.dep || '99').localeCompare(y.arrives ? y.arr : y.dep || '99');
+        const stay = s => { const ps = stayPos(s) || {}, t = S.transfer(s); return { g: ps.g, i: ps.i, name: stripTags(s.hotel || S.name(s) || 'Unterkunft'), cin: S.cin(s), cout: S.cout(s), n: S.nights(s), first: S.cin(s) === iso, status: S.status(s), code: s.code || '', maps: mapsHref(s), transfer: [t.time, stripTags(t.text || '')].filter(Boolean).join(' · '), place: stayKey(s) }; };
+        const row = (plansOf()[0] || { rows: [] }).rows.find(r => R.from(r) === iso) || null, I = IDEAS();
+        const nxt = real.filter(f => f.from.date > iso).sort((x, y) => (x.from.date + (tOf(x.from.time) || '99')).localeCompare(y.from.date + (tOf(y.from.time) || '99')))[0];
+        const follow = on.filter(g => g.n && g.from > iso).sort((x, y) => x.from.localeCompare(y.from))[0];
+        return {
+            iso, start: L.start, night, leave, stops, stays: b.stays.map(stay), out: allStations().filter(s => S.status(s) !== 'none' && S.cout(s) === iso).map(stay),
+            miss: b.miss ? { k: b.night.k, name: b.night.p.name || '' } : null,
+            trs: b.trs.filter(f => !f.info).map(tr).sort(byTime),
+            ots: b.ots.map(o => ({ i: others().indexOf(o), icon: okind(o)[2], title: o.title || okind(o)[1], time: ISO.test(o.date || '') ? tOf(o.time) : '', dated: ISO.test(o.date || ''), open: ostat(o) === 'open', code: o.code || '', url: url(o.url || '') })),
+            ideas: I && row ? picksOf(row).map(I.byId).filter(Boolean) : [], note: row ? row.note || '' : '', plan: (plansOf()[0] || {}).id || '',
+            next: nxt ? { ...tr(nxt), days: dn(nxt.from.date) - dn(iso) } : null, nextStop: follow ? { ...leg(follow), days: dn(follow.from) - dn(iso) } : null, can: canEdit() || canDay(iso)
+        };
+    }
+    /* offene Punkte vor der Reise (Karte „Vorbereitung“): fehlende und offene Unterkünfte, offene Transporte und Buchungen */
+    function openPoints() {
+        const all = allStations();
+        return {
+            miss: legs().list.filter(g => needsStay(g) && !all.some(s => stayKey(s) === g.k && S.status(s) !== 'none')).map(g => g.p.name || g.k),
+            stays: all.filter(s => S.status(s) === 'open').map(s => stripTags(s.hotel || S.name(s) || 'Unterkunft')),
+            trs: flights().filter(f => f && f.planned && !f.info).map(f => stripTags(f.label || trRoute(f))),
+            ots: others().filter(o => ostat(o) === 'open').map(o => o.title || okind(o)[1])
+        };
+    }
+    /* Einträge für die Suche (search.js) */
+    function searchItems() {
+        const out = [], P = places(), as = dataset => ({ dataset });
+        const lg = new Map(legs().list.map(g => [g.k, g]));
+        stopList().forEach(({ k, p }) => { const g = lg.get(k); out.push({ type: 'stop', icon: 'pin', title: p.name || k, sub: [g && g.from ? legText(g) : p.date || '', p.region || ''].filter(Boolean).join(' · '), text: [p.desc, p.region, (P[baseKey(k)] || {}).region].filter(Boolean).join(' '), date: g ? g.from : '', go: () => canEdit() || document.getElementById('stops') ? openStop(k) : H.focusPlace && H.focusPlace(k) }); });
+        groups().forEach(gr => gr.list.forEach((s, i) => out.push({ type: 'acc', icon: 'bed', title: stripTags(s.hotel || S.name(s) || 'Unterkunft'), sub: [s.hotel ? stripTags(S.name(s)) : '', ISO.test(S.cin(s)) ? `${fmt(S.cin(s))} – ${fmt(S.cout(s))}` : '', S.status(s) === 'open' ? 'Noch offen' : ''].filter(Boolean).join(' · '), text: [s.code, s.note, s.address].join(' '), date: S.cin(s), go: () => abOpen(as({ o: 'stay', g: gr.id, i })) })));
+        flights().forEach((f, i) => { if (!f) return; const m = MODES.find(x => x[0] === f.mode) || MODES[0], a = f.from || {}, b = f.to || {};
+            out.push({ type: 'flights', icon: m[2], title: stripTags(f.label || trRoute(f) || f.route || m[1]), sub: [trRoute(f), ISO.test(a.date || '') ? fmt(a.date) + (tOf(a.time) ? ', ' + tOf(a.time) : '') : stripTags(f.date || ''), f.planned ? 'Noch offen' : ''].filter(Boolean).join(' · '), text: [f.airline, f.booking, f.flightNos, f.note, f.route, a.city, b.city, (f.who || [])].flat().join(' '), date: a.date || '', go: () => abOpen(as({ o: 'tr', i })) }); });
+        others().forEach((o, i) => out.push({ type: 'others', icon: okind(o)[2], title: o.title || okind(o)[1], sub: [okind(o)[1], ISO.test(o.date || '') ? fmt(o.date) : '', o.place && P[o.place] ? P[o.place].name : ''].filter(Boolean).join(' · '), text: [o.code, o.note].join(' '), date: o.date || '', go: () => abOpen(as({ o: 'ot', i })) }));
+        return out;
+    }
     function goTab(t) {
+        /* Handy: verlässt auch die Übersicht bzw. Route (trip-mobile.js) */
+        if (window.TBTripMobile && TBTripMobile.go && TBTripMobile.go(t)) return;
         const b = document.querySelector(`.tabs .tab[data-t="${CSS.escape(t)}"], .pop-btn[data-t="${CSS.escape(t)}"]`);
         if (b) b.click(); else location.hash = t;
     }
@@ -2969,8 +3056,8 @@
         init, ready: false, canEdit, editable,
         stopList, routeStops, totalKm, kmText, renderStops, mountStops,
         planToolbar, rowEditBtn, editRow, dayOptions, dayLabel, addToDay, cfgOn: () => cfgPlan(plansOf()[0]), dayInfo, planDay, pickedDay,
-        renderAcc, warnings, gaps, cancelInfo,
-        legs, legText, labels, legDays, ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
+        renderAcc, warnings, gaps, cancelInfo, dayFacts, foldPast, legPast, searchItems, openEntry: d => abOpen({ dataset: d, getBoundingClientRect: () => ({ width: 0 }) }), openPoints, openStop: k => openStop(k),
+        legs, legText, labels, legDays: () => legDays().map(d => ({ ...d, names: placeNames(d.keys) })), ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
         saveKeys: (keys, mutate) => commit(keys, mutate),
         sheet: o => sheet(o), ui: { field, inp, area, sel: (n, v, o) => sel(n, v, o), val: (f, n) => val(f, n) },
         renderTransports, routeTransports, renderOthers, otherStats: () => { const a = others(); return { total: a.length, booked: a.filter(o => ostat(o) === 'booked').length }; }, enhanceLists,

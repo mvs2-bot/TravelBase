@@ -3,16 +3,16 @@
      hat sich eine Seite/Skript/CSS geändert, bekommen die offenen Seiten die Nachricht 'tb-update' („Neu laden“).
      Nicht gespeicherte Dateien kommen direkt vom Netz (offline: Übersicht als Ersatz für Seiten)
    - Bibliotheken/Schriften: aus dem Speicher
-   - Kartenkacheln: gespeichert (max. 500); ist der Speicher voll, kommt die Kachel trotzdem vom Netz
+   - Kartenkacheln: eigener Speicher „travelbase-tiles“ (max. 500), bleibt bei neuen Versionen erhalten; ist der Speicher voll, kommt die Kachel trotzdem vom Netz
    - Supabase-Anfragen werden NICHT gespeichert (die App merkt sich die Daten selbst, pro Benutzer) */
-const P="travelbase-",V=P+"v178";
-const CORE=['./','index.html','reise/','manifest.json','shared/config.js','shared/travelbase.js','/shared/overall-account.js','shared/profile.js','/shared/ios-nav.js','shared/icons.js','shared/flags.css','shared/trip.css','shared/trip.js','shared/trip-mobile.js','shared/flights.js','shared/ideas.js','shared/planner.js','shared/planner-content.js','shared/presence-export.js','shared/budget.js','shared/packlist.js','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','icons/favicon-32.png'];
+const P="travelbase-",V=P+"v179",T=P+"tiles";
+const CORE=['./','index.html','reise/','manifest.json','shared/config.js','shared/travelbase.js','shared/outbox.js','/shared/overall-account.js','shared/profile.js','/shared/ios-nav.js','shared/icons.js','shared/flags.css','shared/trip.css','shared/trip.js','shared/trip-mobile.js','shared/flights.js','shared/ideas.js','shared/planner.js','shared/today.js','shared/search.js','shared/planner-content.js','shared/presence-export.js','shared/budget.js','shared/packlist.js','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','icons/favicon-32.png'];
 const EXTRA=["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js","https://unpkg.com/leaflet@1.9.4/dist/leaflet.css","https://unpkg.com/leaflet@1.9.4/dist/leaflet.js","https://unpkg.com/leaflet@1.9.4/dist/images/layers.png","https://unpkg.com/leaflet@1.9.4/dist/images/layers-2x.png","https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1.10/dist/TwemojiCountryFlags.woff2"];
 const RULES=[["unpkg.com|fonts.googleapis.com|fonts.gstatic.com|cdn.jsdelivr.net","cf"],["openstreetmap|opentopomap|arcgisonline","tile"]];
 const TILE=/openstreetmap|opentopomap|arcgisonline/;
 const LIMIT=500;
 self.addEventListener('install',e=>{e.waitUntil((async()=>{const c=await caches.open(V);await c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})));await Promise.allSettled(EXTRA.map(u=>c.add(u)));await self.skipWaiting();})());});
-self.addEventListener('activate',e=>{e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(P)&&k!==V)await caches.delete(k);await self.clients.claim();})());});
+self.addEventListener('activate',e=>{e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(P)&&k!==V&&k!==T)await caches.delete(k);await self.clients.claim();})());});
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;
   const u=new URL(r.url);if(u.protocol!=='https:'&&u.protocol!=='http:')return;
@@ -24,7 +24,7 @@ self.addEventListener('fetch',e=>{
 });
 async function trim(c){const k=(await c.keys()).filter(q=>TILE.test(new URL(q.url).host));for(let i=0;i<k.length-LIMIT;i++)await c.delete(k[i]);}
 async function handle(r,s,ev){
-  const c=await caches.open(V);
+  const c=await caches.open(s==='tile'?T:V);
   const nav=r.mode==='navigate';
   const hit=await c.match(r,{ignoreSearch:nav});
     /* Speichern darf die Antwort nie verhindern (z. B. Speicher voll durch viele Kartenkacheln) */
