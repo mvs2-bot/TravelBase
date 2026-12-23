@@ -14,7 +14,7 @@
     const GO = { flight: 'Flug nach', train: 'Zug nach', bus: 'Bus nach', ferry: 'Fähre nach', walk: 'Zu Fuß nach', car: 'Fahrt nach', road: 'Fahrt nach', none: 'Weiter nach' };
     /* „Flughafen Bangkok (BKK)“ → „Bangkok (BKK)“: spart Platz, das Symbol zeigt den Flug */
     const short = o => String(o.name || '').replace(/^Flughafen\s+(?=\S)/, '');
-    const SPEEDS = [1, 2, .5], LONGEST = 100, END = 2.6, SOFT = .75, NEAR = .035, KM = 6371;
+    const SPEEDS = [1, 2, .5], LONGEST = 100, END = 2.6, SOFT = 1, NEAR = .035, KM = 6371;
 
     function attach(G) {
         let T = null, film = null, box = null, layer = null, pos = 0, run = false, raf = 0, last = 0, speed = 1, follow = '', free = false, from = null, slow = 0, seen = '', tall = 0, wrote = 0;
@@ -72,8 +72,7 @@
         }
         const partAt = f => { const l = film.parts; let i = 0, j = l.length - 1; while (i < j) { const m = (i + j + 1) >> 1; if (l[m].f <= f) i = m; else j = m - 1; } return l[i]; };
         const timeAt = f => { const x = partAt(f); return mix(x.a, x.b, clamp((f - x.f) / x.len, 0, 1)); };
-        const shotAt = f => f >= film.end ? film.all : partAt(Math.max(0, f)).shot;
-        /* Mittel mehrerer Ausschnitte; der nähere bestimmt die Mitte stärker, sonst verlässt der Punkt beim Herauszoomen das Bild */
+                /* Mittel mehrerer Ausschnitte; der nähere bestimmt die Mitte stärker, sonst verlässt der Punkt beim Herauszoomen das Bild */
         function blend(list) {
             const v = [0, 0, 0], D = Math.PI / 180; let w = 0, lr = 0;
             list.forEach(([s, g]) => { w += g; lr += g * Math.log(s.r); });
@@ -83,9 +82,13 @@
             let far = 0, sum = 0; list.forEach(([s, g]) => { const k = g / Math.sqrt(s.r); sum += k; far += k * d3.geoDistance(s.c, c) ** 2; });
             return { c, r: Math.max(Math.exp(lr / w), Math.min(1.3, 1.15 * Math.sqrt(far / sum))) };
         }
+        /* Kamerafahrt: gleitendes Mittel über SOFT Sekunden vor und nach der Stelle. Jeder Abschnitt zählt mit seinem genauen Anteil
+           (Fläche unter der Glockenkurve), einzelne Stichproben würden die Kamera in Stufen springen lassen. */
+        const share = u => { const x = clamp(u / SOFT, -1, 1); return (x + 1) / 2 + Math.sin(Math.PI * x) / (2 * Math.PI); };
         function camAt(f) {
-            const l = [];
-            for (let i = -5; i <= 5; i++) l.push([shotAt(f + i / 5.5 * SOFT), .5 + .5 * Math.cos(Math.PI * i / 5.5)]);
+            const l = [], add = (s, a, b) => { const g = share(b - f) - share(a - f); if (g > 1e-9) l.push([s, g]); };
+            film.parts.forEach((x, i) => { if (x.f + x.len > f - SOFT && x.f < f + SOFT || !i) add(x.shot, i ? x.f : -Infinity, x.f + x.len); });
+            add(film.all, film.end, Infinity);
             return blend(l);
         }
         /* Platz ohne Leiste unten und Umschalter oben */

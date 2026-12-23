@@ -27,7 +27,7 @@
     const coarse = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-    let O = null, view = 'map', wrap = null, cv = null, cx = null, top = null, under = null, erde = '', pop = null, sw = null;
+    let O = null, view = 'map', wrap = null, cv = null, cx = null, top = null, under = null, erde = '', blick = '', stand = 0, grob = false, later = 0, pop = null, sw = null;
     let low = null, fine = null, W = 0, H = 0, shown = '', raf = 0, anim = 0, sharp = 2;
     /* c = Mitte des Globus [Länge, Breite]; z = Vergrößerung; ox/oy = Verschiebung der Equal-Earth-Karte in Pixeln */
     let S = { c: [10, 30], z: 1, ox: 0, oy: 0 }, DRAWN = { pts: [], lines: [] }, PAL = null, openAt = null;
@@ -96,16 +96,21 @@
         if (!W || !H) return;
         if (!PAL) palette();
         const dpr = Math.min(window.devicePixelRatio || 1, playing() ? sharp : 2);
-        [cv, under.canvas].forEach(c => { if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); erde = ''; } });
+        const size = (c, q) => { const w = Math.round(W * q), h = Math.round(H * q); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
+        size(cv, dpr);
         if (shown !== view) { if (!playing()) start(); shown = view; }
         if (playing()) TOUR.camera();
         bound();
         const globe = view === 'globe', R = globe ? globeR() : 0, X = W / 2, Y = H / 2 - lift, geo = fine || low, f = base();
         CUR = globe ? { R } : { k: f.k * S.z, x: W / 2 + (f.t[0] - W / 2) * S.z + S.ox, y: H / 2 + (f.t[1] - H / 2) * S.z + S.oy };
-        TBEarth.view(globe ? { globe, c: S.c, R, x: X, y: Y, W, H } : { ...CUR, W, H });
-        /* Erde und Reise liegen auf zwei Flächen: steht die Kamera still (z. B. während eines langen Flugs), bleibt die Erde einfach stehen */
-        const now = [view, W, H, dpr, S.z.toFixed(4), S.c.map(v => v.toFixed(4)), S.ox.toFixed(1), S.oy.toFixed(1), lift, geo === fine, PAL.sea].join();
-        if (now !== erde) { erde = now; cx = under; wipe(dpr); earth(globe, geo, R, X, Y); }
+        /* Erde und Reise liegen auf zwei Flächen: steht die Kamera still (z. B. während eines langen Flugs), bleibt die Erde einfach stehen.
+           Während einer Kamerafahrt beim Abspielen wird die Erde gröber gezeichnet, kurz nach dem Stillstand einmal scharf. */
+        const now = [view, W, H, S.z.toFixed(4), S.c.map(v => v.toFixed(4)), S.ox.toFixed(1), S.oy.toFixed(1), lift].join(), t = performance.now();
+        if (now !== blick) { grob = playing() && blick !== ''; blick = now; stand = t; } else if (t - stand > 250 || !playing()) grob = false;
+        clearTimeout(later); if (grob) later = setTimeout(paint, 300);   /* auch wenn gerade angehalten ist */
+        const q = grob ? Math.min(dpr, 1.25) : dpr, key = [now, q, grob, geo === fine, PAL.sea].join();
+        TBEarth.view({ ...(globe ? { globe, c: S.c, R, x: X, y: Y } : CUR), W, H, rough: grob });
+        if (key !== erde) { erde = key; size(under.canvas, q); cx = under; wipe(q); earth(globe, geo, R, X, Y); }
         cx = top; wipe(dpr);
         drawLines();
         drawPoints();

@@ -2,10 +2,11 @@
 
    d3-geo rechnet jeden Umriss bei jedem Bild komplett neu (~100.000 Punkte), das ruckelt am Handy. Hier werden die Punkte einmal
    umgerechnet (Globus: Einheitsvektoren, Equal Earth: Kartenkoordinaten) und je Bild nur noch gedreht bzw. verschoben. Gezeichnet
-   wird, was im Bild liegt, ohne Punkte, die auf denselben Bildpunkt fallen.
+   wird, was im Bild liegt. Je weiter weg, desto gröber: STEPS vereinfachte Fassungen, Abweichung immer unter einem halben Bildpunkt.
 
    TBEarth.prepare({ land, borders, grid }) → Umrisse (GeoJSON) vorbereiten
-   TBEarth.view({ globe, c, R, k, x, y, W, H }) → Blick des aktuellen Bilds: c = Mitte [Länge, Breite], R = Radius, k = Maßstab, x/y = Mitte bzw. Nullpunkt
+   TBEarth.view({ globe, c, R, k, x, y, W, H, rough }) → Blick des aktuellen Bilds: c = Mitte [Länge, Breite], R = Radius, k = Maßstab, x/y = Mitte bzw. Nullpunkt,
+   rough = gröber (während einer Kamerafahrt)
    TBEarth.land(cx, geo), .lines(cx, geo, 'borders' | 'grid') → Pfad in cx anlegen (füllen mit 'evenodd')
    TBEarth.vec(länge, breite), .flat(länge, breite), .spot(v, up) → Bildschirmstelle oder null (hinter der Erde) */
 (function () {
@@ -41,9 +42,38 @@
             return { p, x0, y0, x1, y1, closed };
         });
     }
+    /* Vereinfachen (Douglas-Peucker): für jeden Punkt einmal, ab welcher Abweichung er wegfallen darf; d = Zahlen je Punkt */
+    function weights(p, d) {
+        const n = p.length / d, w = new Float32Array(n), todo = [[0, n - 1, Infinity]];
+        w[0] = w[n - 1] = Infinity;
+        while (todo.length) {
+            const [a, b, top] = todo.pop(); if (b - a < 2) continue;
+            const ax = p[a * d], ay = p[a * d + 1], az = d > 2 ? p[a * d + 2] : 0, bx = p[b * d] - ax, by = p[b * d + 1] - ay, bz = d > 2 ? p[b * d + 2] - az : 0, l = bx * bx + by * by + bz * bz;
+            let m = -1, at = a + 1;
+            for (let i = a + 1; i < b; i++) {
+                const x = p[i * d] - ax, y = p[i * d + 1] - ay, z = d > 2 ? p[i * d + 2] - az : 0, t = l ? Math.max(0, Math.min(1, (x * bx + y * by + z * bz) / l)) : 0;
+                const u = x - t * bx, v = y - t * by, q = z - t * bz, e = u * u + v * v + q * q;
+                if (e > m) { m = e; at = i; }
+            }
+            const e = w[at] = Math.min(top, Math.sqrt(m));
+            todo.push([a, at, e], [at, b, e]);
+        }
+        return w;
+    }
+    const FINEST = 1 / 16000, STEPS = 7;   /* Fassung i: Abweichung bis FINEST * 2^i (Kugelradius bzw. Kartenmaßstab = 1) */
+    function levels(list, key, d) {
+        const all = list.map(g => weights(g[key], d));
+        return Array.from({ length: STEPS + 1 }, (_, s) => !s ? list : list.map((g, j) => {
+            const p = g[key], w = all[j], min = FINEST * 2 ** s, out = [];
+            for (let i = 0; i < w.length; i++) if (w[i] >= min) for (let c = 0; c < d; c++) out.push(p[i * d + c]);
+            return { ...g, [key]: new Float32Array(out) };
+        }));
+    }
+    /* passende Fassung zum Maßstab (Bildpunkte je Einheit) */
+    const level = (l, scale) => l[Math.max(0, Math.min(STEPS, Math.floor(Math.log2((V.rough ? 1 : .45) / scale / FINEST))))];
     function prepare(src) {
         const memo = {}, get = (k, f) => memo[k] || (memo[k] = f());
-        return { solid: k => get('s' + k, () => ringsOf(src[k]).map(solid)), sheets: k => get('f' + k, () => sheets(src[k], k === 'land')), edge: () => get('edge', () => sheets({ type: 'Sphere' }, true)) };
+        return { solid: k => get('s' + k, () => levels(ringsOf(src[k]).map(solid), 'v', 3)), sheets: k => get('f' + k, () => levels(sheets(src[k], k === 'land'), 'p', 2)), edge: () => get('edge', () => sheets({ type: 'Sphere' }, true)) };
     }
 
     /* ---------- Blick ---------- */
@@ -64,7 +94,7 @@
 
     /* ---------- Pfad ausdünnen ---------- */
     /* Punkte außerhalb des Bilds auf derselben Seite werden übersprungen (nur der letzte zählt), ebenso Punkte näher als ein halber Bildpunkt */
-    const MARGIN = 12, TINY = .7;   /* TINY: Inselchen unter einem Bildpunkt weglassen */
+    const MARGIN = 12, tiny = () => V.rough ? 1.2 : .7;   /* Inselchen unter dieser Größe weglassen */
     let cx = null, n = 0, lx = 0, ly = 0, acc = 0, held = false, hx = 0, hy = 0, sx = 0, sy = 0, open = false;
     const side = (x, y) => (x < -MARGIN ? 1 : x > V.W + MARGIN ? 2 : 0) | (y < -MARGIN ? 4 : y > V.H + MARGIN ? 8 : 0);
     /* der Pfad beginnt erst mit der ersten sichtbaren Kante: Umrisse ganz neben dem Bild kosten nichts */
@@ -82,7 +112,7 @@
     const begin = () => { n = 0; held = open = false; };
 
     /* ---------- Globus ---------- */
-    const seen = g => { const o = V.o, m = g.m, d = Math.acos(Math.max(-1, Math.min(1, o[0] * m[0] + o[1] * m[1] + o[2] * m[2]))); return g.r > 1.45 || (d - g.r < V.clip && g.r * V.R > TINY); };
+    const seen = g => { const o = V.o, m = g.m, d = Math.acos(Math.max(-1, Math.min(1, o[0] * m[0] + o[1] * m[1] + o[2] * m[2]))); return g.r > 1.45 || (d - g.r < V.clip && g.r * V.R > tiny()); };
     /* Fläche: Punkte hinter der Erde rutschen auf den Rand der Kugel und laufen dort entlang */
     function ball(g) {
         const { e, n: u, o, R, x: X, y: Y } = V, v = g.v;
@@ -121,11 +151,11 @@
     /* ---------- Equal Earth ---------- */
     function sheet(g) {
         const { k, x: X, y: Y, W, H } = V, p = g.p;
-        if (g.x1 * k + X < -MARGIN || g.x0 * k + X > W + MARGIN || g.y1 * k + Y < -MARGIN || g.y0 * k + Y > H + MARGIN || Math.max(g.x1 - g.x0, g.y1 - g.y0) * k < TINY * 2) return;
+        if (g.x1 * k + X < -MARGIN || g.x0 * k + X > W + MARGIN || g.y1 * k + Y < -MARGIN || g.y0 * k + Y > H + MARGIN || Math.max(g.x1 - g.x0, g.y1 - g.y0) * k < tiny() * 2) return;
         begin();
         for (let i = 0; i < p.length; i += 2) to(p[i] * k + X, p[i + 1] * k + Y);
         if (g.closed) shut(); else if (open) cx.lineTo(p[p.length - 2] * k + X, p[p.length - 1] * k + Y);
     }
-    const draw = (c, geo, key) => { cx = c; cx.beginPath(); if (!V.globe) geo.sheets(key).forEach(sheet); else geo.solid(key).forEach(g => { if (seen(g)) (g.side ? ball : wire)(g); }); };
+    const draw = (c, geo, key) => { cx = c; cx.beginPath(); if (!V.globe) level(geo.sheets(key), V.k).forEach(sheet); else level(geo.solid(key), V.R).forEach(g => { if (seen(g)) (g.side ? ball : wire)(g); }); };
     window.TBEarth = { prepare, view, vec, flat, spot, land: (c, geo) => draw(c, geo, 'land'), lines: draw, edge: (c, geo) => { cx = c; cx.beginPath(); geo.edge().forEach(sheet); } };
 })();
