@@ -175,7 +175,7 @@
         const lines = [], pt = o => o.lat.toFixed(3) + ',' + o.lng.toFixed(3), pair = x => [pt(x.A), pt(x.B)].sort().join('|');
         items.sort((x, y) => y.sure - x.sure || x.off - y.off).forEach(x => {
             const g = lines.find(l => pair(l) === pair(x) && (!x.sure || (l.mode === 'flight') === (x.mode === 'flight')));
-            if (!g) return lines.push({ ...x });
+            if (!g) return lines.push({ ...x, legs: x.legs.slice(), trs: x.trs.slice(), who: x.who.slice() });
             g.legs.push(...x.legs); x.trs.forEach(i => { if (!g.trs.includes(i)) g.trs.push(i); }); x.who.forEach(i => { if (!g.who.includes(i)) g.who.push(i); });
             if (g.off && !x.off) g.mode = x.mode;
             g.off = g.off && x.off; g.home = g.home || x.home;
@@ -183,7 +183,7 @@
             if (x.src === 'leg') g.src = g.src === 'man' ? 'leg' : g.src;
         });
         lines.forEach(l => { l.id = pair(l) + '|' + (l.mode === 'flight' ? 'f' : 'l'); l.km = K().km(l.A, l.B); });
-        return cache = { sig, on: L.on, legs: [...legs.values()], lines };
+        return cache = { sig, on: L.on, legs: [...legs.values()], lines, items, chains, total: L.total || 0, start: L.on ? L.start : null };
     }
     const viaOf = o => Array.isArray(o.via) ? o.via.filter(q => Array.isArray(q) && isFinite(+q[0]) && isFinite(+q[1])).map(q => [+q[0], +q[1]]) : null;
 
@@ -242,6 +242,55 @@
             return { pts: own ? path(l) : [[l.A.lat, l.A.lng], [l.B.lat, l.B.lng]], arc: l.mode === 'flight' && !own, stroke: `var(--ml-${l.mode === 'car' || l.mode === 'bus' ? 'road' : l.mode}, ${st.color})`, weight: Math.min(st.weight, 3), dash: st.dashArray, alpha: l.home ? .65 : 1, cased: true, popup: () => info(l) };
         });
     }
+    /* Ablauf der Reise für „Reise abspielen“ (tour.js): je Person ihre Bewegungen der Reihe nach, Zeit t in Tagen ab Reisebeginn.
+       Zeiten aus den eingetragenen Transporten, sonst mittags am Tag des Wechsels. Ausgeblendete Linien zählen mit (die Reise findet ja statt).
+       { start: ISO | null, t0, t1, people: [{ id, name, color, from, at: { lat, lng, name }, moves: [{ A, B, mode, pts, arc, km, t0, t1 }] }] } */
+    function tour() {
+        const M = model(), F = flights(), ps = K().persons();
+        const at = e => M.start && e && isDay(e.date) ? dn(e.date) - dn(M.start) + (/^\d\d?:\d\d/.test(e.time || '') ? (+e.time.split(':')[0] + e.time.split(':')[1].slice(0, 2) / 60) / 24 : .5) : null;
+        const move = (A, B, mode, via, extra) => {
+            const km = K().km(A, B), own = via && via.length;
+            return { A, B, mode, km, arc: mode === 'flight' && !own, pts: own ? path({ A, B, via, mode }) : [[A.lat, A.lng], [B.lat, B.lng]], ...extra };
+        };
+        const time = (m, trs, day, end) => {
+            const a = trs.length ? at(F[trs[0]].from) : null, b = trs.length ? at(F[trs[trs.length - 1]].to) : null, dur = Math.min(.9, (m.mode === 'flight' ? 1 + m.km / 800 : .3 + m.km / 70) / 24);
+            /* Datum des Transports nur, wenn es zum Wechsel der Etappen passt */
+            m.fixed = a != null && (day == null || (a > day - 2 && a < end + 2));
+            m.t0 = m.fixed ? a : day + .5; m.t1 = Math.max(m.t0 + .02, m.fixed ? (b == null ? a + dur : Math.min(b, a + 3)) : Math.max(end + .3, day + .5 + dur));
+            return m;
+        };
+        const byLeg = new Map(), extra = [];
+        M.items.forEach(x => {
+            if (x.src === 'leg') { const g = x.legs[0], d = Math.min(g.a.d1, g.b.d0); byLeg.set(g, time(move(x.A, x.B, x.mode, x.via), g.trs, d, g.b.d0)); }
+            else if (x.src === 'tr' && at(F[x.trs[0]].from) != null) extra.push({ who: x.who, m: time(move(x.A, x.B, x.mode), x.trs, null, 0) });
+        });
+        /* Reihenfolge der Etappen gilt vor den Uhrzeiten: Wege ohne Zeit rücken vor den nächsten, jeder beginnt nach dem vorigen */
+        const own = new Map([...M.chains.keys()].map(id => [id, []]));
+        M.chains.forEach((c, id) => { for (let i = 1; i < c.length; i++) { const g = M.legs.find(x => x.a === c[i - 1] && x.b === c[i]) || M.legs.find(x => x.a.k === c[i - 1].k && x.b.k === c[i].k), m = g && g.who.includes(id) && byLeg.get(g); if (m) own.get(id).push(m); } });
+        for (let r = 0; r < 4; r++) own.forEach(l => {
+            for (let i = l.length - 2; i >= 0; i--) if (!l[i].fixed && l[i].t0 >= l[i + 1].t0) { const d = Math.min(.04, l[i].t1 - l[i].t0); l[i].t0 = l[i + 1].t0 - d - .01; l[i].t1 = l[i].t0 + d; }
+            for (let i = 1; i < l.length; i++) {
+                const a = l[i - 1], b = l[i];
+                if (a.t1 <= b.t0) continue;
+                if (b.t0 - a.t0 > .02) a.t1 = b.t0; else { const d = b.t1 - b.t0; b.t0 = a.t1; b.t1 = Math.max(b.t1, b.t0 + Math.min(d, .04)); }
+            }
+        });
+        const people = [...M.chains].map(([id, c]) => {
+            const p = ps.find(x => K().pkey(x) === id) || {}, l = own.get(id).concat(extra.filter(x => x.who.includes(id)).map(x => x.m)).sort((a, b) => a.t0 - b.t0), moves = [];
+            if (!c.length && !l.length) return null;
+            const first = l[0] && (!c.length || l[0].t0 <= c[0].d0 + .01) ? l[0].A : { ...ptName(c[0]) };
+            let pos = first, end = -Infinity;
+            l.forEach(m => {
+                /* Lücke im Weg (z. B. Fahrt nach Hause nicht eingetragen): kurzer Sprung davor */
+                if (K().km(pos, m.A) > 1) { const z = m.t0 - .005, km = K().km(pos, m.A); moves.push(move(pos, m.A, km >= 800 ? 'flight' : 'road', null, { t0: Math.min(z - .001, Math.max(end, z - .08)), t1: z })); }
+                moves.push(m); pos = m.B; end = m.t1;
+            });
+            return { id, name: p.name || '', color: TB.safeColor(p.color, '#2563eb'), from: Math.min(c.length ? c[0].d0 : Infinity, l.length ? l[0].t0 - .2 : Infinity), at: first, moves };
+        }).filter(Boolean);
+        if (!people.some(p => p.moves.length)) return null;
+        return { start: M.start, dated: M.on, days: M.total, t0: Math.min(...people.map(p => p.from)), t1: Math.max(M.on ? M.total : 0, ...people.flatMap(p => p.moves.map(m => m.t1))) + .2, people };
+    }
+    const ptName = g => ({ lat: +g.o.lat, lng: +g.o.lng, name: g.o.name });
     /* Legende: die Linienarten, die auf der Karte vorkommen */
     function legend(P) {
         const M = K() && H() ? model(P) : { on: false };
@@ -435,5 +484,5 @@
     /* Etappe gelöscht: Verweise anderer Etappen auf sie entfernen */
     function forget(P, keys) { Object.values(P).forEach(p => { if (p && p.lines) { keys.forEach(k => delete p.lines[k]); if (!Object.keys(p.lines).length) delete p.lines; } }); }
 
-    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, shapes, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, STYLE, ICON, TXT };
+    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, shapes, tour, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, STYLE, ICON, TXT };
 })();

@@ -9,6 +9,7 @@
    TBGlobe.init({ box, points, lines, onView })   box = #map
      points() → [{ lat, lng, no, color, popup }]            no: Zahl, '' = kleiner Punkt, null = Punkt ohne Nummern
      lines()  → [{ pts: [[lat, lng]…], arc, stroke, weight, dash, offset, alpha, cased, popup }]   arc = Flug als Bogen
+     tour()   → Ablauf der Reise (TBLines.tour()) oder null; Knopf „Reise abspielen“, gezeichnet von tour.js über TOUR
    TBGlobe.show('map' | 'globe' | 'equal'), .refresh() nach Änderungen, .view() */
 (function () {
     'use strict';
@@ -30,6 +31,9 @@
     let low = null, fine = null, W = 0, H = 0, shown = '', fast = false, raf = 0, calm = 0, anim = 0;
     /* c = Mitte des Globus [Länge, Breite]; z = Vergrößerung; ox/oy = Verschiebung der Equal-Earth-Karte in Pixeln */
     let S = { c: [10, 30], z: 1, ox: 0, oy: 0 }, DRAWN = { pts: [], lines: [] }, PAL = null, openAt = null;
+    /* CUR = Projektion des aktuellen Bildes; lift = Bildmitte nach oben schieben (Platz für die Leiste beim Abspielen) */
+    let CUR = null, lift = 0, TOUR = null;
+    const playing = () => !!(TOUR && TOUR.on());
 
     /* ---------- Laden (erst bei Bedarf) ---------- */
     let libsP = null, fineP = null;
@@ -71,7 +75,7 @@
             const R = globeR(), half = Math.hypot(W, H) / 2;
             /* beim Heranzoomen nur den sichtbaren Ausschnitt der Kugel rechnen */
             const clip = R > half ? Math.min(90, Math.asin(half / R) * 180 / Math.PI + 2) : 90;
-            return d3.geoOrthographic().scale(R).translate([W / 2, H / 2]).rotate([-S.c[0], -S.c[1]]).clipAngle(clip).precision(.4);
+            return d3.geoOrthographic().scale(R).translate([W / 2, H / 2 - lift]).rotate([-S.c[0], -S.c[1]]).clipAngle(clip).precision(.4);
         }
         const p = flatBase(), t = p.translate();
         p.scale(p.scale() * S.z).translate([W / 2 + (t[0] - W / 2) * S.z + S.ox, H / 2 + (t[1] - H / 2) * S.z + S.oy]);
@@ -79,7 +83,7 @@
     }
     /* Weltkarte nicht aus dem Bild schieben; ist sie kleiner als die Fläche, bleibt sie mittig */
     function bound() {
-        S.z = clamp(S.z, 1, MAX);
+        S.z = clamp(S.z, playing() && view === 'globe' ? .6 : 1, MAX);
         S.c = [((S.c[0] + 540) % 360) - 180, clamp(S.c[1], -89, 89)];
         const b = d3.geoPath(flatBase()).bounds(SPHERE), w = (b[1][0] - b[0][0]) * S.z, h = (b[1][1] - b[0][1]) * S.z;
         const mx = Math.max(0, (w - W) / 2 + 12), my = Math.max(0, (h - H) / 2 + 12);
@@ -94,10 +98,12 @@
         if (!PAL) palette();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-        if (shown !== view) { start(); shown = view; }
+        if (shown !== view) { if (!playing()) start(); shown = view; }
+        if (playing()) TOUR.camera();
         bound();
         cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
-        const globe = view === 'globe', pr = projection(), path = d3.geoPath(pr, cx), R = globe ? globeR() : 0, X = W / 2, Y = H / 2;
+        const globe = view === 'globe', pr = projection(), path = d3.geoPath(pr, cx), R = globe ? globeR() : 0, X = W / 2, Y = H / 2 - lift;
+        CUR = { R, pr: globe ? d3.geoOrthographic().scale(R).translate([0, 0]).rotate([-S.c[0], -S.c[1]]).clipAngle(null) : d3.geoEqualEarth().scale(pr.scale()).translate(pr.translate()) };
         const geo = (fast && S.z < 4) || !fine ? low : fine;
         const ball = (r, fill) => { cx.beginPath(); cx.arc(X, Y, r, 0, 2 * Math.PI); cx.fillStyle = fill; cx.fill(); };
         const radial = (x, y, r0, x1, y1, r1, stops) => { const g = cx.createRadialGradient(x, y, r0, x1, y1, r1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
@@ -110,57 +116,67 @@
         cx.beginPath(); path(geo.land); cx.fillStyle = PAL.land; cx.fill(); cx.strokeStyle = PAL.edge; cx.lineWidth = .8; cx.stroke();
         cx.beginPath(); path(geo.borders); cx.lineWidth = .6; cx.stroke();
         if (globe) ball(R, radial(X - R * .4, Y - R * .45, R * .3, X, Y, R * 1.02, [[0, 'rgba(255, 255, 255, .1)'], [.6, 'rgba(0, 0, 0, 0)'], [1, PAL.shade]]));
-        drawLines(pr, path, R);
-        drawPoints(pr);
-        placePop(pr);
+        drawLines();
+        drawPoints();
+        if (playing()) TOUR.marks();
+        placePop();
     }
     const front = q => view !== 'globe' || d3.geoDistance(q, S.c) < Math.PI / 2 - .01;
-    /* Linie als Folge sichtbarer Bildschirmpunkte (für Bögen und zum Antippen) */
-    function trace(l, pr, R) {
+    /* Bildschirmstelle eines Punkts q = [Länge, Breite]; up = Höhe über der Kugel (1 = Boden); null = hinter der Erde.
+       CUR.pr kennt keinen Ausschnitt, damit auch Linien außerhalb des Bilds richtig weiterlaufen. */
+    function spot(q, up = 1) {
+        const p = CUR.pr(q);
+        if (view !== 'globe') return p;
+        const x = p[0] * up, y = p[1] * up;
+        return front(q) || Math.hypot(x, y) > CUR.R ? [W / 2 + x, H / 2 - lift + y] : null;
+    }
+    /* Stelle einer Linie bei Anteil f (0–1): { q, up }. Flüge steigen über die Kugel; hinter dem Rand sieht man sie, solange sie hoch genug sind. */
+    function along(l, f) {
+        if (!l.cum) { l.cum = [0]; for (let i = 1; i < l.pts.length; i++) l.cum.push(l.cum[i - 1] + d3.geoDistance([l.pts[i - 1][1], l.pts[i - 1][0]], [l.pts[i][1], l.pts[i][0]])); }
+        const all = l.cum[l.cum.length - 1], d = clamp(f, 0, 1) * all;
+        let i = 1; while (i < l.cum.length - 1 && l.cum[i] < d) i++;
+        const a = l.pts[i - 1], b = l.pts[i], len = l.cum[i] - l.cum[i - 1];
+        return { q: len ? d3.geoInterpolate([a[1], a[0]], [b[1], b[0]])((d - l.cum[i - 1]) / len) : [a[1], a[0]], up: l.arc ? 1 + Math.sin(Math.PI * f) * Math.min(.15, all * .15) : 1 };
+    }
+    /* Linie (bis Anteil to) als Folge sichtbarer Bildschirmpunkte, zum Zeichnen und Antippen */
+    function trace(l, to = 1) {
         const out = []; let run = [];
         const cut = () => { if (run.length > 1) out.push(run); run = []; };
-        const globe = view === 'globe', raw = globe ? d3.geoOrthographic().scale(R).translate([0, 0]).rotate([-S.c[0], -S.c[1]]).clipAngle(null) : null;
-        for (let i = 1; i < l.pts.length; i++) {
-            const a = [l.pts[i - 1][1], l.pts[i - 1][0]], b = [l.pts[i][1], l.pts[i][0]], d = d3.geoDistance(a, b);
-            const n = l.pts.length > 8 ? 1 : clamp(Math.ceil(d * 60), 2, 90), at = d3.geoInterpolate(a, b);
-            for (let j = i === 1 ? 0 : 1; j <= n; j++) {
-                const t = j / n, q = at(t);
-                if (globe) {
-                    /* Flüge steigen über die Kugel; hinter dem Rand sieht man sie, solange sie hoch genug sind */
-                    const up = l.arc ? 1 + Math.sin(Math.PI * t) * Math.min(.15, d * .15) : 1, p = raw(q), x = p[0] * up, y = p[1] * up;
-                    if (front(q) || Math.hypot(x, y) > R) run.push([W / 2 + x, H / 2 + y]); else cut();
-                } else {
-                    const p = pr(q), last = run[run.length - 1];
-                    /* über die Datumsgrenze: Linie am Kartenrand trennen */
-                    if (last && Math.abs(p[0] - last[0]) > pr.scale()) cut();
-                    run.push(p);
-                }
-            }
-        }
+        along(l, 0);
+        const all = l.cum[l.cum.length - 1], n = clamp(Math.ceil(all * 60), 2, 90), fs = [];
+        for (let j = 0; j <= n; j++) fs.push(j / n);
+        if (l.pts.length > 2 && all) fs.push(...l.cum.slice(1, -1).map(c => c / all));
+        fs.sort((a, b) => a - b).filter(f => f < to).concat(to).forEach(f => {
+            const o = along(l, f), p = spot(o.q, o.up), last = run[run.length - 1];
+            /* über die Datumsgrenze: Linie am Kartenrand trennen */
+            if (!p || (last && view === 'equal' && Math.abs(p[0] - last[0]) > CUR.pr.scale())) cut();
+            if (p) run.push(p);
+        });
         cut();
         return out;
     }
-    function drawLines(pr, path, R) {
-        /* clipExtent gilt nicht für einzelne Punkte: trace() nutzt dieselbe Projektion ohne Ausschnitt */
-        const free = view === 'equal' ? d3.geoEqualEarth().scale(pr.scale()).translate(pr.translate()) : pr;
-        DRAWN.lines = O.lines().map(l => ({ l, runs: trace(l, free, R) }));
-        cx.lineCap = 'round';
-        const stroke = (runs, color, width, dash, off, alpha) => {
-            cx.beginPath(); runs.forEach(r => r.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])));
-            cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash(dash); cx.lineDashOffset = off; cx.globalAlpha = alpha; cx.stroke();
-            cx.setLineDash([]); cx.globalAlpha = 1;
-        };
-        DRAWN.lines.forEach(({ l, runs }) => { if (l.cased) stroke(runs, PAL.casing, l.weight + 2.5, [], 0, 1); });
-        DRAWN.lines.forEach(({ l, runs }) => stroke(runs, plain(l.stroke), l.weight, String(l.dash || '').split(/[\s,]+/).map(Number).filter(n => n > 0), +l.offset || 0, l.alpha == null ? 1 : l.alpha));
+    function stroke(runs, color, width, dash = [], off = 0, alpha = 1) {
+        cx.beginPath(); runs.forEach(r => r.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])));
+        cx.lineCap = 'round'; cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash(dash); cx.lineDashOffset = off; cx.globalAlpha = alpha; cx.stroke();
+        cx.setLineDash([]); cx.globalAlpha = 1;
+    }
+    const dashOf = l => String(l.dash || '').split(/[\s,]+/).map(Number).filter(n => n > 0);
+    function drawLines() {
+        /* beim Abspielen bleibt der Rest der Reise blass, die gefahrene Strecke zeichnet tour.js darüber */
+        const dim = playing() ? .3 : 1;
+        DRAWN.lines = O.lines().map(l => ({ l, runs: trace(l) }));
+        DRAWN.lines.forEach(({ l, runs }) => { if (l.cased && dim === 1) stroke(runs, PAL.casing, l.weight + 2.5); });
+        DRAWN.lines.forEach(({ l, runs }) => stroke(runs, plain(l.stroke), l.weight, dashOf(l), +l.offset || 0, (l.alpha == null ? 1 : l.alpha) * dim));
+        if (playing()) TOUR.trail();
     }
     /* Punkte: überlappen sich mehrere, behält der erste seine Zahl, die anderen werden kleine Punkte (heranzoomen zeigt alle) */
-    function drawPoints(pr) {
-        const out = [], free = view === 'equal' ? d3.geoEqualEarth().scale(pr.scale()).translate(pr.translate()) : pr;
+    function drawPoints() {
+        const out = [];
         const rank = p => p.no != null && p.no !== '' ? 0 : 1;
         O.points().map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || (+a.p.no || 0) - (+b.p.no || 0) || a.i - b.i).forEach(({ p }) => {
             const q = [p.lng, p.lat];
             if (!front(q)) return;
-            const xy = free(q);
+            const xy = spot(q);
             if (!xy || xy[0] < -20 || xy[1] < -20 || xy[0] > W + 20 || xy[1] > H + 20) return;
             const big = rank(p) === 0 && !out.some(o => o.r > 6 && Math.hypot(o.x - xy[0], o.y - xy[1]) < 20);
             out.push({ p, x: xy[0], y: xy[1], r: big ? 11 : rank(p) ? 5.5 : 4.5 });
@@ -211,6 +227,7 @@
         cancelAnimationFrame(anim); fast = false;
         const at = view === 'equal' ? flatBase().invert([W / 2 - S.ox / S.z, H / 2 - S.oy / S.z]) : null;
         W = w; H = h; closePop();
+        if (playing()) return;
         if (auto === 'start') return start();
         if (auto === 'fit') { S = fit(MAX); return; }
         if (at) { const p = flatBase()(at); S.ox = (W / 2 - p[0]) * S.z; S.oy = (H / 2 - p[1]) * S.z; }
@@ -235,14 +252,14 @@
         if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
     }
     function pan(dx, dy) {
-        auto = '';
+        auto = ''; if (playing()) TOUR.hold();
         if (view === 'globe') { const f = 180 / Math.PI / globeR(); S.c = [S.c[0] - dx * f / Math.max(.3, Math.cos(S.c[1] * Math.PI / 180)), S.c[1] + dy * f]; }
         else { S.ox += dx; S.oy += dy; }
         bound(); moving();
     }
     /* x/y = Stelle, die beim Zoomen stehen bleibt */
     function zoom(f, x = W / 2, y = H / 2) {
-        auto = '';
+        auto = ''; if (playing()) TOUR.hold();
         const z = clamp(S.z * f, 1, MAX), k = z / S.z, dx = x - W / 2, dy = y - H / 2, on = view === 'globe' && Math.hypot(dx, dy) < globeR() * .9;
         S.ox = (S.ox + W / 2 - x) * k - W / 2 + x; S.oy = (S.oy + H / 2 - y) * k - H / 2 + y; S.z = z;
         if (on && k !== 1) return pan(dx * (1 - k), dy * (1 - k));
@@ -269,10 +286,10 @@
         openAt = h; pop.hidden = false; paint();
     }
     const closePop = () => { openAt = null; if (pop) pop.hidden = true; };
-    function placePop(pr) {
+    function placePop() {
         if (!openAt) return;
         let xy = openAt.xy;
-        if (openAt.at) xy = front(openAt.at) ? (view === 'equal' ? d3.geoEqualEarth().scale(pr.scale()).translate(pr.translate()) : pr)(openAt.at) : null;
+        if (openAt.at) xy = front(openAt.at) ? spot(openAt.at) : null;
         if (!xy) return closePop();
         const w = pop.offsetWidth, h = pop.offsetHeight, above = xy[1] - h - openAt.up - 8 > 4;
         pop.style.left = clamp(xy[0] - w / 2, 8, Math.max(8, W - w - 8)) + 'px';
@@ -287,6 +304,7 @@
                 <button type="button" data-gl="in" title="Vergrößern" aria-label="Vergrößern">${ic('plus')}</button>
                 <button type="button" data-gl="out" title="Verkleinern" aria-label="Verkleinern">${ic('minus')}</button>
                 <button type="button" data-gl="trip" title="Ganze Reise zeigen" aria-label="Ganze Reise zeigen">${ic('route')}</button>
+                <button type="button" class="gl-play" data-gl="tour" title="Reise abspielen" aria-label="Reise abspielen" hidden>${ic('play')}</button>
             </div>
             <div class="gl-pop" role="status" hidden><button type="button" aria-label="Schließen">${ic('x')}</button><div></div></div>
             <span class="gl-src">Umrisse: Natural Earth</span>`;
@@ -298,9 +316,18 @@
         wrap.querySelector('.gl-zoom').addEventListener('click', e => {
             const b = e.target.closest('[data-gl]'); if (!b) return;
             closePop();
+            if (b.dataset.gl === 'tour') return TOUR && TOUR.open();
             if (b.dataset.gl === 'trip') { glide(fit(MAX)); auto = 'fit'; } else glideZoom(b.dataset.gl === 'in' ? 1.8 : 1 / 1.8);
         });
         pop.querySelector('button').onclick = closePop;
+        if (window.TBTour) TOUR = TBTour.attach({
+            wrap, box: O.box, data: () => O.tour ? O.tour() : null, fmt: O.fmt, points: () => O.points(),
+            size: () => ({ W, H }), view: () => view, max: MAX, flat: flatBase, coarse,
+            get S() { return S; }, set S(v) { S = v; }, set lift(v) { lift = v; },
+            draw: quick => { fast = quick; cancelAnimationFrame(anim); clearTimeout(calm); paint(); }, along, spot, trace, stroke, dashOf, plain, casing: () => PAL.casing, parts,
+            done: () => { glide(fit(MAX)); auto = 'fit'; }
+        });
+        playBtn();
         const P = new Map(); let gap = 0, way = 0;
         cv.addEventListener('pointerdown', e => { if (e.button) return; cancelAnimationFrame(anim); cv.setPointerCapture(e.pointerId); if (!P.size) way = 0; P.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
         cv.addEventListener('pointermove', e => {
@@ -323,11 +350,14 @@
             const s = 60, k = { ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
             if (k) { e.preventDefault(); closeLine(); pan(...k); }
             else if (e.key === '+' || e.key === '=') zoom(1.5); else if (e.key === '-') zoom(1 / 1.5);
-            else if (e.key === 'Escape' && !pop.hidden) closePop();
+            else if (e.key === ' ' && playing()) { e.preventDefault(); TOUR.toggle(); }
+            else if (e.key === 'Escape') { if (!pop.hidden) closePop(); else if (playing()) TOUR.close(); }
         });
         if (window.ResizeObserver) new ResizeObserver(() => { if (view !== 'map') { resized(); paint(); } }).observe(wrap);
         new MutationObserver(() => { PAL = null; paint(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     }
+    /* Knopf nur, wenn es etwas abzuspielen gibt */
+    const playBtn = () => { const b = wrap && wrap.querySelector('.gl-play'); if (b) b.hidden = !(TOUR && O.tour && O.tour()); };
     /* das Fenster einer Linie hängt an einer Bildschirmstelle und passt nach dem Drehen nicht mehr */
     const closeLine = () => { if (openAt && openAt.xy) closePop(); };
     function glideZoom(f) { auto = ''; const z = clamp(S.z * f, 1, MAX), k = z / S.z; glide({ c: S.c, z, ox: S.ox * k, oy: S.oy * k }); }
@@ -342,6 +372,7 @@
         if (keep) { try { localStorage.setItem(KEY, v); } catch (e) {} }
         if (v === view) return Promise.resolve();
         if (v !== 'map' && O.onView) O.onView(v);
+        if (v === 'map' && playing()) TOUR.close(true);
         view = v; closePop(); cancelAnimationFrame(anim);
         if (!wrap && v !== 'map') build();
         marks();
@@ -369,5 +400,5 @@
         const io = new IntersectionObserver(l => { if (!l.some(x => x.isIntersecting)) return; io.disconnect(); if (view === 'map' && !(window.TBLines && TBLines.editing())) show(last); });
         io.observe(O.box);
     }
-    window.TBGlobe = { init, show, view: () => view, refresh: () => { if (view !== 'map') { closePop(); paint(); } } };
+    window.TBGlobe = { init, show, view: () => view, refresh: () => { playBtn(); if (playing()) TOUR.reload(); if (view !== 'map') { closePop(); paint(); } } };
 })();

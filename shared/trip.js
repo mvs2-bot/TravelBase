@@ -373,7 +373,7 @@
         map = L.map('map', { layers: [baseLayers[first]] });
         sizeMap = window.TB && TB.mapSize ? TB.mapSize(map, fitStartView) : null;
         L.control.layers(baseLayers, null, { collapsed: true, position: 'topright' }).addTo(map);
-        if (window.TBGlobe) TBGlobe.init({ box: $('#map'), points: () => GLOBE.points, lines: () => GLOBE.lines, onView: () => map.closePopup() });
+        if (window.TBGlobe) TBGlobe.init({ box: $('#map'), points: () => GLOBE.points, lines: () => GLOBE.lines, tour: () => window.TBLines && TBLines.tour && window.TBPlanner && TBPlanner.ready ? TBLines.tour() : null, onView: () => map.closePopup() });
         drawMap();
         fitStartView();
     }

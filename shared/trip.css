@@ -2367,6 +2367,34 @@ mark.pk-hit { background: color-mix(in srgb, var(--pc, var(--p1)) 35%, transpare
 .gl-pop .ic { width: 14px; height: 14px; vertical-align: -2px; }
 .gl-pop > button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--mute); cursor: pointer; }
 .gl-src { position: absolute; left: 10px; bottom: 6px; color: var(--mute); font-size: var(--fs-2xs); pointer-events: none; }
+/* Reise abspielen (tour.js) */
+.gl-zoom .gl-play { color: var(--p1); }
+.gl-touring :is(.gl-zoom, .gl-src, .legend) { display: none; }
+.gl-mes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.gl-me { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; display: grid; place-items: center; border: 2.5px solid #fff; border-radius: 50%; color: #fff; font: 700 12px/1 var(--font); box-shadow: 0 2px 10px rgba(0, 0, 0, .4); will-change: transform; }
+.gl-me.go { left: -17px; top: -17px; width: 34px; height: 34px; }
+.gl-me.dim { opacity: .45; }
+.gl-me .ic { width: 18px; height: 18px; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .55)); }
+.gl-tour { position: absolute; left: 50%; bottom: 10px; width: min(560px, calc(100% - 20px)); transform: translateX(-50%); padding: 10px 14px; border-radius: var(--radius); background: var(--card); color: var(--ink); box-shadow: 0 4px 18px rgba(0, 0, 0, .22); }
+.gl-t-top, .gl-t-bar, .gl-t-ps { display: flex; align-items: center; gap: 10px; }
+.gl-t-top > div { flex: 1; min-width: 0; }
+.gl-t-what { display: flex; align-items: center; gap: 7px; font-size: var(--fs); }
+.gl-t-what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-t-what .ic { flex: none; width: 17px; height: 17px; color: var(--p1); }
+.gl-t-when { display: block; margin-top: 1px; color: var(--mute); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gl-tour button { border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.gl-tour button .ic { width: 17px; height: 17px; }
+.gl-t-top button { flex: none; width: 28px; height: 28px; margin-right: -6px; display: grid; place-items: center; color: var(--mute); }
+.gl-t-bar input { flex: 1; min-width: 0; height: 28px; accent-color: var(--p1); }
+.gl-t-bar [data-t=play] { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--p1); color: var(--on-p1); }
+.gl-t-bar [data-t=speed] { flex: none; min-width: 40px; height: 34px; color: var(--p1); font-size: var(--fs-s); font-weight: 600; }
+.gl-t-ps { gap: 6px; margin-top: 4px; }
+.gl-tour .gl-t-p { flex: 1 1 0; min-width: 0; max-width: 220px; display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 10px; background: var(--well); text-align: left; font-size: var(--fs-xs); font-weight: 600; line-height: 1.25; }
+.gl-t-p i { flex: none; width: 11px; height: 11px; border-radius: 50%; }
+.gl-t-p span { min-width: 0; }
+.gl-t-p small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); font-size: var(--fs-2xs); font-weight: 400; }
+.gl-tour .gl-t-p.on { background: var(--p1-soft); box-shadow: inset 0 0 0 1.5px var(--p1); }
+.gl-t-p.off { opacity: .55; }
 @media (hover: hover) and (pointer: fine) { .gl-zoom button:hover { background: var(--hover); } .gl-sw button:not(.on):hover { color: var(--p1); } }
 @media (pointer: coarse) {
     .gl-sw button { min-height: 38px; }
@@ -2375,6 +2403,10 @@ mark.pk-hit { background: color-mix(in srgb, var(--pc, var(--p1)) 35%, transpare
     .gl-zoom button { width: 44px; height: 44px; }
     .gl-pop > button { width: 44px; height: 44px; top: 0; right: 0; }
     .gl-pop { padding-right: 44px; }
+    .gl-t-top button { width: 44px; height: 44px; margin: -10px -12px -8px 0; }
+    .gl-t-bar :is([data-t=play], [data-t=speed]) { width: 44px; height: 44px; }
+    .gl-t-bar input { height: 44px; }
+    .gl-tour .gl-t-p { min-height: 44px; }
 }
 @media (max-width: 767.98px) { .gl-sw button { padding: 0 10px; } }
 
