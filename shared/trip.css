@@ -2344,6 +2344,40 @@ mark.pk-hit { background: color-mix(in srgb, var(--pc, var(--p1)) 35%, transpare
 }
 @media (prefers-reduced-motion: reduce) { .ml-vis i, .ml-vis i::after { transition: none; } }
 
+/* ---------- Globus und Equal Earth (globe.js) ---------- */
+:root { --gl-sea: #cfe8f3; --gl-deep: #8fc3d9; --gl-land: #f4f1ea; --gl-edge: #b9b2a4; --gl-grid: rgba(30, 70, 100, .1); --gl-halo: rgba(80, 150, 210, .35); --gl-shade: rgba(10, 40, 70, .28); --gl-casing: rgba(255, 255, 255, .8); }
+:root[data-theme="dark"] { --gl-sea: #24495a; --gl-deep: #12242e; --gl-land: #3a3d38; --gl-edge: #6b7068; --gl-grid: rgba(255, 255, 255, .07); --gl-halo: rgba(120, 180, 255, .3); --gl-shade: rgba(0, 0, 0, .5); --gl-casing: rgba(0, 0, 0, .5); }
+.gl { position: absolute; inset: 0; z-index: 900; background: var(--card); }
+.gl canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.gl canvas:active { cursor: grabbing; }
+.gl canvas.on { cursor: pointer; }
+.gl canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--p1); }
+.gl.wait::after { content: "Ansicht wird geladen …"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); font-size: var(--fs-s); }
+.gl-on .leaflet-control-zoom, .gl-on .leaflet-control-layers, .gl-on .leaflet-control-attribution { display: none; }
+.gl-sw { position: absolute; top: 10px; left: 50%; z-index: 1001; transform: translateX(-50%); display: flex; padding: 3px; border-radius: 999px; background: var(--card); box-shadow: 0 2px 10px rgba(0, 0, 0, .15); }
+.gl-sw button { min-height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: 600 var(--fs-xs)/1 var(--font); white-space: nowrap; cursor: pointer; }
+.gl-sw button.on { background: var(--p1); color: var(--on-p1); }
+.ml-edit .gl-sw { display: none; }
+.gl-zoom { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: var(--card); box-shadow: 0 2px 10px rgba(0, 0, 0, .15); }
+.gl-zoom button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.gl-zoom button + button { border-top: 1px solid var(--line); }
+:root[data-theme="dark"] :is(.gl-zoom, .gl-sw) { box-shadow: 0 0 0 1px var(--line), 0 2px 10px rgba(0, 0, 0, .4); }
+.gl-zoom .ic { width: 16px; height: 16px; }
+.gl-pop { position: absolute; max-width: min(280px, calc(100% - 16px)); max-height: 60%; overflow: auto; padding: 10px 34px 10px 14px; border-radius: 12px; background: var(--card); color: var(--ink); font-size: var(--fs-s); line-height: 1.45; box-shadow: 0 4px 18px rgba(0, 0, 0, .22); }
+.gl-pop .ic { width: 14px; height: 14px; vertical-align: -2px; }
+.gl-pop > button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--mute); cursor: pointer; }
+.gl-src { position: absolute; left: 10px; bottom: 6px; color: var(--mute); font-size: var(--fs-2xs); pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .gl-zoom button:hover { background: var(--hover); } .gl-sw button:not(.on):hover { color: var(--p1); } }
+@media (pointer: coarse) {
+    .gl-sw button { min-height: 38px; }
+    .gl-sw button::after { content: ""; position: absolute; inset: -4px 0; }
+    .gl-sw button { position: relative; }
+    .gl-zoom button { width: 44px; height: 44px; }
+    .gl-pop > button { width: 44px; height: 44px; top: 0; right: 0; }
+    .gl-pop { padding-right: 44px; }
+}
+@media (max-width: 767.98px) { .gl-sw button { padding: 0 10px; } }
+
 /* PC: Route mit der Karte daneben (trip-mobile.js routeWithMap hängt #mapBox in .m-route-map) */
 @media (min-width: 1100px) {
     body.m-route:not(.tb-loading) .m-route-view.with-map { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: none; }

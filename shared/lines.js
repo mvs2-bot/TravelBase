@@ -234,6 +234,14 @@
         return true;
     }
     const homePoints = P => { const M = K() && H() ? model(P) : { on: false }; return M.on ? M.lines.filter(l => l.home && !l.off).map(l => [l.home.lat, l.home.lng]) : []; };
+    /* sichtbare Linien für Globus und Equal Earth (globe.js): Flüge ohne eigenen Verlauf nur mit Start und Ziel, der Bogen entsteht dort */
+    function shapes(P) {
+        const M = model(P);
+        return M.lines.filter(l => !l.off).map(l => {
+            const st = styleOf(l.mode), own = l.via && l.via.length;
+            return { pts: own ? path(l) : [[l.A.lat, l.A.lng], [l.B.lat, l.B.lng]], arc: l.mode === 'flight' && !own, stroke: `var(--ml-${l.mode === 'car' || l.mode === 'bus' ? 'road' : l.mode}, ${st.color})`, weight: Math.min(st.weight, 3), dash: st.dashArray, alpha: l.home ? .65 : 1, cased: true, popup: () => info(l) };
+        });
+    }
     /* Legende: die Linienarten, die auf der Karte vorkommen */
     function legend(P) {
         const M = K() && H() ? model(P) : { on: false };
@@ -285,6 +293,8 @@
     }
     function toggle(on) {
         endShape(); E.on = on; E.from = null;
+        /* bearbeitet wird nur auf der flachen Karte */
+        if (on && window.TBGlobe) TBGlobe.show('map');
         mountUi(); redraw();
         if (window.TB && TB.hint) TB.hint(on ? 'Linien bearbeiten an' : 'Linien bearbeiten aus', 'pencil');
     }
@@ -425,5 +435,5 @@
     /* Etappe gelöscht: Verweise anderer Etappen auf sie entfernen */
     function forget(P, keys) { Object.values(P).forEach(p => { if (p && p.lines) { keys.forEach(k => delete p.lines[k]); if (!Object.keys(p.lines).length) delete p.lines; } }); }
 
-    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, STYLE, ICON, TXT };
+    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, shapes, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, STYLE, ICON, TXT };
 })();

@@ -373,11 +373,14 @@
         map = L.map('map', { layers: [baseLayers[first]] });
         sizeMap = window.TB && TB.mapSize ? TB.mapSize(map, fitStartView) : null;
         L.control.layers(baseLayers, null, { collapsed: true, position: 'topright' }).addTo(map);
+        if (window.TBGlobe) TBGlobe.init({ box: $('#map'), points: () => GLOBE.points, lines: () => GLOBE.lines, onView: () => map.closePopup() });
         drawMap();
         fitStartView();
     }
     /* Inhalt der Karte (Linien, Punkte, Legende): wird nach Änderungen allein neu gezeichnet, Kacheln und Ausschnitt bleiben */
     let content = null, legendCtl = null;
+    /* dieselben Punkte und Linien für Globus und Equal Earth (globe.js) */
+    const GLOBE = { points: [], lines: [] };
     function drawMap() {
         if (content) content.remove();
         if (legendCtl) { legendCtl.remove(); legendCtl = null; }
@@ -396,6 +399,9 @@
             if (pts.length > 1) L.polyline(pts, { ...DEFAULT_STYLES.road, dashArray: '8, 6' }).addTo(content);
         }
         const all = [];
+        GLOBE.points = [];
+        GLOBE.lines = byLegs ? TL.shapes(RAW.places || {}) : [];
+        if (!byLegs) content.eachLayer(l => { const o = l.options || {}; if (l instanceof L.Polyline) GLOBE.lines.push({ pts: l.getLatLngs().map(q => [q.lat, q.lng]), stroke: o.color, weight: Math.min(+o.weight || 3, 3), dash: o.dashArray, offset: o.dashOffset, alpha: o.opacity }); });
         Object.entries(P).forEach(([key, p]) => {
             if (!isFinite(+p.lat) || !isFinite(+p.lng)) return;
             /* erneuter Besuch: kein eigener Punkt, der Punkt des ersten Besuchs gilt */
@@ -415,6 +421,7 @@
             m.addTo(content);
             markers[key] = m;
             all.push([p.lat, p.lng]);
+            GLOBE.points.push({ lat: +p.lat, lng: +p.lng, no, color: no == null ? solid : color, popup });
         });
         /* Legende: gespeicherte Linien-Einträge gelten nur ohne Etappen-Linien, sonst die tatsächlich gezeichneten Arten */
         const LG = byLegs ? [...legend().filter(x => x[1] === '●'), ...((TL && TL.legend(RAW.places || {})) || [])] : legend();
@@ -437,6 +444,7 @@
         renderStopPanel();
         if (TL) TL.mountUi();
         markPlace(TL && TL.picked());
+        if (window.TBGlobe) TBGlobe.refresh();
     }
     function markPlace(k) { Object.entries(markers).forEach(([x, m]) => { const el = m.getElement && m.getElement(); if (el) el.classList.toggle('ml-from', x === k); }); }
     /* Karte nach Änderungen neu aufbauen, Ausschnitt bleibt */
@@ -468,6 +476,7 @@
         const P = DATA.places || {};
         const ms = (keys || []).map(k => markers[k] || (P[k] && markers[P[k].same])).filter(Boolean);
         if (!ms.length || !map) return;
+        if (window.TBGlobe) TBGlobe.show('map');
         /* am Handy liegt die Start-Übersicht bzw. Route darüber: Bereich über die Handy-Navigation öffnen */
         if (!(window.TBTripMobile && TBTripMobile.go && TBTripMobile.go('mapview'))) switchTab('mapview');
         setTimeout(() => {
