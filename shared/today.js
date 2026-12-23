@@ -129,7 +129,7 @@
         ].filter(x => x[1] > 0);
         if (!list.length) return '';
         const sum = list.reduce((a, x) => a + x[1], 0);
-        return `<section class="td td-open box" aria-label="Noch offen"><button type="button" class="td-more" data-td="more" aria-expanded="${more}">${ic('checkCircle')}<b>${n1(sum, 'Punkt', 'Punkte')} offen</b>${ic(more ? 'chevronUp' : 'chevronDown')}</button>
+        return `<section class="td td-open box" aria-label="Noch offen"><button type="button" class="td-more" data-td="more" aria-expanded="${more}">${ic('checkCircle')}<b>${sum}<span> ${sum === 1 ? 'Punkt' : 'Punkte'}</span> offen</b>${ic(more ? 'chevronUp' : 'chevronDown')}</button>
             ${more ? `<ul class="td-mini">${list.map(([i, n, one, many, t]) => `<li><button type="button" data-td="tab" data-t="${t}">${ic(i)}<span>${n1(n, one, many)}</span>${ic('chevronRight')}</button></li>`).join('')}</ul>` : ''}</section>`;
     }
 

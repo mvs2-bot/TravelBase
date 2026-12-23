@@ -148,20 +148,20 @@
                 </button>`).join('')}</div>` : '';
         };
         const under = window.TBToday && TBToday.phase() === 'on';
+        /* Kopf in einer Zeile: Flaggen · Countdown (ohne Minuten, solange noch Tage fehlen) · „n offen“ (TBToday) */
+        const cdHtml = cd ? cd.innerHTML.trim().replace(/(<b>[1-9]\d*<\/b> T\., <b>\d+<\/b> Std\.), <b>\d+<\/b> Min\./, '$1') : '', before = /<b>\d+<\/b> T\./.test(cdHtml);
         home.innerHTML = `
-            ${window.TBSearch ? `<button type="button" class="m-search" data-search>${ic('search')}Reise durchsuchen</button>` : ''}
+            <div class="m-top">
             ${under ? '' : `<button type="button" class="m-status"${t && t.plan ? ` data-open="${esc(t.plan)}"` : ''}>
                 ${data.flags && data.flags.length ? `<span class="m-flags">${data.flags.map(esc).join('')}</span>` : ''}
                 <span class="m-st">
-                    <span class="m-cd">${cd && cd.innerHTML.trim() ? cd.innerHTML : esc(title)}</span>
-                    ${t ? `<small>${esc(t.label)}: ${esc(t.title)}</small>` : ''}
+                    <span class="m-cd">${cdHtml || esc(title)}</span>
+                    ${t && !before ? `<small>${esc(t.label)}: ${esc(t.title)}</small>` : ''}
                 </span>
             </button>`}
-            <div data-today></div>
+            <div data-today></div></div>
             ${main ? `<button type="button" class="m-main" data-open="stops">
-                <span class="m-main-ic">${main.icon}</span>
-                <span class="m-main-t"><b>${esc(main.label)}</b><small>${esc(MAIN_HINT)} – Route, Unterkünfte, Ablauf und Anwesenheit ergeben sich daraus</small>${main.value ? `<span class="m-main-v">${esc(main.value)}</span>` : ''}</span>
-                ${ic('chevronRight')}
+                <span class="m-bx">${main.icon}</span><b>${esc(main.label)}</b>${main.value ? `<small>${esc(main.value)}</small>` : ''}${ic('chevronRight')}
             </button>` : ''}
             ${GROUPS.map(([g, name]) => list(g, name)).join('')}`;
         home.querySelectorAll('[data-open]').forEach(b => b.onclick = () => open(b.dataset.open));
