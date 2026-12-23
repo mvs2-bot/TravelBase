@@ -3023,7 +3023,7 @@
             next: nxt ? { ...tr(nxt), days: dn(nxt.from.date) - dn(iso) } : null, nextStop: follow ? { ...leg(follow), days: dn(follow.from) - dn(iso) } : null, can: canEdit() || canDay(iso)
         };
     }
-    /* offene Punkte vor der Reise (Karte „Vorbereitung“): fehlende und offene Unterkünfte, offene Transporte und Buchungen */
+    /* offene Punkte vor der Reise (Zeile „n Punkte offen“): fehlende und offene Unterkünfte, offene Transporte und Buchungen */
     function openPoints() {
         const all = allStations();
         return {

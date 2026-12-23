@@ -2656,6 +2656,13 @@ ol.tb-fmt { list-style: decimal; }
 .td .td-code { position: relative; display: inline-flex; align-items: center; gap: 5px; width: auto; height: auto; min-height: 32px; margin: 0; padding: 0 10px; border: 0; border-radius: 999px; background: var(--well); color: var(--ink); font: inherit; font-size: var(--fs-s); font-weight: 600; opacity: 1; cursor: pointer; }
 .td-code > span { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-code .ic { width: 14px; height: 14px; color: var(--mute); }
+/* Vor der Reise: eine Zeile „n Punkte offen“, aufgeklappt je Bereich eine Zeile */
+.td.td-open { padding: 0 16px; }
+.td-more, .td-mini button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-s); color: var(--text); text-align: left; cursor: pointer; }
+.td-more b { flex: 1; font-weight: 600; }
+.td-more .ic, .td-mini .ic { flex: none; width: 16px; height: 16px; color: var(--mute); }
+.td-mini { list-style: none; margin: 0; padding: 0 0 6px; border-top: 1px solid var(--sep); }
+.td-mini span { flex: 1; min-width: 0; }
 .td-note { display: flex; gap: 12px; padding: 10px 0 4px; border-top: 1px solid var(--sep); font-size: var(--fs-s); line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
 .td-note > .ic { flex: 0 0 32px; width: 17px; height: 17px; margin-top: 2px; color: var(--mute); }
 .td-note > div { flex: 1; min-width: 0; }
@@ -2664,7 +2671,7 @@ ol.tb-fmt { list-style: decimal; }
 .td-btns .ic { width: 17px; height: 17px; flex: none; }
 @container (max-width: 330px) { .td-btns .ic { display: none; } }
 @media (hover: hover) and (pointer: fine) {
-    .td-main:hover b, .td-pl:hover b { color: var(--p1); }
+    .td-main:hover b, .td-pl:hover b, .td-more:hover b, .td-mini button:hover span { color: var(--p1); }
     .td-nav:not(:disabled):hover, .td-act:hover, .td .td-code:hover { background: var(--hover); }
     .td-btns button:hover, .td-back:hover { filter: brightness(.97); }
 }

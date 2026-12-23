@@ -1,7 +1,7 @@
 /* TravelBase – Karte „Heute“ (window.TBToday)
    Steht am Handy oben auf der Start-Übersicht, ab 768 px oben in der Route (beide Stellen: <div data-today>, gezeichnet von trip-mobile.js).
    Drei Zustände:
-   - vor der Reise (ab 90 Tagen vorher): „Vorbereitung“ – offene To-Dos, Packliste, fehlende Unterkünfte, offene Buchungen, Storno-Fristen, erster Transport
+   - vor der Reise (ab 90 Tagen vorher): nur eine Zeile „n Punkte offen“; Antippen zeigt To-Dos, Packliste, Unterkünfte, Transporte, Buchungen, Storno-Fristen je als eine Zeile
    - unterwegs: der Tag mit Ort, Wetter, Transporten, Unterkunft, Buchungen, gewählten Ideen, Notiz und dem nächsten Schritt; ‹ › blättert durch die Tage
    - danach: offener Ausgleich der Ausgaben
    Daten: TBPlanner.dayFacts(iso) (planner.js), Listen über TBTrip/TBPack/TBBudget. Wetter: Open-Meteo (nur Koordinaten der Etappe,
@@ -61,7 +61,6 @@
     const row = (o) => `<li class="td-row${o.cls ? ' ' + o.cls : ''}"><button type="button" class="td-main" ${o.go}><span class="td-ic">${ic(o.icon)}</span><span class="td-t"><b>${o.time ? `<time>${esc(o.time)}</time>` : ''}${esc(o.title)}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span></button>${o.acts ? `<span class="td-acts">${o.acts}</span>` : ''}</li>`;
     const ent = (o, d) => `data-td="open" data-o="${o}" ${Object.entries(d || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}`;
     const dots = who => who.length ? `<span class="td-who">${who.map(p => `<i style="--c:${esc(p.color)}" title="${esc(p.name)}">${esc(p.name.charAt(0).toUpperCase())}</i>`).join('')}</span>` : '';
-    const strong = s => String(s || '').replace(/<[^>]*>/g, '');
 
     /* ---------- Unterwegs ---------- */
     function onTrip() {
@@ -115,26 +114,23 @@
             ${next ? `<h3 class="td-sub">Als Nächstes</h3><ul class="td-list">${next}</ul>` : ''}${acts}</section>`;
     }
 
-    /* ---------- Vor der Reise ---------- */
+    /* ---------- Vor der Reise: eine Zeile „n Punkte offen“, erst Antippen zeigt, wo ---------- */
+    let more = false;
     function before() {
-        const m = H.meta(), P = PL(), days = dn(m.start) - dn(H.today), rows = [];
-        const go = t => `data-td="tab" data-t="${t}"`;
-        if (H.canSee) {
-            const w = P.warnings(), td = H.todos(), open = td.filter(t => !t.done).length, s = P.openPoints();
-            w.forEach(x => rows.push(row({ icon: 'alert', cls: x.days < 0 ? 'miss' : 'warn', title: x.name, sub: esc(x.text), go: go('acc') })));
-            if (open) rows.push(row({ icon: 'checkCircle', title: n1(open, 'To-Do offen', 'To-Dos offen'), sub: `${td.length - open} von ${td.length} erledigt`, go: go('todos') }));
-            const pk = window.TBPack && TBPack.progress ? TBPack.progress(H.person) : null;
-            if (pk && pk.total && pk.n < pk.total) rows.push(row({ icon: 'backpack', title: `Packliste: noch ${pk.total - pk.n} offen`, sub: `${pk.name ? esc(pk.name) + ' · ' : ''}${pk.n} von ${pk.total} eingepackt${pk.buy ? ` · ${pk.buy} zu besorgen` : ''}`, go: go('pack') }));
-            if (s.miss.length) rows.push(row({ icon: 'bed', cls: 'warn', title: n1(s.miss.length, 'Unterkunft fehlt', 'Unterkünfte fehlen'), sub: esc(s.miss.slice(0, 3).join(', ') + (s.miss.length > 3 ? ` und ${s.miss.length - 3} weitere` : '')), go: go('acc') }));
-            if (s.stays.length) rows.push(row({ icon: 'bed', cls: 'warn', title: n1(s.stays.length, 'Unterkunft noch offen', 'Unterkünfte noch offen'), sub: esc(s.stays.slice(0, 3).join(', ')), go: go('acc') }));
-            if (s.trs.length) rows.push(row({ icon: 'plane', cls: 'warn', title: n1(s.trs.length, 'Transport noch offen', 'Transporte noch offen'), sub: esc(s.trs.slice(0, 2).join(', ') + (s.trs.length > 2 ? ` und ${s.trs.length - 2} weitere` : '')), go: go('flights') }));
-            if (s.ots.length) rows.push(row({ icon: 'ticket', cls: 'warn', title: n1(s.ots.length, 'Buchung noch offen', 'Buchungen noch offen'), sub: esc(s.ots.slice(0, 2).join(', ')), go: go('others') }));
-        }
-        const F = P.dayFacts(H.today), f = F.trs[0] || F.next;
-        const first = f ? row({ icon: f.icon, title: strong(f.label) || f.route, cls: 'next', sub: `${fmt(f.depDate)}${f.dep ? ', ' + f.dep : ''}${f.label && f.route ? ' · ' + esc(f.route) : ''}`, go: ent('tr', { i: f.i }), acts: copy(f.code, 'Buchungscode') + link(f.status, 'external', 'Flugstatus') }) : '';
-        if (!rows.length && !first) return '';
-        return `<section class="td box" aria-label="Vorbereitung"><div class="td-head td-pre"><div class="td-day"><h2>${rows.length ? 'Noch zu erledigen' : 'Alles vorbereitet'}</h2><small>${days === 1 ? 'Morgen geht’s los' : `Noch ${days} Tage bis zum Start am ${fmt(m.start)}`}</small></div></div>
-            ${rows.length ? `<ul class="td-list">${rows.join('')}</ul>` : ''}${first ? `<h3 class="td-sub">Erster Transport</h3><ul class="td-list">${first}</ul>` : ''}</section>`;
+        if (!H.canSee) return '';
+        const P = PL(), s = P.openPoints(), pk = window.TBPack && TBPack.progress ? TBPack.progress(H.person) : null;
+        const list = [
+            ['alert', P.warnings().length, 'Storno-Frist prüfen', 'Storno-Fristen prüfen', 'acc'],
+            ['checkCircle', H.todos().filter(t => !t.done).length, 'To-Do', 'To-Dos', 'todos'],
+            ['backpack', pk && pk.total ? pk.total - pk.n : 0, 'Gegenstand einpacken', 'Gegenstände einpacken', 'pack'],
+            ['bed', s.miss.length + s.stays.length, 'Unterkunft buchen', 'Unterkünfte buchen', 'acc'],
+            ['plane', s.trs.length, 'Transport buchen', 'Transporte buchen', 'flights'],
+            ['ticket', s.ots.length, 'Buchung offen', 'Buchungen offen', 'others']
+        ].filter(x => x[1] > 0);
+        if (!list.length) return '';
+        const sum = list.reduce((a, x) => a + x[1], 0);
+        return `<section class="td td-open box" aria-label="Noch offen"><button type="button" class="td-more" data-td="more" aria-expanded="${more}">${ic('checkCircle')}<b>${n1(sum, 'Punkt', 'Punkte')} offen</b>${ic(more ? 'chevronUp' : 'chevronDown')}</button>
+            ${more ? `<ul class="td-mini">${list.map(([i, n, one, many, t]) => `<li><button type="button" data-td="tab" data-t="${t}">${ic(i)}<span>${n1(n, one, many)}</span>${ic('chevronRight')}</button></li>`).join('')}</ul>` : ''}</section>`;
     }
 
     /* ---------- Nach der Reise ---------- */
@@ -170,6 +166,7 @@
             /* Fokus bleibt auf dem Pfeil (Tastatur) */
             const f = [...document.querySelectorAll(`[data-td="${a}"]`)].find(x => x.offsetParent); if (f && !f.disabled) f.focus({ preventScroll: true });
         } else if (a === 'today') { day = null; paint(); }
+        else if (a === 'more') { const r = b.closest('[data-today]'); more = !more; paint(); r.querySelector('.td-more').focus({ preventScroll: true }); }
         else if (a === 'tab') H.goto(d.t);
         else if (a === 'stop' && P) P.openStop(d.k);
         else if (a === 'open' && P) P.openEntry({ o: d.o, i: d.i, g: d.g, k: d.k, name: d.name });
