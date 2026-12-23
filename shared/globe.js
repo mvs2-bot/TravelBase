@@ -203,7 +203,19 @@
         return n;
     }
     /* erster Blick: ganze Erde, die Reise in der Mitte; Equal Earth im Hochformat größer, sonst bliebe die Karte ein schmaler Streifen */
-    function start() { S = fit(view === 'globe' ? 1 : W < H ? 2.2 : 1); }
+    let auto = '';   /* 'start' = ganze Erde, 'fit' = auf die Reise eingepasst, '' = selbst verschoben */
+    /* neue Fläche (Gerät gedreht, Vollbild): denselben Ausschnitt neu einpassen, sonst die Stelle in der Mitte behalten */
+    function resized() {
+        const w = wrap.clientWidth, h = wrap.clientHeight;
+        if (!low || shown !== view || !w || !h || (w === W && h === H)) return;
+        cancelAnimationFrame(anim); fast = false;
+        const at = view === 'equal' ? flatBase().invert([W / 2 - S.ox / S.z, H / 2 - S.oy / S.z]) : null;
+        W = w; H = h; closePop();
+        if (auto === 'start') return start();
+        if (auto === 'fit') { S = fit(MAX); return; }
+        if (at) { const p = flatBase()(at); S.ox = (W / 2 - p[0]) * S.z; S.oy = (H / 2 - p[1]) * S.z; }
+    }
+    function start() { auto = 'start'; S = fit(view === 'globe' ? 1 : W < H ? 2.2 : 1); }
     function glide(to) {
         cancelAnimationFrame(anim);
         if (still()) { S = to; return paint(); }
@@ -223,12 +235,14 @@
         if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
     }
     function pan(dx, dy) {
+        auto = '';
         if (view === 'globe') { const f = 180 / Math.PI / globeR(); S.c = [S.c[0] - dx * f / Math.max(.3, Math.cos(S.c[1] * Math.PI / 180)), S.c[1] + dy * f]; }
         else { S.ox += dx; S.oy += dy; }
         bound(); moving();
     }
     /* x/y = Stelle, die beim Zoomen stehen bleibt */
     function zoom(f, x = W / 2, y = H / 2) {
+        auto = '';
         const z = clamp(S.z * f, 1, MAX), k = z / S.z, dx = x - W / 2, dy = y - H / 2, on = view === 'globe' && Math.hypot(dx, dy) < globeR() * .9;
         S.ox = (S.ox + W / 2 - x) * k - W / 2 + x; S.oy = (S.oy + H / 2 - y) * k - H / 2 + y; S.z = z;
         if (on && k !== 1) return pan(dx * (1 - k), dy * (1 - k));
@@ -284,7 +298,7 @@
         wrap.querySelector('.gl-zoom').addEventListener('click', e => {
             const b = e.target.closest('[data-gl]'); if (!b) return;
             closePop();
-            if (b.dataset.gl === 'trip') glide(fit(MAX)); else glideZoom(b.dataset.gl === 'in' ? 1.8 : 1 / 1.8);
+            if (b.dataset.gl === 'trip') { glide(fit(MAX)); auto = 'fit'; } else glideZoom(b.dataset.gl === 'in' ? 1.8 : 1 / 1.8);
         });
         pop.querySelector('button').onclick = closePop;
         const P = new Map(); let gap = 0, way = 0;
@@ -311,12 +325,12 @@
             else if (e.key === '+' || e.key === '=') zoom(1.5); else if (e.key === '-') zoom(1 / 1.5);
             else if (e.key === 'Escape' && !pop.hidden) closePop();
         });
-        if (window.ResizeObserver) new ResizeObserver(() => { if (view !== 'map') { if (shown === view && wrap.clientWidth && Math.abs(wrap.clientWidth - W) > 80 && S.z <= 2.2) shown = ''; paint(); } }).observe(wrap);
+        if (window.ResizeObserver) new ResizeObserver(() => { if (view !== 'map') { resized(); paint(); } }).observe(wrap);
         new MutationObserver(() => { PAL = null; paint(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     }
     /* das Fenster einer Linie hängt an einer Bildschirmstelle und passt nach dem Drehen nicht mehr */
     const closeLine = () => { if (openAt && openAt.xy) closePop(); };
-    function glideZoom(f) { const z = clamp(S.z * f, 1, MAX), k = z / S.z; glide({ c: S.c, z, ox: S.ox * k, oy: S.oy * k }); }
+    function glideZoom(f) { auto = ''; const z = clamp(S.z * f, 1, MAX), k = z / S.z; glide({ c: S.c, z, ox: S.ox * k, oy: S.oy * k }); }
 
     /* ---------- Umschalten ---------- */
     function marks() {
