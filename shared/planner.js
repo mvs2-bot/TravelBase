@@ -272,12 +272,21 @@
     }
     /* Erneuter Besuch eines Orts: eigener Eintrag mit "same": "<Schlüssel des Orts>" (Name/Koordinaten werden mitgeführt),
        eigene Position, Nächte, Reisende und Unterkunft; er trägt die Nummer des ersten Besuchs */
+    /* Etappe ohne Nummer (places[k].noNum): num bleibt als Platz in der Reihenfolge, angezeigt wird ein Punkt ohne Zahl.
+       Die Reihenfolge der Schlüssel taugt dafür nicht, jsonb sortiert sie beim Speichern um. */
+    const hasNo = p => !!p && p.num != null && !p.noNum;
     function labels(P) {
         P = P || places();
-        const out = new Map();
+        const out = new Map(), own = new Map();
         let n = 0;
-        stopList(P).forEach(({ k, p }) => { if (p.num == null) return; if (p.same && P[p.same]) return; out.set(k, ++n); });
-        stopList(P).forEach(({ k, p }) => { if (p.num != null && p.same && P[p.same]) out.set(k, out.get(p.same) ?? '↺'); });
+        stopList(P).forEach(({ k, p }) => { if (hasNo(p) && !(p.same && P[p.same])) own.set(k, ++n); });
+        stopList(P).forEach(({ k, p }) => {
+            if (p.num == null) return;
+            const b = p.same && P[p.same] ? p.same : k;
+            /* erster Besuch ohne Nummer, dieser mit: eigene Nummer hinten angehängt */
+            if (!p.noNum && !own.has(b)) own.set(b, ++n);
+            out.set(k, p.noNum ? '' : own.get(b));
+        });
         return out;
     }
     function km(a, b) {
@@ -293,128 +302,11 @@
         const num = l.filter(x => x.p.num != null);
         return (num.length >= 2 ? num : l);
     }
-    /* Linien auf der Karte aus den Etappen: je zwei aufeinanderfolgende Stopps eine geschätzte Strecke (ab 800 km Flug,
-       sonst Straße); ist zwischen beiden ein Transport eingetragen, zeichnet ihn transportSegments */
-    function routeSegments(P) {
-        P = P || places();
-        const l = routeStops(P).filter(x => !x.p.noRoute), out = [];
-        /* eingetragene Transporte haben Vorrang: keine geschätzte Strecke, wenn von a ein Transport woandershin geht,
-           in b einer von woanders ankommt, a eine Abreise oder b eine Anreise ist (z. B. eine Person fliegt heim, eine andere reist nach) */
-        const lg = new Map(legs(P).list.map(g => [g.k, g])), FL = (raw().flights || []).filter(f => f && f.from && f.to);
-        const base = x => x.p.same && P[x.p.same] ? Object.assign({}, P[x.p.same], { name: x.p.name || P[x.p.same].name }) : x.p;
-        const near = (d, g) => !g || !g.from || !ISO.test(d || '') || (dn(d) >= dn(g.from) - 1 && dn(d) <= dn(g.to) + 1);
-        /* ein Transport-Ende gehört nur zu den am besten passenden Orten (Flughafen-Code schlägt Stadtname) */
-        const top = end => Math.max(0, ...l.map(x => endScore(end, base(x))));
-        const at = (end, x) => { const sc = endScore(end, base(x)); return sc > 0 && sc >= top(end); };
-        const leaving = (a, b) => FL.filter(f => at(f.from, a) && near(f.from.date, lg.get(a.k)) && !at(f.to, b));
-        const arriving = (a, b) => FL.filter(f => at(f.to, b) && near(f.to.date || f.from.date, lg.get(b.k)) && !at(f.from, a));
-        const dep = x => FL.some(f => at(f.from, x) && near(f.from.date, lg.get(x.k))), arr = x => FL.some(f => at(f.to, x) && near(f.to.date || f.from.date, lg.get(x.k)));
-        const onlyDep = x => dep(x) && !arr(x), onlyArr = x => arr(x) && !dep(x);
-        for (let i = 1; i < l.length; i++) {
-            const a = l[i - 1], b = l[i];
-            if (+a.p.lat === +b.p.lat && +a.p.lng === +b.p.lng) continue;
-            if (a.p.kind === 'depart' || b.p.kind === 'arrive') continue;
-            /* ein Transport geht von a woandershin bzw. kommt in b von woanders an: Strecke nur, wenn jemand anderes von a nach b weiterreist
-               (z. B. eine Person fliegt heim, die anderen fahren weiter; eine Person reist nach, die anderen kommen über Land) */
-            const other = [...leaving(a, b), ...arriving(a, b)];
-            if (other.length) {
-                const ab = whoAt(a.k).filter(x => whoAt(b.k).includes(x));
-                if (!ab.filter(x => !other.some(f => flightWho(f).includes(x))).length) continue;
-            }
-            /* weite Strecke zu einem Ort, an dem nur abgeflogen wird (Startpunkt), oder von einem, an dem nur angekommen wird (Endpunkt) */
-            if (km(a.p, b.p) >= 800 && (onlyArr(a) || onlyDep(b))) continue;
-            /* ein eingetragener Transport zwischen a und b hat seine eigene Linie (transportSegments, ggf. zwischen den Flughäfen):
-               keine zweite Linie zwischen den Orten selbst (z. B. Bangkok → Colombo neben BKK → CMB, wenn die Flughäfen nicht auf der Route sind) */
-            /* selbst gewähltes Verkehrsmittel (places[k].next) bestimmt den Linienstil, auch wenn ein Transport automatisch zugeordnet wäre */
-            const nx = P[a.k] && P[a.k].next;
-            if (nx && SEG_STYLE[nx]) { out.push({ from: [+a.p.lat, +a.p.lng], to: [+b.p.lat, +b.p.lng], k: b.k, mode: nx }); continue; }
-            const tb = transportBetween(a.p, b.p);
-            if (tb && !tb.f.noMap) continue;
-            const lm = legacyMode(a.k, b.k, P);
-            out.push({ from: [+a.p.lat, +a.p.lng], to: [+b.p.lat, +b.p.lng], k: b.k, mode: lm === 'walk' || lm === 'ferry' || lm === 'flight' ? lm : km(a.p, b.p) >= 800 ? 'flight' : 'road' });
-        }
-        return out;
-    }
-    /* Linien aus eingetragenen Transporten: Start und Ziel über Flughafen-Code („Flughafen Wien (VIE)“) bzw. Ortsnamen */
-    /* Reisende eines Stopps (Schlüssel) und eines Transports (who mit Namen oder Schlüsseln, leer = alle); ohne Reisende ein Platzhalter */
-    function whoAt(k) {
-        const ps = persons();
-        if (!ps.length) return ['*'];
-        if (H.placeWho) return H.placeWho(k) || [];
-        const p = places()[k] || {};
-        return Array.isArray(p.who) ? p.who : ps.map(pkey);
-    }
-    function flightWho(f) {
-        const ps = persons();
-        if (!ps.length) return ['*'];
-        return !Array.isArray(f.who) || !f.who.length ? ps.map(pkey) : ps.filter(x => f.who.some(w => w === x.name || w === pkey(x))).map(pkey);
-    }
-    /* Linien aus eingetragenen Transporten: Start und Ziel über Flughafen-Code („Flughafen Wien (VIE)“) bzw. Ortsnamen.
-       Passt ein Ende zu keinem Ort (z. B. Flug ab „GUA“, Etappe heißt „Antigua“), gilt der Stopp, an dem die Reisenden des Transports
-       an diesem Tag sind: Abflug = Etappe, die am Abflugtag endet bzw. läuft, Ankunft = Etappe, die am Ankunftstag beginnt.
-       Kommt ein Ende von außerhalb (Flug von zu Hause), gibt es keine Linie. */
-    function transportSegments(P) {
-        P = P || places();
-        const cand = Object.entries(P).filter(([, p]) => valid(p) && !p.same);
-        const best = end => { let b = null, bs = 0; cand.forEach(([k, p]) => { const sc = endScore(end, p); if (sc > bs) { bs = sc; b = p; } }); return b; };
-        const L = legs(P).list.filter(g => g.from && valid(g.p));
-        const geo = g => g.p.same && P[g.p.same] ? P[g.p.same] : g.p;
-        const by = (f, ok, dist) => {
-            const fw = flightWho(f);
-            let b = null, bd = 1e9;
-            L.forEach(g => { if (!ok(g) || !whoAt(g.k).some(x => fw.includes(x))) return; const d = dist(g); if (d < bd) { bd = d; b = geo(g); } });
-            return b;
-        };
-        const dep = f => { const d = f.from.date; return ISO.test(d || '') ? by(f, g => g.from <= d && d <= g.to, g => dn(g.to) - dn(d)) : null; };
-        const arr = f => {
-            const d0 = f.from.date, d = ISO.test((f.to && f.to.date) || '') ? f.to.date : d0;
-            return ISO.test(d0 || '') ? by(f, g => g.from >= d0 && dn(g.from) <= dn(d) + 1, g => Math.abs(dn(g.from) - dn(d))) : null;
-        };
-        return (raw().flights || []).filter(f => f && f.from && f.to && !f.noMap).map(f => {
-            const ha = !best(f.from) && homeAirport(f.from), hb = !best(f.to) && homeAirport(f.to);
-            const a = best(f.from) || ha || dep(f), b = best(f.to) || hb || arr(f);
-            if (!a || !b || a === b || (+a.lat === +b.lat && +a.lng === +b.lng)) return null;
-            const home = ha || hb;
-            return { from: [+a.lat, +a.lng], to: [+b.lat, +b.lng], mode: home ? 'home' : f.mode || 'flight', home: home ? { lat: home.lat, lng: home.lng, name: home.name } : null };
-        }).filter(Boolean);
-    }
-    /* Heimat-Flughäfen ohne eigene Etappe (Flug von/nach zu Hause): Linie bis dorthin, Karte zeigt sie mit (Weltansicht).
-       Erkannt über den Code bzw. den Stadtnamen; „Europa“ ohne Code bleibt ohne Linie. */
-    const AIRPORTS = {
-        MUC: [48.354, 11.786, 'München'], VIE: [48.110, 16.570, 'Wien'], FRA: [50.038, 8.562, 'Frankfurt'], ZRH: [47.458, 8.555, 'Zürich'],
-        NUE: [49.499, 11.078, 'Nürnberg'], STR: [48.690, 9.222, 'Stuttgart'], SZG: [47.793, 13.004, 'Salzburg'], BER: [52.366, 13.503, 'Berlin'],
-        HAM: [53.630, 9.988, 'Hamburg'], DUS: [51.289, 6.767, 'Düsseldorf'], GVA: [46.238, 6.109, 'Genf'], INN: [47.260, 11.344, 'Innsbruck'],
-        GRZ: [46.991, 15.440, 'Graz'], LNZ: [48.233, 14.188, 'Linz'], MAD: [40.472, -3.561, 'Madrid'], BCN: [41.297, 2.078, 'Barcelona'],
-        LIS: [38.774, -9.134, 'Lissabon'], CDG: [49.010, 2.548, 'Paris'], AMS: [52.310, 4.768, 'Amsterdam'], LHR: [51.470, -0.454, 'London'],
-        FCO: [41.800, 12.239, 'Rom'], IST: [41.262, 28.742, 'Istanbul'], CPH: [55.618, 12.656, 'Kopenhagen'], BRU: [50.901, 4.484, 'Brüssel']
-    };
-    function homeAirport(end) {
-        if (!end) return null;
-        const code = String(end.code || '').trim().toUpperCase();
-        let hit = AIRPORTS[code] && [code, AIRPORTS[code]];
-        if (!hit) { const t = [end.city, end.name].filter(Boolean).join(' ').toLowerCase(); hit = t && Object.entries(AIRPORTS).find(([, x]) => t.includes(x[2].toLowerCase())); }
-        return hit ? { lat: hit[1][0], lng: hit[1][1], name: `${hit[1][2]} (${hit[0]})` } : null;
-    }
-    /* Punkte der Heimat-Flughäfen (für den Kartenausschnitt) */
-    const homePoints = P => legs(P || places()).on ? transportSegments(P).filter(s => s.home).map(s => [s.home.lat, s.home.lng]) : [];
-    const SEG_STYLE = { flight: { color: '#059669', weight: 2.5, opacity: .85, dashArray: '6, 6' }, ferry: { color: '#0d9488', weight: 3, opacity: .9, dashArray: '2, 7' },
-        home: { color: '#059669', weight: 2, opacity: .6, dashArray: '3, 7' },
-        train: { color: '#dc2626', weight: 3, opacity: .9, dashArray: '4, 4' }, road: { color: '#0d9488', weight: 3.5, opacity: .9 }, walk: { color: '#ca8a04', weight: 3.5, opacity: .9, dashArray: '6, 8' }, bus: { color: '#0d9488', weight: 3.5, opacity: .9 }, car: { color: '#0d9488', weight: 3.5, opacity: .9 } };
-    /* zeichnet die Strecken der Etappen in eine Leaflet-Karte; true, wenn die Etappen die Linien bestimmen */
-    function drawRoute(map, P) {
-        if (!window.L || !map || !legs(P || places()).on) return false;
-        /* zuerst die eingetragenen Transporte, dann die Strecken zwischen den Etappen (ohne doppelte Linien) */
-        const seen = new Set(), key = s => [s.from.join(','), s.to.join(',')].sort().join('|');
-        const homes = new Set();
-        [...transportSegments(P), ...routeSegments(P)].forEach(s => {
-            const q = key(s); if (seen.has(q)) return; seen.add(q);
-            L.polyline([s.from, s.to], SEG_STYLE[s.mode] || SEG_STYLE.road).addTo(map);
-            /* Heimat-Flughafen: kleiner Punkt mit Namen */
-            if (s.home && !homes.has(s.home.name)) { homes.add(s.home.name); L.circleMarker([s.home.lat, s.home.lng], { radius: 4, color: '#059669', weight: 2, fillColor: '#ffffff', fillOpacity: 1 }).bindTooltip(esc(s.home.name), { direction: 'top' }).addTo(map); }
-        });
-        return true;
-    }
+    /* Linien auf der Karte: Modell, Zeichnen und Bearbeiten in lines.js */
+    const drawRoute = (map, P, o) => !!window.TBLines && TBLines.draw(map, P, o);
+    const homePoints = P => window.TBLines ? TBLines.homePoints(P) : [];
     function totalKm(P) {
+        if (window.TBLines) return TBLines.totalKm(P);
         const l = routeStops(P);
         let s = 0;
         for (let i = 1; i < l.length; i++) s += km(l[i - 1].p, l[i].p);
@@ -460,9 +352,9 @@
     const KINDS = [['', 'Aufenthalt'], ['arrive', 'Anreise'], ['depart', 'Abreise']];
     const kindLabel = k => (KINDS.find(x => x[0] === k) || ['', ''])[1];
     /* parallel: eigener Beginn statt automatisch nach der vorigen Etappe (Datum, gespeichert als Tage ab Reisebeginn in places[k].day0) */
-    function parallelBox(p, k) {
+    function parallelBox(p, k, def) {
         const start = (H.meta() || {}).start, g = k ? legs().list.find(x => x.k === k) : null;
-        const d0 = parDay(p) ?? (g ? g.d0 : 0), on = !!p.parallel;
+        const d0 = parDay(p) ?? (g ? g.d0 : def || 0), on = !!p.parallel;
         const inpD = ISO.test(start || '') ? `<input type="date" name="par_from" value="${esc(isoOf(dn(start) + d0))}">` : `<input type="number" name="par_day" min="-60" max="999" step="1" value="${d0 + 1}" class="pl-short">`;
         return `<fieldset class="pl-who pl-par"><legend>Zeitraum</legend>
             <label class="pl-check"><input type="checkbox" name="parallel"${on ? ' checked' : ''}><span>Parallel – eigener Beginn</span></label>
@@ -609,8 +501,6 @@
                 <button type="button" data-pl="n-inc" data-k="${esc(k)}" aria-label="Eine Nacht mehr">${ic('plus')}</button>
             </div>`;
         };
-        const next = new Map();
-        for (let i = 1; i < rs.length; i++) next.set(rs[i - 1].k, { km: Math.round(km(rs[i - 1].p, rs[i].p)), to: rs[i].p, k: rs[i].k });
         el.hidden = !l.length && !edit;
         const total = totalKm(P);
         /* Reiseende: fester Zeitraum, sonst die Summe der Nächte */
@@ -639,17 +529,16 @@
         };
         const trs = pos => (trAfter.get(pos) || []).map(trLi).join('');
         const gap = (at, k, nk) => {
-            /* selbst gewähltes Verkehrsmittel (places[k].next, „none“ = Platzhalter) hat Vorrang vor einem automatisch zugeordneten Transport,
-               sonst eingetragener Transport bzw. gespeicherte Strecken (alte Reisen, z. B. Wanderetappen) */
-            const x = k && next.get(k), cm = x ? P[k].next || null : null, ph = cm === 'none';
-            const tr = x && !cm && !trAfter.has(l.findIndex(y => y.k === k)) && transportBetween(P[k], x.to);
-            const lm = x && !tr && !ph ? (MODE_IC[cm] ? cm : legacyMode(k, x.k, P)) : null;
-            /* antippen: immer Verkehrsmittel wählen (eingetragene Transporte bearbeitet man über ihre eigene Zeile) */
-            const legTag = edit ? `button type="button" data-pl="leg-edit" data-k="${esc(k || '')}" data-n="${esc(x ? x.k : '')}"` : 'span';
-            const legTitle = tr ? esc(tr.label) : ph ? 'Weg noch offen' : lm ? `${MODE_TXT[lm]} · Luftlinie, Zeit grob geschätzt` : 'Luftlinie · Zeit grob geschätzt';
-            const chip = x ? `<${legTag} class="pl-leg${ph ? ' pl-leg-ph' : ''}" title="${legTitle}${edit ? ' – antippen zum Ändern' : ''}">${ph ? `${ic('more')}Weg offen`
-                : `${ic(tr ? tr.icon : lm ? MODE_IC[lm] : x.km >= 800 ? 'plane' : 'car')}${kmText(x.km)}<i>·</i>${esc(travelText(x.km, tr ? tr.mode : lm))}`}</${edit ? 'button' : 'span'}>` : '';
-            return `<li class="pl-tl-gap">${ins(at, k, nk)}${trAfter.has(l.findIndex(y => y.k === k)) && k ? '' : chip}</li>`;
+            /* Pille je Weg ab dieser Etappe (lines.js); trennen sich die Reisenden oder liegt etwas Paralleles dazwischen, steht das Ziel dabei.
+               Wege mit eingetragenem Transport an dieser Stelle haben ihre eigene Zeile. Antippen: Verkehrsmittel wählen, Linie ein/aus */
+            const here = new Set((trAfter.get(l.findIndex(y => y.k === k)) || []).map(t => t.i));
+            const ways = k && window.TBLines ? TBLines.nexts(k, P).filter(g => !g.trs.some(i => here.has(i))) : [];
+            const chip = ways.map(g => {
+                const ph = g.mode === 'none', m = g.mode === 'road' ? 'car' : g.mode, far = g.b.k !== nk || ways.length > 1, d = Math.round(g.km), to = g.b.p.name || g.b.k;
+                const title = `${P[k].name || k} → ${to} · ${ph ? 'Weg noch offen' : g.trs.length ? `${MODE_TXT[m]} eingetragen` : `${MODE_TXT[m]} · Luftlinie, Zeit grob geschätzt`}${g.off ? ' · Linie auf der Karte ausgeblendet' : ''}${edit ? ' – antippen zum Ändern' : ''}`;
+                return `<${edit ? `button type="button" data-pl="leg-edit" data-k="${esc(k)}" data-n="${esc(g.b.k)}"` : 'span'} class="pl-leg${ph ? ' pl-leg-ph' : ''}" title="${esc(title)}">${ph ? `${ic('more')}Weg offen` : `${ic(MODE_IC[m] || 'car')}${kmText(d)}<i>·</i>${esc(travelText(d, m))}`}${far ? `<span class="pl-leg-to">→ ${esc(to)}</span>` : ''}${g.off ? ic('eyeOff') : ''}</${edit ? 'button' : 'span'}>`;
+            }).join('');
+            return `<li class="pl-tl-gap">${ins(at, k, nk)}${chip ? `<span class="pl-legs">${chip}</span>` : ''}</li>`;
         };
         const nums = l.filter(x => x.p.num != null), lab = labels(P);
         el.innerHTML = `<div class="mh"><h2>${ic('route')}Etappen<small class="pl-count">${l.length || ''}</small></h2>
@@ -662,7 +551,7 @@
                     const g = lg.get(k), when = g ? (g.from && g.n ? legShort(g) : legText(g)) : p.date || '';
                     const whenX = [p.kind ? kindLabel(p.kind) + (p.parallel ? ' (parallel)' : '') : p.parallel ? 'parallel' : '', p.noStay && !p.kind && g && g.n ? `${when} · ohne Unterkunft` : when].filter(Boolean).join(' · ');
                     return `<li class="pl-stop${g && g.n && g.from <= H.today && H.today < g.to && underway() ? ' now' : ''}" data-k="${esc(k)}" data-sort="stops" data-past="${legPast(g) ? 1 : 0}">
-                    <button type="button" class="pl-dot" data-pl="stop-focus" data-k="${esc(k)}" style="--c:${esc(H.placeColor ? H.placeColor(k) : color(p.color, 'var(--p1)'))}" aria-label="Auf der Karte zeigen: ${esc(p.name)}">${p.num != null ? esc(lab.get(k) ?? p.num) : ic('pin')}</button>
+                    <button type="button" class="pl-dot" data-pl="stop-focus" data-k="${esc(k)}" style="--c:${esc(H.placeColor ? H.placeColor(k) : color(p.color, 'var(--p1)'))}" aria-label="Auf der Karte zeigen: ${esc(p.name)}">${hasNo(p) ? esc(lab.get(k) ?? p.num) : ic('pin')}</button>
                     <button type="button" class="pl-stop-main" data-pl="stop-open" data-k="${esc(k)}">
                         <b>${esc(p.name || k)}${p.same ? `<span class="pl-again-tag">${ic('refresh')}<span class="pl-again-txt">erneut</span></span>` : ''}${ic('chevronRight')}</b>
                         ${whenX ? `<small>${esc(whenX)}</small>` : ''}
@@ -709,14 +598,30 @@
     /* Verkehrsmittel zwischen zwei Stopps: eingetragener Transport mit passenden Orten, sonst Schätzung */
     const MODE_IC = { flight: 'plane', train: 'train', ferry: 'ship', bus: 'bus', car: 'car', walk: 'walk' };
     const MODE_TXT = { flight: 'Flug', train: 'Zug', ferry: 'Fähre', bus: 'Bus', car: 'Auto', walk: 'Zu Fuß' };
-    const placeWords = p => String(p && p.name || '').toLowerCase().split(/[\s,/·()&-]+/).filter(w => w.length > 2);
-    const endHits = (end, p) => { const t = [end && end.city, end && end.name, end && end.code].filter(Boolean).join(' ').toLowerCase(); return !!t && placeWords(p).some(w => t.includes(w)); };
-    /* Übereinstimmung Transport-Ende ↔ Ort: 3 = Flughafen-Code im Namen, 1 = Ortsname, 0 = keine */
+    /* Übereinstimmung Transport-Ende ↔ Ort: 3 = Flughafen-Code, 1–2 = Ortsname (2 = ganz), 0 = keine.
+       Allgemeine Wörter (Flughafen, Koh, San …) zählen nicht, sonst passte jeder Flughafen zu jedem anderen und Koh Tao zu Koh Lanta. */
+    const GENERIC = new Set(('flughafen airport aeropuerto aeroporto international internacional internazionale intl bahnhof hauptbahnhof hbf busbahnhof station terminal hafen port puerto pier ferry fahre bus stadt city '
+        + 'ciudad stadtzentrum zentrum centrum altstadt town nord sud ost west north south east und and the der die das von bzw oder bei insel island isla koh ko san santa santo sao saint sankt st new neu bad la le el los las de del da do di rio lake lago see mount hotel').split(' '));
+    const plain = s => String(s || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/([aou])e/g, '$1');
+    const wordsOf = s => plain(s).split(/[^\p{L}\d]+/u).filter(w => w.length > 1);
+    const codeIn = s => (String(s || '').match(/\(([A-Z]{3,4})\)/g) || []).map(x => x.slice(1, -1));
+    /* Flughafen-Codes eines Transport-Endes: Feld „Kürzel“ und „(KBV)“ im Text */
+    const endCodes = end => end ? [...new Set([String(end.code || '').trim().toUpperCase(), ...codeIn(end.city), ...codeIn(end.name)].filter(c => c.length >= 3))] : [];
     function endScore(end, p) {
         if (!end || !p) return 0;
-        const code = String(end.code || '').trim().toLowerCase(), nm = String(p.name || '').toLowerCase();
-        if (code.length >= 3 && (nm.includes('(' + code + ')') || placeWords(p).includes(code))) return 3;
-        return endHits(end, p) ? 1 : 0;
+        const codes = endCodes(end), own = codeIn(p.name), name = String(p.name || '').replace(/\([A-Z]{3,4}\)/g, ' ');
+        if (codes.some(c => own.includes(c) || name.trim().toUpperCase() === c)) return 3;
+        const t = wordsOf([end.city, end.name].filter(Boolean).join(' ').replace(/\([A-Z]{3,4}\)/g, ' '));
+        let best = 0;
+        /* „Cusco & Heiliges Tal“, „Koh Tao / Bangkok“: der am besten passende Teil des Namens zählt */
+        name.split(/[&/,;()·+]|\s(?:oder|bzw\.?|und)\s/i).forEach(part => {
+            const all = wordsOf(part), w = all.filter(x => !GENERIC.has(x)), use = w.length ? w : all;
+            if (!use.length || (!w.length && !use.every(x => t.includes(x)))) return;
+            const r = use.filter(x => t.some(y => y === x || (Math.min(x.length, y.length) >= 5 && (x.startsWith(y) || y.startsWith(x))))).length / use.length;
+            if (r >= .5) best = Math.max(best, 1 + r);
+        });
+        /* beide haben einen Code, aber verschiedene (z. B. Bangkok BKK / DMK): nur schwach */
+        return best && codes.length && own.length ? Math.min(best, 1) : best;
     }
     /* Platz eines Transports im Zeitstrahl: nach dem Stopp, an dem er startet (Code/Name und Datum passen),
        sonst vor dem Stopp, an dem er ankommt, sonst nach dem letzten Aufenthalt, der vor seinem Datum beginnt */
@@ -750,23 +655,19 @@
         const a = P[ka], b = P[kb], R = raw().routes;
         if (!Array.isArray(R) || !valid(a) || !valid(b)) return null;
         const near = (pt, p) => Array.isArray(pt) && km({ lat: +pt[0], lng: +pt[1] }, p) <= 2;
-        const r = R.find(r => {
-            if (!r || !r.style) return false;
-            if (Array.isArray(r.via)) { const i = r.via.indexOf(ka), j = r.via.indexOf(kb); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; }
-            if (!Array.isArray(r.path)) return false;
-            const i = r.path.findIndex(pt => near(pt, a)), j = r.path.findIndex(pt => near(pt, b));
-            return i >= 0 && j >= 0 && i !== j;
-        });
+        /* Punkte der gespeicherten Strecke; via = Schlüssel der Orte (auch umbenannt/verdoppelt über die Lage erkannt) */
+        const ptsOf = r => (Array.isArray(r.via) ? r.via.map(k => valid(P[k]) ? [+P[k].lat, +P[k].lng] : null) : Array.isArray(r.path) ? r.path : []).filter(Array.isArray);
+        const L = R.filter(r => r && r.style && !(Array.isArray(r.via) && r.via.length < 2)).map(r => ({ r, q: ptsOf(r) }));
+        const exact = L.find(({ r, q }) => Array.isArray(r.via) ? q.some((pt, n) => q[n + 1] && ((near(pt, a) && near(q[n + 1], b)) || (near(pt, b) && near(q[n + 1], a))))
+            : (() => { const i = q.findIndex(pt => near(pt, a)), j = q.findIndex(pt => near(pt, b)); return i >= 0 && j >= 0 && i !== j; })());
+        /* Etappenort eines Wanderwegs verschoben: liegt der Weg noch an der Strecke (≤ 6 km), bleibt er ein Fußweg */
+        const beside = (q, p) => q.some((pt, n) => { const z = q[n + 1]; if (!z) return false; const c = Math.cos(p.lat * Math.PI / 180), dx = (z[1] - pt[1]) * c, dy = z[0] - pt[0], len = dx * dx + dy * dy, t = len ? Math.max(0, Math.min(1, ((p.lng - pt[1]) * c * dx + (p.lat - pt[0]) * dy) / len)) : 0; return km({ lat: pt[0] + dy * t, lng: pt[1] + (z[1] - pt[1]) * t }, p) <= 6; });
+        const hike = exact || km(a, b) > 45 ? null : L.find(({ r, q }) => /walk|hike|wander|trek|fuss|foot/i.test(r.style) && beside(q, a) && beside(q, b));
+        const r = (exact || hike || {}).r;
         const hit = r && STYLE_MODE.find(([re]) => re.test(r.style));
         /* kurzes Stück auf einer Flug-Strecke (z. B. Flughafen → Ort) ist kein Flug */
         if (hit && hit[1] === 'flight' && km(a, b) < 150) return null;
         return hit ? hit[1] : null;
-    }
-    function transportBetween(a, b) {
-        const f = (raw().flights || []).find(f => f && f.from && f.to && endHits(f.from, a) && endHits(f.to, b));
-        if (!f) return null;
-        const mode = f.mode || 'flight';
-        return { f, mode, icon: MODE_IC[mode] || 'plane', label: (MODES.find(x => x[0] === mode) || ['', 'Transport'])[1] + ' eingetragen' };
     }
     /* Zeit grob: Flug ≈ km/750 + 25 min, Fähre ≈ 30 km/h, zu Fuß ≈ 4 km/h (Luftlinie × 1,25), sonst Straße/Schiene (Luftlinie × 1,3 bei 60 km/h) */
     function travelText(k, mode) {
@@ -796,7 +697,7 @@
         groups().forEach(gr => gr.list.forEach((s, i) => { if (stayKey(s) === k) stays.push({ s, gr, i }); }));
         const bn = g ? bookedNights(g) : 0;
         const g0 = groups()[0] || { id: '' };
-        const trs = (raw().flights || []).map((f, i) => ({ f, i })).filter(({ f }) => f && f.from && f.to && (endHits(f.to, p) || endHits(f.from, p)));
+        const trs = (raw().flights || []).map((f, i) => ({ f, i })).filter(({ f }) => f && f.from && f.to && (endScore(f.to, p) || endScore(f.from, p)));
         /* Bereiche (Notizen, Unterkünfte, Transporte) standardmäßig eingeklappt; Kopfzeile zeigt das Wichtigste */
         const sec = (id, icon, title, meta, body, add) => `<details class="pl-d-sec" data-sec="${id}"${detailOpen.has(id) ? ' open' : ''}>
                 <summary>${ic(icon)}<b>${title}</b>${meta ? `<span class="pl-d-meta">${meta}</span>` : ''}${ic('chevronRight')}</summary>
@@ -856,6 +757,14 @@
         const url = 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', o = { maxZoom: 18, attribution: '&copy; OpenStreetMap' };
         return window.TB && TB.mapTiles ? TB.mapTiles(url, o) : L.tileLayer(url, o);
     }
+    /* Zahl auf dem Kartenpunkt: eigene Nummer, sonst die eines erneuten Besuchs, '' = kleiner Punkt ohne Zahl */
+    function mapNo(k, P, lab) {
+        lab = lab || labels(P);
+        const v = lab.get(k);
+        if (v != null && v !== '') return v;
+        const x = Object.keys(P).find(q => P[q] && P[q].same === k && lab.get(q));
+        return x ? lab.get(x) : '';
+    }
     function fitSide() {
         if (!SM || !SM.pts.length || !SM.map.getContainer().offsetWidth) return;
         SM.map.fitBounds(L.latLngBounds(SM.pts), { padding: [36, 36], maxZoom: 9 });
@@ -867,7 +776,7 @@
         stopList(P).forEach(({ k, p }) => {
             if (!valid(p) || (p.same && P[p.same])) return;
             const ll = [+p.lat, +p.lng], c = H.placeColor ? H.placeColor(k) : color(p.color, 'var(--p1)');
-            const m = L.marker(ll, { icon: L.divIcon({ className: 'pl-smk', html: `<span style="--c:${esc(c)}">${p.num != null ? esc(lab.get(k) ?? p.num) : ''}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), title: p.name || k })
+            const m = L.marker(ll, { icon: L.divIcon({ className: 'pl-smk', html: `<span${mapNo(k, P, lab) === '' ? ' class="sm"' : ''} style="--c:${esc(c)}">${esc(mapNo(k, P, lab))}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), title: p.name || k })
                 .bindTooltip(esc(p.name || k), { direction: 'top', offset: [0, -12] })
                 .on('click', () => flashStop(k)).addTo(SM.layer);
             SM.marks[k] = m; SM.pts.push(ll);
@@ -876,7 +785,7 @@
         /* ohne Etappen-Nächte: die gespeicherten Strecken wie auf der Karte (alte Reisen), sonst eine Linie durch die Stopps */
         if (!drawRoute(SM.layer, P) && !(H.drawStored && H.drawStored(SM.layer))) {
             const l = routeStops(P).filter(x => !x.p.noRoute).map(x => [+x.p.lat, +x.p.lng]);
-            if (l.length > 1) L.polyline(l, SEG_STYLE.road).addTo(SM.layer);
+            if (l.length > 1) L.polyline(l, { color: '#0d9488', weight: 3.5, opacity: .9 }).addTo(SM.layer);
         }
         if (!SM.fitted) fitSide();
     }
@@ -916,7 +825,7 @@
         renderStops(panel, P);
         if (pane) sideMap(P);
         if (!pane && panel.parentElement) panel.parentElement.classList.toggle('has-panel', !panel.hidden);
-        const n = routeStops(P).length;
+        const n = routeStops(P).filter(x => !x.p.noNum).length;
         let el = document.getElementById('mapKm');
         const fs = document.getElementById('fs');
         if (!el && fs) { el = document.createElement('span'); el.id = 'mapKm'; el.className = 'map-km'; fs.before(el); }
@@ -1037,9 +946,9 @@
         if (i < 0 || j < 0 || j >= l.length || i === j || !editable()) return;
         commitPlaces(() => {
             const [x] = l.splice(i, 1); l.splice(j, 0, x);
+            setOrder(l);
             const out = {};
-            let n = 0;
-            l.forEach(x => { if (x.p.num != null) x.p.num = ++n; out[x.k] = x.p; });
+            l.forEach(x => { out[x.k] = x.p; });
             raw().places = out;
         });
     }
@@ -1076,7 +985,7 @@
             else if (pts.length) map.setView(pts[0], 7);
             else map.setView([30, 10], 2);
         }, 60);
-        onSheetClose(() => map.remove());
+        onSheetClose(() => setTimeout(() => map.remove(), 350)); /* erst nach einer laufenden Zoom-Animation, sonst Leaflet-Fehler */
         return { set };
     }
     async function reverseGeocode(lat, lng) {
@@ -1091,7 +1000,7 @@
     }
     /* Etappe anzeigen in: Unterkünfte (noStay), Route (noRoute), Ideenspeicher (noIdeas; das alte noActs der früheren
        „Möglichen Aktivitäten“ zählt mit und fällt beim Speichern weg); angehakt = anzeigen */
-    const SHOW_IN = [['noStay', 'Unterkünfte (aus = keine nötig, z. B. Flug, Nachtzug)'], ['noRoute', 'Route'], ['noIdeas', 'Ideenspeicher']];
+    const SHOW_IN = [['noStay', 'Unterkünfte (aus = keine nötig, z. B. Flug, Nachtzug)'], ['noRoute', 'Route (Zeitstrahl)'], ['noIdeas', 'Ideenspeicher']];
     const hiddenIn = (p, k) => !!(p[k] || (k === 'noIdeas' && p.noActs));
     const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || k !== 'noIdeas').map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${hiddenIn(p, k) ? '' : ' checked'}><span>${l}</span></label>`).join('')}<small class="note">Gibt es für die Etappe schon Unterkünfte oder Ideen, erscheint sie dort trotzdem.</small></fieldset>`;
     const readShowIn = (f, o) => SHOW_IN.forEach(([k]) => { const c = f.elements[k]; if (c) { if (c.checked) delete o[k]; else o[k] = true; if (k === 'noIdeas') delete o.noActs; } });
@@ -1099,9 +1008,14 @@
         if (!editable()) return;
         const p = k ? places()[k] : null;
         if (k && !p) return;
-        const cur = p || { name: '', lat: '', lng: '', num: 1 };
         if (p && p.same) return editAgain(k);
         const again = !p ? stopList().filter(x => !x.p.same && valid(x.p)) : [];
+        /* Etappe vor der Einfügestelle: ihr Ende ist die Vorgabe für einen eigenen Beginn */
+        const L0 = legs(), prev = at > 0 ? stopList()[at - 1] : null, before = prev && L0.list.find(g => g.k === prev.k);
+        /* Nächte gleich mit abfragen – auch bei der ersten Etappe einer neuen Reise, damit Daten und Linien sofort stimmen */
+        const askN = !p && (L0.on || !stopList().length);
+        /* zwischen zwei Etappen eingefügt: zuerst dieselben Reisenden wie davor */
+        const cur = p || { name: '', lat: '', lng: '', num: 1, who: prev && prev.p.who };
         sheet({
             title: p ? 'Stopp bearbeiten' : 'Neuer Stopp', wide: true,
             body: `${again.length ? `<details class="pl-again"><summary>${ic('refresh')}Einen Ort der Route erneut besuchen</summary><div>${again.map(x => `<button type="button" class="pl-again-btn" data-again="${esc(x.k)}"><i style="background:${esc(H.placeColor ? H.placeColor(x.k) : 'var(--p1)')}">${esc(labels().get(x.k) ?? '')}</i>${esc(x.p.name || x.k)}</button>`).join('')}</div></details>` : ''}
@@ -1120,10 +1034,12 @@
                 ${field('Notizen', area('desc', cur.desc, 'maxlength="2000" data-fmt'))}
                 ${persons().length ? `<fieldset class="pl-who"><legend>Wer ist dort?</legend>${persons().map(x => `<label class="pl-check"><input type="checkbox" name="who" value="${esc(pkey(x))}"${!Array.isArray(cur.who) || cur.who.includes(pkey(x)) ? ' checked' : ''}><span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span></label>`).join('')}</fieldset>` : ''}
                 ${cur.kind ? field('Art der Etappe (älter – neue Flüge, Züge usw. als Transport eintragen)', sel('kind', cur.kind || '', KINDS)) : ''}
-                ${p ? parallelBox(cur, k) : ''}
-                <div class="pl-row">
-                    <label class="pl-check"><input type="checkbox" name="numbered"${cur.num != null ? ' checked' : ''}><span>Nummerierter Stopp der Route</span></label>
-                </div>
+                ${askN ? field('Nächte', `<input type="number" name="nights" min="0" max="365" step="1" value="1" class="pl-short">`) : ''}
+                ${p || L0.on ? parallelBox(cur, k, at > 0 && before ? before.d1 : at === 0 ? 0 : L0.total) : ''}
+                <fieldset class="pl-who pl-numbox"><legend>Auf der Karte</legend>
+                    <label class="pl-check"><input type="checkbox" name="numbered"${hasNo(cur) ? ' checked' : ''}><span>Mit Nummer (aus = kleiner Punkt ohne Zahl)</span></label>
+                    <label class="pl-check"><input type="checkbox" name="linked"${cur.noLine ? '' : ' checked'}><span>Mit Linien verbinden</span></label>
+                    <small class="note">Die Etappe behält in jedem Fall ihren Platz im Etappenplan.</small></fieldset>
                 ${showIn(cur, true)}
                 <p class="note pl-src">Ortssuche: © OpenStreetMap-Mitwirkende (Nominatim)</p>`,
             extra: p ? `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>` : '',
@@ -1157,7 +1073,7 @@
                 f.elements.name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
                 const del = f.querySelector('.pl-del');
                 const visits = Object.keys(places()).filter(x => places()[x].same === k).length;
-                if (del) del.onclick = () => { if (confirm(`„${p.name}“ löschen?${visits ? ` Auch ${visits === 1 ? 'der erneute Besuch wird' : `die ${visits} erneuten Besuche werden`} entfernt.` : ''}`)) { dlg.close(); commitPlaces(() => { const P = raw().places; delete P[k]; Object.keys(P).forEach(x => { if (P[x].same === k) delete P[x]; }); renumber(); }); } };
+                if (del) del.onclick = () => { if (confirm(`„${p.name}“ löschen?${visits ? ` Auch ${visits === 1 ? 'der erneute Besuch wird' : `die ${visits} erneuten Besuche werden`} entfernt.` : ''}`)) { dlg.close(); commitPlaces(() => { const P = raw().places; const gone = [k, ...Object.keys(P).filter(x => P[x].same === k)]; gone.forEach(x => delete P[x]); if (window.TBLines) TBLines.forget(P, gone); renumber(); }); } };
             },
             done: f => {
                 const name = val(f, 'name'), lat = parseFloat(val(f, 'lat').replace(',', '.')), lng = parseFloat(val(f, 'lng').replace(',', '.'));
@@ -1181,13 +1097,18 @@
                     const who = [...f.querySelectorAll('input[name="who"]')];
                     if (who.length) { const on = who.filter(x => x.checked).map(x => x.value); if (on.length === who.length) delete o.who; else o.who = on; }
                     setOpt(o, 'date', val(f, 'date')); setOpt(o, 'desc', val(f, 'desc'));
+                    const par0 = parDay(o);
                     readShowIn(f, o); readKind(f, o);
-                    if (!numbered) delete o.num;
+                    if (f.elements.linked.checked) delete o.noLine; else o.noLine = true;
+                    /* ohne Nummer: Platz im Plan bleibt (num), nur die Zahl entfällt (noNum); alte Reisen ganz ohne Nummern bleiben, wie sie sind */
+                    const others = Object.values(P).filter(x => x !== o), plainTrip = others.length > 0 && !others.some(x => x.num != null);
+                    if (numbered) delete o.noNum; else if (plainTrip) { delete o.num; delete o.noNum; } else o.noNum = true;
                     /* „+“ zwischen zwei Stopps: an dieser Stelle einfügen, sonst ans Ende */
-                    else if (o.num == null) o.num = at != null && isFinite(at) ? at + .5 : Object.values(P).reduce((m, x) => x.num != null && x !== o ? Math.max(m, +x.num || 0) : m, 0) + 1;
+                    if (o.num == null && (numbered || !plainTrip)) o.num = at != null && isFinite(at) ? at + .5 : others.reduce((m, x) => x.num != null ? Math.max(m, +x.num || 0) : m, 0) + 1;
                     /* neuer Stopp, während die Etappen schon Nächte haben: mit 1 Nacht starten */
-                    if (!k && numbered && legs().on && o.nights == null) o.nights = 1;
+                    if (askN && o.num != null && o.nights == null) o.nights = f.elements.nights && val(f, 'nights') !== '' && isFinite(+val(f, 'nights')) ? Math.max(0, Math.round(+val(f, 'nights'))) : 1;
                     P[key] = o;
+                    if (o.num != null && parDay(o) != null && parDay(o) !== par0 && at == null) placeByDay(key, o);
                     /* erneute Besuche führen Name und Koordinaten des Orts mit */
                     Object.values(P).forEach(x => { if (x.same === key) Object.assign(x, { name: o.name, lat: o.lat, lng: o.lng }); });
                     renumber();
@@ -1219,19 +1140,32 @@
                 ${parallelBox(p, k)}
                 ${showIn(p, false)}`,
             extra: `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
-            onOpen: f => { wirePar(f); f.querySelector('.pl-del').onclick = () => { if (confirm('Diesen erneuten Besuch löschen?')) { dlg.close(); commitPlaces(() => { delete raw().places[k]; renumber(); }); } }; },
+            onOpen: f => { wirePar(f); f.querySelector('.pl-del').onclick = () => { if (confirm('Diesen erneuten Besuch löschen?')) { dlg.close(); commitPlaces(() => { delete raw().places[k]; if (window.TBLines) TBLines.forget(raw().places, [k]); renumber(); }); } }; },
             done: f => {
                 commitPlaces(() => {
                     const o = raw().places[k];
+                    const par0 = parDay(o);
                     setOpt(o, 'desc', val(f, 'desc')); readShowIn(f, o); readKind(f, o);
                     const who = [...f.querySelectorAll('input[name="who"]')];
                     if (who.length) { const on = who.filter(x => x.checked).map(x => x.value); if (on.length === who.length) delete o.who; else o.who = on; }
+                    if (parDay(o) != null && parDay(o) !== par0) { placeByDay(k, o); renumber(); }
                 });
             }
         });
     }
     const setOpt = (o, k, v) => { if (v) o[k] = v; else delete o[k]; };
-    function renumber() { let n = 0; stopList().forEach(x => { if (x.p.num != null) x.p.num = ++n; }); }
+    /* Reihenfolge festhalten: num = Platz im Plan für alle Etappen; Orte ohne Nummer bekommen einen Platz und noNum
+       (nur wenn die Reise überhaupt Nummern hat, alte Reisen ohne Nummern sortieren nach Datum) */
+    function setOrder(l) {
+        if (!l.some(x => x.p.num != null)) return;
+        l.forEach((x, i) => { if (x.p.num == null) x.p.noNum = true; x.p.num = i + 1; });
+    }
+    const renumber = () => setOrder(stopList());
+    /* parallele Etappe zeitlich einordnen: vor der ersten Etappe, die später beginnt */
+    function placeByDay(k, o) {
+        const later = legs().list.find(g => g.k !== k && g.d0 > o.day0), P = places();
+        o.num = later ? later.p.num - .5 : Object.values(P).reduce((m, x) => x !== o && x.num != null ? Math.max(m, +x.num || 0) : m, 0) + 1;
+    }
     function uniqueKey(name, P) {
         const base = name.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'ort';
         let k = base, i = 2;
@@ -2165,11 +2099,24 @@
                 ${persons().length ? `<fieldset class="pl-who"><legend>Wer reist mit? (keiner angehakt = alle)</legend>${persons().map(x => `<label class="pl-check"><input type="checkbox" name="whoP" value="${esc(x.name || pkey(x))}"${Array.isArray(f.who) && f.who.some(w => w === x.name || w === pkey(x)) ? ' checked' : ''}><span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name || pkey(x))}</span></label>`).join('')}</fieldset>`
                     : field('Mitreisende – mit Komma getrennt', inp('who', (Array.isArray(f.who) ? f.who : []).join(', '), 'maxlength="200"'))}
                 ${field('Notiz', area('note', f.note, 'rows="2" maxlength="1000" data-fmt'))}
-                <label class="pl-check"><input type="checkbox" name="onMap"${f.noMap ? '' : ' checked'}><span>Linie auf der Karte (Start und Ziel als Etappe oder Flughafen-Kürzel, z. B. MUC)</span></label>`,
+                <label class="pl-check"><input type="checkbox" name="onMap"${f.noMap ? '' : ' checked'}><span>Linie auf der Karte</span></label>
+                <p class="note pl-linehint" role="status"></p>`,
             extra: isNew ? '' : `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
             onOpen: fm => {
                 const del = fm.querySelector('.pl-del');
                 if (del) del.onclick = () => { if (confirm('Diesen Eintrag löschen?')) { dlg.close(); commit(['flights'], () => raw().flights.splice(idx, 1)); } };
+                /* gleich zeigen, welche Linie entsteht bzw. warum keine */
+                const hint = fm.querySelector('.pl-linehint');
+                const show = () => {
+                    if (!hint || !window.TBLines) return;
+                    const g = side => { const o = {}; ['code', 'city', 'date'].forEach(k => setOpt(o, k, val(fm, side + '_' + k))); return o; }, who = [...fm.querySelectorAll('input[name="whoP"]:checked')].map(x => x.value);
+                    const a = g('from'), b = g('to');
+                    hint.textContent = !fm.elements.onMap.checked ? 'Ausgeblendet.' : (a.code || a.city) && (b.code || b.city) ? TBLines.explain({ mode: fm.querySelector('[name=mode]:checked').value, from: a, to: b, who }, isNew ? null : idx) : '';
+                };
+                let t = 0;
+                fm.oninput = fm.onchange = () => { clearTimeout(t); t = setTimeout(show, 200); };
+                onSheetClose(() => { clearTimeout(t); fm.oninput = fm.onchange = null; });
+                show();
             },
             done: fm => {
                 const st = val(fm, 'status'), price = val(fm, 'price').replace(',', '.');
@@ -2178,7 +2125,8 @@
                 if (!val(fm, 'from_code') && !val(fm, 'from_city') || !val(fm, 'to_code') && !val(fm, 'to_city')) { alert('Bitte Start und Ziel angeben (Kürzel oder Ort).'); return false; }
                 const endOf = side => { const o = {}; ['code', 'city', 'date', 'time'].forEach(k => setOpt(o, k, val(fm, side + '_' + k))); if (o.code) o.code = o.code.toUpperCase(); return o; };
                 const list = s => s.split(',').map(x => x.trim()).filter(Boolean);
-                commit(['flights'], () => {
+                const again = fm.elements.onMap.checked && (isNew || f0.noMap) && canEdit() && window.TBLines && TBLines.hasOff();
+                commit(again ? ['flights', 'places'] : ['flights'], () => {
                     const o = isNew || legacy ? {} : f0;
                     o.mode = fm.querySelector('[name=mode]:checked').value;
                     o.from = endOf('from'); o.to = endOf('to');
@@ -2197,6 +2145,7 @@
                     bySave(fm, o);
                     const F = raw().flights = raw().flights || [];
                     if (isNew) F.push(o); else if (legacy) F[idx] = o;
+                    if (again) TBLines.unhide(o);
                 });
             }
         });
@@ -2326,25 +2275,6 @@
             done: () => true
         });
     }
-    /* Weg zwischen zwei Etappen ohne eingetragenen Transport: Verkehrsmittel wählen (places[k].next) oder nur Platzhalter („none“).
-       Bestimmt Symbol, grobe Zeit und Linienstil auf der Karte; gebuchte Transporte trägt man weiter über das „+“ → „Transport“ ein. */
-    const LEG_PICK = [['', 'Automatisch', 'route', 'nach Entfernung'], ['car', 'Auto', 'car'], ['train', 'Zug', 'train'], ['bus', 'Bus', 'bus'],
-        ['ferry', 'Fähre', 'ship'], ['flight', 'Flug', 'plane'], ['walk', 'Zu Fuß', 'walk'], ['none', 'Platzhalter', 'more', 'ohne km und Zeit']];
-    function pickLeg(k, nk) {
-        const P = places(), a = P[k], z = nk && P[nk];
-        if (!a || !editable()) return;
-        const cur = a.next || '', d = z ? Math.round(km(a, z)) : 0;
-        sheet({
-            title: z ? `Weg nach ${z.name || nk}` : 'Weg',
-            body: `<div class="pl-legpick">${LEG_PICK.map(([v, l, icon, sub]) => `<button type="button" class="pl-legpick-btn${v === cur ? ' on' : ''}" data-v="${v}" aria-pressed="${v === cur}">${ic(icon)}<span><b>${l}</b><small>${esc(sub || (d ? `${kmText(d)} · ${travelText(d, v)}` : ''))}</small></span>${v === cur ? ic('check') : ''}</button>`).join('')}</div>
-                <p class="note pl-legpick-note">Gebuchte Transporte trägst du über das „+“ zwischen den Etappen ein.</p>`,
-            onOpen: f => {
-                f.querySelector('.pl-save').hidden = true;
-                f.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { dlg.close(); const v = b.dataset.v; if (v !== cur) commitPlaces(() => { const o = raw().places[k]; if (o) setOpt(o, 'next', v); }); });
-            },
-            done: () => true
-        });
-    }
     /* neuer Transport zwischen zwei Etappen: Von/Nach/Datum vorbelegt */
     function trBetween(k, nk) {
         const P = places(), a = k && P[k], z = nk && P[nk], g = k && legs().list.find(x => x.k === k);
@@ -2416,7 +2346,7 @@
             case 'acc-det': { const o = b.closest('.bk-card').classList.toggle('det-open'); b.setAttribute('aria-expanded', o); return; }
             case 'tr-add': return editTransport(null);
             case 'tr-edit': return editTransport(i);
-            case 'leg-edit': return pickLeg(b.dataset.k, b.dataset.n);
+            case 'leg-edit': return window.TBLines && TBLines.editLeg(b.dataset.k, b.dataset.n);
             case 'tr-del': { const f = flights()[i]; if (f && mine(f) && editable() && confirm('Diesen Eintrag löschen?')) commit(['flights'], () => raw().flights.splice(i, 1)); return; }
             case 'tr-sort': return sortTransports();
             case 'ot-add': return editOther(null);
@@ -3058,7 +2988,7 @@
         stopList, routeStops, totalKm, kmText, renderStops, mountStops,
         planToolbar, rowEditBtn, editRow, dayOptions, dayLabel, addToDay, cfgOn: () => cfgPlan(plansOf()[0]), dayInfo, planDay, pickedDay,
         renderAcc, warnings, gaps, cancelInfo, dayFacts, foldPast, legPast, searchItems, openEntry: d => abOpen({ dataset: d, getBoundingClientRect: () => ({ width: 0 }) }), openPoints, openStop: k => openStop(k),
-        legs, legText, labels, legDays: () => legDays().map(d => ({ ...d, names: placeNames(d.keys) })), ablauf, personRanges, presence, renderPresence, routeSegments, drawRoute, homePoints, stayKey: s => stayKey(s),
+        legs, legText, labels, legDays: () => legDays().map(d => ({ ...d, names: placeNames(d.keys) })), ablauf, personRanges, presence, renderPresence, drawRoute, homePoints, mapNo, stayKey: s => stayKey(s),
         saveKeys: (keys, mutate) => commit(keys, mutate),
         sheet: o => sheet(o), ui: { field, inp, area, sel: (n, v, o) => sel(n, v, o), val: (f, n) => val(f, n) },
         renderTransports, routeTransports, renderOthers, otherStats: () => { const a = others(); return { total: a.length, booked: a.filter(o => ostat(o) === 'booked').length }; }, enhanceLists,
@@ -3067,6 +2997,7 @@
     /* Helfer für Ergänzungsmodule (planner-content.js); H und dlg ändern sich, daher als Getter */
     window.TBPlanner._k = {
         get H() { return H; }, get dlg() { return dlg; }, act: ACT,
-        ISO, PALETTE, area, canEdit, clone, color, commit, editable, esc, field, fmt, fmtY, ic, inp, label, legs, personRanges, persons, pkey, raw, rich, sel, sheet, url, val
+        ISO, PALETTE, area, canEdit, clone, color, commit, editable, esc, field, fmt, fmtY, ic, inp, label, legs, personRanges, persons, pkey, raw, rich, sel, sheet, url, val,
+        endCodes, endScore, km, kmText, legacyMode, routeStops, travelText, trRoute
     };
 })();

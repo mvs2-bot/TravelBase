@@ -78,7 +78,7 @@
         return p;
     }
     /* Anzeige-Daten aus RAW ableiten */
-    let LEG_END = false;
+    let LEG_END = false, LEGS_ON = false;
     function derive() {
         DATA = clone(RAW);
         /* Jede Reise hat für Admins/Mitreisende alle Bereiche: To-Dos und mögliche Aktivitäten auch ohne Eintrag in den Daten */
@@ -97,13 +97,14 @@
     /* Etappen (Nächte je Stopp, shared/planner.js): Daten der Stopps für Karte/Popups; ohne festes Ende ergibt
        die Summe der Nächte das Reiseende */
     function applyLegs() {
-        LEG_END = false;
+        LEG_END = LEGS_ON = false;
         if (!window.TBPlanner || !TBPlanner.legs || !DATA.places) return;
         const m = DATA.meta = DATA.meta || {};
         const P = DATA.places;
         /* erneute Besuche („same“) tragen die Nummer des ersten Besuchs */
         if (TBPlanner.labels) TBPlanner.labels(P).forEach((n, k) => { P[k].label = n; });
         const L = TBPlanner.legs(P, m.start || null);
+        LEGS_ON = L.on;
         if (!L.on) return;
         L.list.forEach(g => { if (P[g.k]) P[g.k].date = TBPlanner.legText(g); });
         /* Punkt auf der Karte = erster Besuch: zeigt alle Zeiträume */
@@ -302,7 +303,7 @@
         if (Array.isArray(p.who)) return p.who;
         const who = new Set();
         (DATA.plans || []).forEach(p => (p.rows || []).forEach(r => { if ((r.focus || []).includes(k)) (r.who || []).forEach(x => who.add(x)); }));
-        if (!who.size && autoPersons() && p.num != null) return DATA.persons.map(x => x.key);
+        if (!who.size && (autoPersons() || LEGS_ON) && p.num != null) return (DATA.persons || []).map(x => x.key);
         return [...who];
     }
     function placeColorFor(keys) {
@@ -372,17 +373,27 @@
         map = L.map('map', { layers: [baseLayers[first]] });
         sizeMap = window.TB && TB.mapSize ? TB.mapSize(map, fitStartView) : null;
         L.control.layers(baseLayers, null, { collapsed: true, position: 'topright' }).addTo(map);
-
+        drawMap();
+        fitStartView();
+    }
+    /* Inhalt der Karte (Linien, Punkte, Legende): wird nach Änderungen allein neu gezeichnet, Kacheln und Ausschnitt bleiben */
+    let content = null, legendCtl = null;
+    function drawMap() {
+        if (content) content.remove();
+        if (legendCtl) { legendCtl.remove(); legendCtl = null; }
+        content = L.layerGroup().addTo(map); markers = {};
+        const TL = window.TBLines && window.TBPlanner && TBPlanner.ready ? TBLines : null, editing = !!TL && TL.editing();
+        if (TL) TL.reset();
         const P = DATA.places || {};
         /* Linien: aus den Etappen (Reihenfolge + eingetragene Transporte), sonst die gespeicherten Strecken */
         const PLm = window.TBPlanner && TBPlanner.ready && TBPlanner.drawRoute ? TBPlanner : null;
-        const byLegs = !!(PLm && PLm.drawRoute(map, RAW.places || {}));
-        if (!byLegs) drawStored(map);
+        const byLegs = !!(PLm && PLm.drawRoute(content, RAW.places || {}, { main: true }));
+        if (!byLegs) drawStored(content);
         /* Ohne eigene Strecken: automatische Linie durch die Stopps in Reihenfolge */
         const PL = window.TBPlanner;
         if (!byLegs && !(DATA.routes || []).length && PL) {
             const pts = PL.routeStops(P).map(x => [+x.p.lat, +x.p.lng]);
-            if (pts.length > 1) L.polyline(pts, { ...DEFAULT_STYLES.road, dashArray: '8, 6' }).addTo(map);
+            if (pts.length > 1) L.polyline(pts, { ...DEFAULT_STYLES.road, dashArray: '8, 6' }).addTo(content);
         }
         const all = [];
         Object.entries(P).forEach(([key, p]) => {
@@ -393,18 +404,25 @@
             const again = Object.keys(P).filter(x => P[x] && P[x].same === key);
             const color = again.length ? placeColorFor([key, ...again]) : placeColor(key), solid = whoColors(placeWho(key))[0] || (DATA.mapColors ? col(p.color) : placeColor(key));
             const popup = `<b style="color:${solid}">${ic('pin')} ${esc(p.name)}</b>${p.date ? `<br><small>${ic('calendar')} ${esc(p.date)}</small>` : ''}${p.desc ? `<br>${note(p.desc)}` : ''}`;
-            const m = p.num != null
-                ? L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'nm', html: `<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:${color}">${esc(p.label ?? p.num)}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
+            /* ohne Nummer (noNum): kleiner Punkt in denselben Farben, die Etappe behält ihren Platz im Plan */
+            const no = p.num == null ? null : PL && PL.mapNo ? PL.mapNo(key, P) : p.label ?? p.num;
+            const m = no === '' ? L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'nm-s', html: `<span style="background:${color}"></span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: -500 })
+                : no != null
+                ? L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'nm', html: `<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:${color}">${esc(no)}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
                 : L.circleMarker([p.lat, p.lng], { color: solid, fillColor: solid, fillOpacity: .9, radius: +p.size || 6 });
-            m.bindPopup(popup).addTo(map);
+            /* Linien bearbeiten (lines.js): Punkte antippen verbindet zwei Orte, sonst Infos zum Ort */
+            if (editing) m.on('click', () => TL.point(key)); else m.bindPopup(popup);
+            m.addTo(content);
             markers[key] = m;
             all.push([p.lat, p.lng]);
         });
-        if (legend().length) {
-            const lg = L.control({ position: 'bottomright' });
+        /* Legende: gespeicherte Linien-Einträge gelten nur ohne Etappen-Linien, sonst die tatsächlich gezeichneten Arten */
+        const LG = byLegs ? [...legend().filter(x => x[1] === '●'), ...((TL && TL.legend(RAW.places || {})) || [])] : legend();
+        if (LG.length) {
+            const lg = legendCtl = L.control({ position: 'bottomright' });
             lg.onAdd = () => {
                 const d = L.DomUtil.create('div', 'legend');
-                d.innerHTML = `<div class="lh" style="cursor:pointer">${ic('info')}Legende <span>▼</span></div><div class="lb" style="display:none;margin-top:4px">${legend().map(([c, sym, t]) => `<span style="color:${c}">${sym}</span> ${esc(t)}`).join('<br>')}</div>`;
+                d.innerHTML = `<div class="lh" style="cursor:pointer">${ic('info')}Legende <span>▼</span></div><div class="lb" style="display:none;margin-top:4px">${LG.map(([c, sym, t]) => `<span style="color:${c}">${sym}</span> ${esc(t)}`).join('<br>')}</div>`;
                 L.DomEvent.disableClickPropagation(d);
                 d.querySelector('.lh').onclick = () => {
                     const b = d.querySelector('.lb'), open = b.style.display === 'none';
@@ -417,15 +435,15 @@
         }
         ALL_POINTS = all;
         renderStopPanel();
-        fitStartView();
+        if (TL) TL.mountUi();
+        markPlace(TL && TL.picked());
     }
+    function markPlace(k) { Object.entries(markers).forEach(([x, m]) => { const el = m.getElement && m.getElement(); if (el) el.classList.toggle('ml-from', x === k); }); }
     /* Karte nach Änderungen neu aufbauen, Ausschnitt bleibt */
     function rebuildMap() {
         if (!map) return window.L && window.L.map ? initMap() : renderStopPanel();
-        const view = fitted ? { c: map.getCenter(), z: map.getZoom() } : null;
-        map.remove(); map = null; markers = {};
-        initMap();
-        if (view) map.setView(view.c, view.z, { animate: false });
+        drawMap();
+        if (!fitted) fitStartView();
     }
     /* Stopp-Liste neben der Karte (Desktop: Split-View) + Distanz im Kopf */
     function renderStopPanel() {
@@ -926,7 +944,7 @@
         }
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.legs) {
             /* alte Reisen ohne Nummern: alle Orte zählen */
-            const g = TBPlanner.legs(RAW.places || {}), n = Object.values(P).filter(p => p && p.num != null).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
+            const g = TBPlanner.legs(RAW.places || {}), n = Object.values(P).filter(p => p && p.num != null && !p.noNum).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
             tiles.stops = { text: g.on ? `${n} Stopps · ${g.total} ${g.total === 1 ? 'Nacht' : 'Nächte'}` : n ? `${n} Stopps` : 'Noch leer' };
         }
         if (DATA.climate) tiles.climate = { text: (n => `${n} ${n === 1 ? 'Ort' : 'Orte'}`)((Array.isArray(DATA.climate) ? DATA.climate : DATA.climate.rows || []).length) };
@@ -974,6 +992,7 @@
             refresh: rerender,
             reloadTodos: () => loadTodos(),
             drawStored: target => window.L ? drawStored(target) : false,
+            map: () => map, redrawMap: () => { if (map) safe(drawMap); }, markPlace,
             focusPlace: k => focusPlaces([k])
         });
     }
@@ -1072,14 +1091,15 @@
         if (save) { try { localStorage.setItem('overall-theme', dark ? 'dark' : 'light'); } catch (e) {} }
     }
 
-    /* Ältere Reise-Seite aus dem Cache ohne planner.js: bei Bedarf nachladen */
-    function ensurePlanner() {
-        if (window.TBPlanner) return Promise.resolve();
-        return new Promise(res => {
+    /* Ältere Reise-Seite aus dem Cache ohne planner.js bzw. lines.js: bei Bedarf nachladen */
+    async function ensurePlanner() {
+        const add = (have, src) => have ? Promise.resolve() : new Promise(res => {
             const sc = document.createElement('script');
-            sc.src = '../shared/planner.js'; sc.onload = sc.onerror = () => res();
+            sc.src = src; sc.onload = sc.onerror = () => res();
             document.head.appendChild(sc);
         });
+        await add(window.TBPlanner, '../shared/planner.js');
+        await add(window.TBLines, '../shared/lines.js');
     }
 
     /* ---------- Start ---------- */
@@ -1089,7 +1109,7 @@
         document.querySelectorAll('.theme-toggle').forEach(b => b.onclick = e => { e.stopPropagation(); applyTheme(document.documentElement.getAttribute('data-theme') !== 'dark', true); });
         $('#closePopover').onclick = () => $('#navPopover').classList.remove('open');
         $('#navPopover').onclick = e => { if (e.target === $('#navPopover')) $('#navPopover').classList.remove('open'); };
-        $('#fs').onclick = () => { const f = $('#mapBox').classList.toggle('full'); $('#fs').innerHTML = f ? ic('shrink') + 'Verkleinern' : ic('expand') + 'Vollbild'; if (sizeMap) setTimeout(sizeMap, 200); };
+        $('#fs').onclick = () => { const f = $('#mapBox').classList.toggle('full'); $('#fs').innerHTML = f ? ic('shrink') + '<span>Verkleinern</span>' : ic('expand') + '<span>Vollbild</span>'; $('#fs').setAttribute('aria-label', f ? 'Karte verkleinern' : 'Karte im Vollbild'); if (sizeMap) setTimeout(sizeMap, 200); };
         document.addEventListener('keydown', e => {
             if (e.key !== 'Escape') return;
             if ($('#mapBox').classList.contains('full')) $('#fs').click();

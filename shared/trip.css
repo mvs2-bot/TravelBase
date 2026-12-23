@@ -1745,7 +1745,7 @@ h2 .add-plus .ic { width: 17px; height: 17px; }
         height: calc(100vh - var(--hdr-h, 150px) - 32px); min-height: 420px; margin: 0; }
     .pl-smap { width: 100%; height: 100%; }
 }
-.pl-smk span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--c, var(--p1)); color: var(--on-p1);
+.pl-smk span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--c, var(--p1)); color: #fff;
     font-size: var(--fs-xs); font-weight: 700; box-shadow: 0 0 0 2px var(--card), var(--shadow); }
 .pl-stop.pl-flash { animation: plFlash 1.4s ease; border-radius: 12px; }
 @keyframes plFlash { 0%, 40% { background: var(--p1-soft); } 100% { background: transparent; } }
@@ -2271,6 +2271,78 @@ mark.pk-hit { background: color-mix(in srgb, var(--pc, var(--p1)) 35%, transpare
 .d-side .d-sec button .ic { color: var(--gc); }
 .popover-links .pop-grp { font-size: var(--fs-xs); font-weight: 600; color: var(--mute); padding: 12px 14px 4px; background: var(--bg); }
 .popover-links .pop-grp[hidden], .popover-links .pop-route[hidden] { display: none; }
+
+/* Linien auf der Karte (lines.js): Info-Fenster, Bearbeiten-Modus, Fenster einer Linie */
+:root[data-theme="dark"] .ml-case { stroke: #0b0b0c; stroke-opacity: .55; }
+/* auf dunklen Karten hellere Töne derselben Farben */
+:root[data-theme="dark"] { --ml-road: #2dd4bf; --ml-train: #f87171; --ml-ferry: #38bdf8; --ml-flight: #a78bfa; --ml-walk: #facc15; --ml-none: #94a3b8; }
+:root[data-theme="dark"] .ml-m-road, :root[data-theme="dark"] .ml-m-car, :root[data-theme="dark"] .ml-m-bus { stroke: var(--ml-road); }
+:root[data-theme="dark"] .ml-m-train { stroke: var(--ml-train); }
+:root[data-theme="dark"] .ml-m-ferry { stroke: var(--ml-ferry); }
+:root[data-theme="dark"] .ml-m-flight { stroke: var(--ml-flight); }
+:root[data-theme="dark"] .ml-m-walk { stroke: var(--ml-walk); }
+:root[data-theme="dark"] .ml-m-none { stroke: var(--ml-none); }
+/* Etappe ohne Nummer in Listen: kleiner Punkt wie auf der Karte */
+.m-stop > i:empty, .m-stop > .m-num:empty, .act-num:empty, .td-dot:empty { transform: scale(.55); }
+/* Karte füllt die Höhe (Handy: siehe „Kopfzeilen und Etappen aufgeräumt“) */
+@media (min-width: 768px) {
+    #mapview #map { height: max(480px, calc(100dvh - 248px)); }
+    #mapview .ml-edit #map { height: max(420px, calc(100dvh - 308px)); }
+}
+#mapview .box.full #map { height: calc(100dvh - 80px - env(safe-area-inset-top, 0px)); }
+#mapview .box.full.ml-edit #map { height: calc(100dvh - 150px - env(safe-area-inset-top, 0px)); }
+.nm-s, .ml-h { display: grid; place-items: center; }
+.nm-s span { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.pl-smk span.sm { width: 14px; height: 14px; margin: 6px; font-size: 0; }
+.ml-t { display: flex; align-items: center; gap: 6px; font-size: var(--fs-s); color: var(--ink); }
+.ml-s { display: block; font-size: var(--fs-xs); color: var(--mute); margin-top: 2px; }
+.ml-rows { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: grid; gap: 6px; max-height: 180px; overflow-y: auto; }
+.ml-rows li { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-s); color: var(--ink); }
+.ml-rows li > .ic { flex: 0 0 auto; width: 15px; height: 15px; margin-top: 2px; color: var(--mute); }
+.ml-rows small { display: block; font-size: var(--fs-xs); color: var(--mute); }
+.mh button.ml-tg { color: var(--mute); padding: 6px 9px; }
+.mh button.ml-tg.on { color: var(--on-p1); background: var(--p1); }
+.map-km + .ml-tg { margin-left: 0; }
+.map-km[hidden] + .ml-tg { margin-left: auto; }
+.ml-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding: 8px 8px 8px 12px; border-radius: var(--radius-s); background: var(--p1-soft); color: var(--ink); font-size: var(--fs-s); line-height: 1.35; }
+.ml-bar[hidden] { display: none; }
+.ml-bar > span { flex: 1 1 220px; min-width: 0; }
+.ml-bar > span > .ic { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; color: var(--p1); }
+.ml-bar button { flex: 0 0 auto; min-height: 34px; padding: 5px 13px; border: 0; border-radius: 999px; background: var(--card); color: var(--p1); font: inherit; font-weight: 600; cursor: pointer; }
+.ml-bar button.ok { background: var(--p1); color: var(--on-p1); }
+.ml-edit #map { box-shadow: 0 0 0 2px var(--p1); }
+.ml-edit .ml-hit { cursor: pointer; }
+.nm.ml-from, .nm-s.ml-from span { outline: 4px solid var(--p1); outline-offset: 1px; }
+.ml-h i { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #2563eb; box-shadow: 0 1px 5px rgba(0, 0, 0, .4); }
+.ml-h.pt i { width: 20px; height: 20px; background: #2563eb; border-color: #fff; }
+.ml-info { margin-bottom: 12px; }
+.ml-info .ml-rows { border-top: 0; padding-top: 0; }
+.ml-vis { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 12px; padding: 8px 14px; border: 0; border-radius: var(--radius-s); background: var(--well); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ml-vis span { flex: 1; }
+.ml-vis b { font-weight: 600; }
+.ml-vis small { display: block; font-size: var(--fs-xs); color: var(--mute); }
+.ml-vis i { position: relative; flex: 0 0 46px; height: 28px; border-radius: 999px; background: var(--line); transition: background .18s; }
+.ml-vis i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .18s; }
+.ml-vis[aria-checked="true"] i { background: var(--ok); }
+.ml-vis[aria-checked="true"] i::after { transform: translateX(18px); }
+.ml-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ml-acts:empty { display: none; }
+.pl-legs { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pl-legs .pl-leg { max-width: 100%; white-space: nowrap; }
+.pl-leg-to { flex: 0 1 auto; min-width: 0; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.pl-linehint { margin: -2px 0 0 30px; font-size: var(--fs-xs); }
+.pl-linehint:empty { display: none; }
+@media (pointer: coarse) { .ml-bar button { min-height: 44px; } }
+@media (max-width: 767.98px) {
+    .ml-tg { width: 40px; justify-content: center; }
+    .ml-bar { padding: 8px 10px; }
+    .ml-bar > span { flex-basis: 180px; font-size: var(--fs-xs); }
+    .ml-bar.shape > span { flex-basis: 100%; }
+    #mapview .ml-edit #map { height: max(340px, calc(100dvh - 325px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+    #fs { width: 40px; justify-content: center; padding: 6px 9px; }
+    #fs span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ml-vis i, .ml-vis i::after { transition: none; } }
 
 /* PC: Route mit der Karte daneben (trip-mobile.js routeWithMap hängt #mapBox in .m-route-map) */
 @media (min-width: 1100px) {
