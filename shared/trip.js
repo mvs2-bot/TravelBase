@@ -944,7 +944,7 @@
         }
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.legs) {
             /* alte Reisen ohne Nummern: alle Orte zählen */
-            const g = TBPlanner.legs(RAW.places || {}), n = Object.values(P).filter(p => p && p.num != null && !p.noNum).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
+            const g = TBPlanner.legs(RAW.places || {}), n = Object.values(P).filter(p => TBPlanner._k.hasNo(p, P)).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
             tiles.stops = { text: g.on ? `${n} Stopps · ${g.total} ${g.total === 1 ? 'Nacht' : 'Nächte'}` : n ? `${n} Stopps` : 'Noch leer' };
         }
         if (DATA.climate) tiles.climate = { text: (n => `${n} ${n === 1 ? 'Ort' : 'Orte'}`)((Array.isArray(DATA.climate) ? DATA.climate : DATA.climate.rows || []).length) };

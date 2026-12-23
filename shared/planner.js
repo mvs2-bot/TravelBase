@@ -274,18 +274,23 @@
        eigene Position, Nächte, Reisende und Unterkunft; er trägt die Nummer des ersten Besuchs */
     /* Etappe ohne Nummer (places[k].noNum): num bleibt als Platz in der Reihenfolge, angezeigt wird ein Punkt ohne Zahl.
        Die Reihenfolge der Schlüssel taugt dafür nicht, jsonb sortiert sie beim Speichern um. */
-    const hasNo = p => !!p && p.num != null && !p.noNum;
+    /* Erneute Besuche ohne eigene Auswahl (noNum fehlt) richten sich nach dem ersten Besuch; false = bewusst mit Nummer */
+    const isNoNum = (p, P) => { const o = p.noNum == null && p.same && (P || places())[p.same]; return !!(o ? o.noNum : p.noNum); };
+    const hasNo = (p, P) => !!p && p.num != null && !isNoNum(p, P);
     function labels(P) {
         P = P || places();
         const out = new Map(), own = new Map();
         let n = 0;
-        stopList(P).forEach(({ k, p }) => { if (hasNo(p) && !(p.same && P[p.same])) own.set(k, ++n); });
+        stopList(P).forEach(({ k, p }) => { 
+            if (!hasNo(p, P)) return;
+            /* erster Besuch ohne Nummer, erneuter mit: der erneute zählt an seiner Stelle */
+            const b = p.same && P[p.same] ? p.same : k;
+            if (!own.has(b) && (b === k || !hasNo(P[b], P))) own.set(b, ++n);
+        });
         stopList(P).forEach(({ k, p }) => {
             if (p.num == null) return;
             const b = p.same && P[p.same] ? p.same : k;
-            /* erster Besuch ohne Nummer, dieser mit: eigene Nummer hinten angehängt */
-            if (!p.noNum && !own.has(b)) own.set(b, ++n);
-            out.set(k, p.noNum ? '' : own.get(b));
+            out.set(k, hasNo(p, P) ? own.get(b) : '');
         });
         return out;
     }
@@ -825,7 +830,7 @@
         renderStops(panel, P);
         if (pane) sideMap(P);
         if (!pane && panel.parentElement) panel.parentElement.classList.toggle('has-panel', !panel.hidden);
-        const n = routeStops(P).filter(x => !x.p.noNum).length;
+        const n = routeStops(P).filter(x => !isNoNum(x.p, P)).length;
         let el = document.getElementById('mapKm');
         const fs = document.getElementById('fs');
         if (!el && fs) { el = document.createElement('span'); el.id = 'mapKm'; el.className = 'map-km'; fs.before(el); }
@@ -1004,6 +1009,10 @@
     const hiddenIn = (p, k) => !!(p[k] || (k === 'noIdeas' && p.noActs));
     const showIn = (p, acts) => `<fieldset class="pl-who pl-showin"><legend>Anzeigen bei</legend>${SHOW_IN.filter(([k]) => acts || k !== 'noIdeas').map(([k, l]) => `<label class="pl-check"><input type="checkbox" name="${k}"${hiddenIn(p, k) ? '' : ' checked'}><span>${l}</span></label>`).join('')}<small class="note">Gibt es für die Etappe schon Unterkünfte oder Ideen, erscheint sie dort trotzdem.</small></fieldset>`;
     const readShowIn = (f, o) => SHOW_IN.forEach(([k]) => { const c = f.elements[k]; if (c) { if (c.checked) delete o[k]; else o[k] = true; if (k === 'noIdeas') delete o.noActs; } });
+    const mapBox = p => `<fieldset class="pl-who pl-numbox"><legend>Auf der Karte</legend>
+                    <label class="pl-check"><input type="checkbox" name="numbered"${hasNo(p) ? ' checked' : ''}><span>Mit Nummer (aus = kleiner Punkt ohne Zahl)</span></label>
+                    <label class="pl-check"><input type="checkbox" name="linked"${p.noLine ? '' : ' checked'}><span>Mit Linien verbinden</span></label>
+                    <small class="note">Die Etappe behält in jedem Fall ihren Platz im Etappenplan.</small></fieldset>`;
     function editStop(k, at) {
         if (!editable()) return;
         const p = k ? places()[k] : null;
@@ -1036,10 +1045,7 @@
                 ${cur.kind ? field('Art der Etappe (älter – neue Flüge, Züge usw. als Transport eintragen)', sel('kind', cur.kind || '', KINDS)) : ''}
                 ${askN ? field('Nächte', `<input type="number" name="nights" min="0" max="365" step="1" value="1" class="pl-short">`) : ''}
                 ${p || L0.on ? parallelBox(cur, k, at > 0 && before ? before.d1 : at === 0 ? 0 : L0.total) : ''}
-                <fieldset class="pl-who pl-numbox"><legend>Auf der Karte</legend>
-                    <label class="pl-check"><input type="checkbox" name="numbered"${hasNo(cur) ? ' checked' : ''}><span>Mit Nummer (aus = kleiner Punkt ohne Zahl)</span></label>
-                    <label class="pl-check"><input type="checkbox" name="linked"${cur.noLine ? '' : ' checked'}><span>Mit Linien verbinden</span></label>
-                    <small class="note">Die Etappe behält in jedem Fall ihren Platz im Etappenplan.</small></fieldset>
+                ${mapBox(cur)}
                 ${showIn(cur, true)}
                 <p class="note pl-src">Ortssuche: © OpenStreetMap-Mitwirkende (Nominatim)</p>`,
             extra: p ? `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>` : '',
@@ -1125,6 +1131,7 @@
             const end = Object.values(Q).reduce((m, x) => x.num != null ? Math.max(m, +x.num || 0) : m, 0) + 1;
             Q[key] = { same: src, name: o.name, lat: o.lat, lng: o.lng, num: at != null && isFinite(at) ? at + .5 : end };
             if (legs().on) Q[key].nights = 1;
+            if (o.noLine) Q[key].noLine = true;
             renumber();
         });
     }
@@ -1133,11 +1140,12 @@
         const p = places()[k], src = places()[p.same] || {};
         sheet({
             title: `Erneuter Besuch: ${p.name || src.name || ''}`,
-            body: `<p class="note">Name und Lage kommen vom ersten Besuch (Nr. ${esc(labels().get(p.same) ?? '')}). Hier gelten eigene Nächte, Unterkunft und Notizen.</p>
+            body: `<p class="note">Name und Lage kommen vom ersten Besuch${labels().get(p.same) ? ` (Nr. ${esc(labels().get(p.same))})` : ''}. Hier gelten eigene Nächte, Unterkunft und Notizen.</p>
                 ${field('Notizen', area('desc', p.desc, 'maxlength="2000" data-fmt'))}
                 ${persons().length ? `<fieldset class="pl-who"><legend>Wer ist dort?</legend>${persons().map(x => `<label class="pl-check"><input type="checkbox" name="who" value="${esc(pkey(x))}"${!Array.isArray(p.who) || p.who.includes(pkey(x)) ? ' checked' : ''}><span><i style="background:${esc(color(x.color, 'var(--p1)'))}"></i>${esc(x.name)}</span></label>`).join('')}</fieldset>` : ''}
                 ${p.kind ? field('Art der Etappe', sel('kind', p.kind || '', KINDS)) : ''}
                 ${parallelBox(p, k)}
+                ${p.num != null ? mapBox(p) : ''}
                 ${showIn(p, false)}`,
             extra: `<button type="button" class="btn-action danger pl-del">${ic('trash')}Löschen</button>`,
             onOpen: f => { wirePar(f); f.querySelector('.pl-del').onclick = () => { if (confirm('Diesen erneuten Besuch löschen?')) { dlg.close(); commitPlaces(() => { delete raw().places[k]; if (window.TBLines) TBLines.forget(raw().places, [k]); renumber(); }); } }; },
@@ -1148,6 +1156,12 @@
                     setOpt(o, 'desc', val(f, 'desc')); readShowIn(f, o); readKind(f, o);
                     const who = [...f.querySelectorAll('input[name="who"]')];
                     if (who.length) { const on = who.filter(x => x.checked).map(x => x.value); if (on.length === who.length) delete o.who; else o.who = on; }
+                    if (f.elements.numbered) {
+                        /* gleich wie beim ersten Besuch = nichts merken, dann ändert er sich mit */
+                        const no = !f.elements.numbered.checked, org = raw().places[o.same];
+                        if (no === !!(org && org.noNum)) delete o.noNum; else o.noNum = no;
+                        if (f.elements.linked.checked) delete o.noLine; else o.noLine = true;
+                    }
                     if (parDay(o) != null && parDay(o) !== par0) { placeByDay(k, o); renumber(); }
                 });
             }
@@ -2998,6 +3012,6 @@
     window.TBPlanner._k = {
         get H() { return H; }, get dlg() { return dlg; }, act: ACT,
         ISO, PALETTE, area, canEdit, clone, color, commit, editable, esc, field, fmt, fmtY, ic, inp, label, legs, personRanges, persons, pkey, raw, rich, sel, sheet, url, val,
-        endCodes, endScore, km, kmText, legacyMode, routeStops, travelText, trRoute
+        endCodes, endScore, hasNo, km, kmText, legacyMode, routeStops, travelText, trRoute
     };
 })();

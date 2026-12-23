@@ -978,8 +978,8 @@ ul.fl-list li.pl-empty::before { content: none; }
 .pl-people i + i { margin-left: -4px; }
 .pl-who { border: 0; padding: 0; margin: 4px 0 8px; display: flex; flex-wrap: wrap; column-gap: 12px; }
 .pl-who legend { font-size: var(--fs-xs); font-weight: 600; color: var(--mute); margin-bottom: 2px; }
-.pl-who .pl-check { flex: 0 0 auto; min-height: 40px; }
-.pl-who .pl-check span { display: inline-flex; align-items: center; gap: 6px; }
+.pl-who .pl-check { flex: 0 1 auto; max-width: 100%; min-height: 40px; }
+.pl-who .pl-check span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .pl-who i { border: 0; }
 .pl-wd .pl-field:has(> .pl-short) { flex: 1 1 140px; } /* „Urlaubstage bis dahin“ in einer Zeile */
 .pl-people-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
