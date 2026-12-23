@@ -3025,12 +3025,13 @@
     }
     /* offene Punkte vor der Reise (Zeile „n Punkte offen“): fehlende und offene Unterkünfte, offene Transporte und Buchungen */
     function openPoints() {
-        const all = allStations();
+        /* Mitreisend: nur, was sie selbst betrifft */
+        const all = allStations(), forMe = x => !isTrav() || mine(x) || (!!x && (!Array.isArray(x.who) || !x.who.length || x.who.some(w => myIds().includes(w))));
         return {
-            miss: legs().list.filter(g => needsStay(g) && !all.some(s => stayKey(s) === g.k && S.status(s) !== 'none')).map(g => g.p.name || g.k),
-            stays: all.filter(s => S.status(s) === 'open').map(s => stripTags(s.hotel || S.name(s) || 'Unterkunft')),
-            trs: flights().filter(f => f && f.planned && !f.info).map(f => stripTags(f.label || trRoute(f))),
-            ots: others().filter(o => ostat(o) === 'open').map(o => o.title || okind(o)[1])
+            miss: legs().list.filter(g => needsStay(g) && (!isTrav() || placeMine(g.k)) && !all.some(s => stayKey(s) === g.k && S.status(s) !== 'none')).map(g => g.p.name || g.k),
+            stays: all.filter(s => S.status(s) === 'open' && mineSt(s)).map(s => stripTags(s.hotel || S.name(s) || 'Unterkunft')),
+            trs: flights().filter(f => f && f.planned && !f.info && forMe(f)).map(f => stripTags(f.label || trRoute(f))),
+            ots: others().filter(o => ostat(o) === 'open' && (mine(o) || placeMine(o.place))).map(o => o.title || okind(o)[1])
         };
     }
     /* Einträge für die Suche (search.js) */

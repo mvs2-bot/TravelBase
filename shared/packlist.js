@@ -535,7 +535,7 @@
     function paint(root) {
         const ps = people();
         if (cur === ALL && ps.length < 2) cur = '';
-        if (cur !== ALL && !ps.some(p => p.key === cur)) cur = H.role === 'traveler' && ps.some(p => p.key === H.person) ? H.person : ps[0].key;
+        if (cur !== ALL && !ps.some(p => p.key === cur)) cur = ps.some(p => p.key === H.person) ? H.person : ps[0].key;
         const c = ctx(), s = stats(c.mine);
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('pack', { text: items.length ? `${s.n}/${s.total} · ${kg(s.bag + s.body)}` : 'Noch leer' });
         root.classList.toggle('pk-ro', !mayEdit());
