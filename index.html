@@ -918,7 +918,7 @@
         if (t) openTrip(t);
     }, true);
     function openTrip(t) {
-        const r = SUMS[t.id], people = PEOPLE[t.id] || [], stays = r ? r.stays_booked + r.stays_open : 0;
+        const r = SUMS[t.id], people = PEOPLE[t.id] || [], stays = r ? r.stays_booked + r.stays_open + (r.stays_missing || 0) : 0;
         $('#tFlags').textContent = (t.flags || []).join('');
         $('#tTitle').textContent = t.title;
         $('#tSub').textContent = fmtRange(t.start_date, t.end_date) + (t.st.text && t.start_date ? ' · ' + t.st.text : '');

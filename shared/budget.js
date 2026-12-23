@@ -538,7 +538,7 @@
         const PL = window.TBPlanner && TBPlanner.sheet ? TBPlanner : null;
         if (!PL || !editable()) { if (!PL) alert('Der Editor konnte nicht geladen werden. Bitte die Seite neu laden.'); return; }
         const isNew = !r, u = PL.ui, ps = persons(), trip = isNew && onTrip(), cur0 = trip ? localCur() : 'EUR',
-            x = r || { category: 'visa_other', currency: cur0, exchange_rate_eur: cur0 === 'EUR' ? 1 : (fxRate(cur0) || {}).rate || lastRate(cur0) || '', is_planned: false, split_with: [], expense_date: trip ? H.today : '' };
+            x = r || { category: 'visa_other', currency: cur0, exchange_rate_eur: cur0 === 'EUR' ? 1 : (fxRate(cur0) || {}).rate || lastRate(cur0) || '', is_planned: false, split_with: trav() && ps.some(p => p.key === H.person) ? [{ person: H.person, amount: null }] : [], expense_date: trip ? H.today : '' };
         /* „Wie zuletzt“: Beteiligte und Bezahlung der letzten eigenen Eingabe mit Beteiligten */
         const prev = isNew ? rows.filter(y => !y.linked_ref && parts(y).length && parts(y).every(z => z.amount == null && ps.some(p => p.key === z.person))).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] : null;
         const sw = parts(x), pm = isNew ? 'open' : mode(x), sm = sw.some(y => y.amount != null) ? 'custom' : 'eq';
@@ -547,7 +547,7 @@
         const curList = [...new Set([...CURS, ...rows.map(y => y.currency)])];
         const radio = (name, cur, list) => `<div class="bd-seg bd-mode">${list.map(([k, l]) => `<label><input type="radio" name="${name}" value="${k}"${cur === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
         const payers = [['', '– unbekannt –'], ...ps.map(p => [p.key, p.name || p.key]), ...(x.paid_by && !ps.some(p => p.key === x.paid_by) ? [[x.paid_by, x.paid_by]] : [])];
-        /* Beteiligte (Vorgabe: niemand) + Bezahlung: offen · eine Person hat ausgelegt · jeder zahlt seinen Anteil selbst */
+        /* Beteiligte (Vorgabe: niemand, Mitreisend: sie selbst – andere Ausgaben darf sie nicht speichern) + Bezahlung: offen · eine Person hat ausgelegt · jeder zahlt seinen Anteil selbst */
         const split = ps.length ? `<div class="bd-share s-${sm} p-${pm}">
                 <fieldset class="pl-who bd-split"><legend>Wer ist beteiligt?<button type="button" class="link-inline bd-all">Alle</button></legend>
                 ${prev ? `<button type="button" class="bd-again">${ic('refresh')}<span>Wie zuletzt: ${esc(parts(prev).map(z => pName(z.person)).join(', '))}${prev.paid_by ? ` · ${esc(pName(prev.paid_by))} hat ausgelegt` : mode(prev) === 'each' ? ' · jeder selbst' : ' · noch offen'}</span></button>` : ''}
@@ -642,6 +642,7 @@
                     if (sv === 'custom' && split_with.length && split_with.every(y => y.amount != null) && Math.abs(sum - amount) > 0.01) { alert(`Die Anteile ergeben ${money(sum, currency)}, der Betrag ist ${money(amount, currency)}. Lass ein Feld leer, damit es den Rest übernimmt.`); return false; }
                     if (pv === 'each' && !split_with.length) { alert('„Jeder zahlt selbst“ braucht Beteiligte. Bitte oben auswählen.'); return false; }
                     paid_by = pv === 'one' ? (u.val(f, 'paid_by') || null) : null;
+                    if (trav() && paid_by !== H.person && !split_with.some(y => y.person === H.person)) { alert('Du kannst nur Ausgaben eintragen, an denen du beteiligt bist. Bitte hake dich oben mit an.'); return false; }
                     is_planned = pv === 'open' || (pv === 'each' && !split_with.every(y => y.paid));
                 }
                 const payload = {
