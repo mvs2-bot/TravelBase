@@ -2349,6 +2349,7 @@ mark.pk-hit { background: color-mix(in srgb, var(--pc, var(--p1)) 35%, transpare
 :root[data-theme="dark"] { --gl-sea: #24495a; --gl-deep: #12242e; --gl-land: #3a3d38; --gl-edge: #6b7068; --gl-grid: rgba(255, 255, 255, .07); --gl-halo: rgba(120, 180, 255, .3); --gl-shade: rgba(0, 0, 0, .5); --gl-casing: rgba(0, 0, 0, .5); }
 .gl { position: absolute; inset: 0; z-index: 900; background: var(--card); }
 .gl canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.gl .gl-base { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .gl canvas:active { cursor: grabbing; }
 .gl canvas.on { cursor: pointer; }
 .gl canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--p1); }

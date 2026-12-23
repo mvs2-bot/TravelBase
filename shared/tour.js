@@ -17,7 +17,7 @@
     const SPEEDS = [1, 2, .5], LONGEST = 100, END = 2.6, SOFT = .75, NEAR = .035, KM = 6371;
 
     function attach(G) {
-        let T = null, film = null, box = null, layer = null, pos = 0, run = false, raf = 0, last = 0, speed = 1, follow = '', free = false, from = null, slow = 0, seen = '';
+        let T = null, film = null, box = null, layer = null, pos = 0, run = false, raf = 0, last = 0, speed = 1, follow = '', free = false, from = null, slow = 0, seen = '', tall = 0, wrote = 0;
 
         /* ---------- Film: Abschnitte { a, b (Tage), f, len (Sekunden), shot } ---------- */
         const length = m => m.km < 5 ? .45 : .8 + 3.7 * Math.sqrt(Math.min(1, m.km / 9000));
@@ -78,7 +78,10 @@
             const v = [0, 0, 0], D = Math.PI / 180; let w = 0, lr = 0;
             list.forEach(([s, g]) => { w += g; lr += g * Math.log(s.r); });
             list.forEach(([s, g]) => { const k = g / Math.sqrt(s.r), c = Math.cos(s.c[1] * D); v[0] += k * c * Math.cos(s.c[0] * D); v[1] += k * c * Math.sin(s.c[0] * D); v[2] += k * Math.sin(s.c[1] * D); });
-            return { c: [Math.atan2(v[1], v[0]) / D, Math.atan2(v[2], Math.hypot(v[0], v[1])) / D], r: Math.exp(lr / w) };
+            const c = [Math.atan2(v[1], v[0]) / D, Math.atan2(v[2], Math.hypot(v[0], v[1])) / D];
+            /* Wechsel zwischen weit entfernten Orten: zwischendurch herauszoomen, statt nah über leeres Meer zu fahren */
+            let far = 0, sum = 0; list.forEach(([s, g]) => { const k = g / Math.sqrt(s.r); sum += k; far += k * d3.geoDistance(s.c, c) ** 2; });
+            return { c, r: Math.max(Math.exp(lr / w), Math.min(1.3, 1.15 * Math.sqrt(far / sum))) };
         }
         function camAt(f) {
             const l = [];
@@ -86,7 +89,7 @@
             return blend(l);
         }
         /* Platz ohne Leiste unten und Umschalter oben */
-        const room = () => { const { W, H } = G.size(), b = box ? box.offsetHeight + 16 : 0, t = 56; return { W, H, h: Math.max(120, H - b - t), lift: (b - t) / 2 }; };
+        const room = () => { const { W, H } = G.size(), b = tall ? tall + 16 : 0, t = 56; return { W, H, h: Math.max(120, H - b - t), lift: (b - t) / 2 }; };
         const PAD = .74;
         function toS(s) {
             const { W, H, h, lift } = room(), half = Math.min(W, h) / 2 * PAD;
@@ -144,7 +147,9 @@
                 }
                 el.style.transform = `translate(${g.xy[0].toFixed(1)}px, ${g.xy[1].toFixed(1)}px)`;
             });
-            text(t);
+            /* Text und Regler höchstens zehnmal pro Sekunde, das spart Layout-Arbeit */
+            const now = performance.now();
+            if (!run || !seen || now - wrote > 100) { wrote = now; text(t); }
         }
         /* Leiste: Datum, was gerade passiert, wo jede Person ist */
         function text(t) {
@@ -164,15 +169,17 @@
         }
 
         /* ---------- Ablauf ---------- */
+        let beat = 0, late = 0;
         function frame(now) {
             raf = 0;
             if (!film) return;
             const dt = Math.min(.1, (now - last) / 1000); last = now;
             if (run) { pos = Math.min(film.len, pos + dt * speed); if (pos >= film.len) run = false; }
-            const t0 = performance.now(), moving = run || !!from;
-            /* feine Umrisse nur, wenn das Gerät sie schnell genug zeichnet */
-            G.draw(moving && slow > 3);
-            if (moving && slow <= 3) slow = performance.now() - t0 > 26 ? slow + 1 : Math.max(0, slow - .2);
+            /* schafft das Gerät keine 30 Bilder pro Sekunde, wird während der Bewegung etwas gröber gezeichnet (bleibt so, damit nichts flackert) */
+            const moving = run || !!from;
+            if (moving && beat) { late = clamp(late + (now - beat > 34 ? 1 : -.3), 0, 12); if (late >= 12 && slow < 2) { slow++; late = 0; } }
+            beat = moving ? now : 0;
+            G.draw(moving ? [2, 1.5, 1][slow] : 2);
             if (run || from) tick(); else seen || text(timeAt(pos));
         }
         const tick = () => { if (!raf) raf = requestAnimationFrame(frame); };
@@ -186,6 +193,8 @@
                 ${many ? `<div class="gl-t-ps">${T.people.map((p, i) => `<button type="button" class="gl-t-p" data-p="${i}" title="Nur ${esc(p.name)} folgen"><i style="background:${p.color}"></i><span>${esc(p.name)}<small></small></span></button>`).join('')}</div>` : ''}`;
             layer = document.createElement('div'); layer.className = 'gl-mes'; layer.setAttribute('aria-hidden', 'true');
             G.wrap.append(layer, box);
+            tall = box.offsetHeight;
+            if (window.ResizeObserver) new ResizeObserver(() => { if (box) tall = box.offsetHeight; }).observe(box);
             box.addEventListener('click', e => {
                 const b = e.target.closest('button'); if (!b) return;
                 if (b.dataset.p) {

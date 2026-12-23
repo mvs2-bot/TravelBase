@@ -27,8 +27,8 @@
     const coarse = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-    let O = null, view = 'map', wrap = null, cv = null, cx = null, pop = null, sw = null;
-    let low = null, fine = null, W = 0, H = 0, shown = '', fast = false, raf = 0, calm = 0, anim = 0;
+    let O = null, view = 'map', wrap = null, cv = null, cx = null, top = null, under = null, erde = '', pop = null, sw = null;
+    let low = null, fine = null, W = 0, H = 0, shown = '', raf = 0, anim = 0, sharp = 2;
     /* c = Mitte des Globus [Länge, Breite]; z = Vergrößerung; ox/oy = Verschiebung der Equal-Earth-Karte in Pixeln */
     let S = { c: [10, 30], z: 1, ox: 0, oy: 0 }, DRAWN = { pts: [], lines: [] }, PAL = null, openAt = null;
     /* CUR = Projektion des aktuellen Bildes; lift = Bildmitte nach oben schieben (Platz für die Leiste beim Abspielen) */
@@ -43,8 +43,8 @@
         document.head.appendChild(s);
     });
     const shapes = ([src, sri]) => fetch(CDN + src, { integrity: sri }).then(r => { if (!r.ok) throw new Error(src); return r.json(); }).then(w => ({
-        land: topojson.feature(w, w.objects.land), borders: topojson.mesh(w, w.objects.countries, (a, b) => a !== b)
-    }));
+        land: topojson.feature(w, w.objects.land), borders: topojson.mesh(w, w.objects.countries, (a, b) => a !== b), grid: d3.geoGraticule10()
+    })).then(TBEarth.prepare);
     function load() {
         if (!libsP) {
             const job = Promise.all(LIBS.map(script)).then(() => shapes(LOW)).then(x => { low = x; });
@@ -52,40 +52,38 @@
         }
         return libsP;
     }
-    /* feine Umrisse danach; ohne sie bleibt es bei den groben */
+    /* feine Umrisse danach; ohne sie bleibt es bei den groben. Vorbereiten im Leerlauf, damit das erste Bild nicht hängt. */
     function loadFine() {
-        if (!fineP) fineP = shapes(FINE).then(x => { fine = x; paint(); }).catch(() => { fineP = null; });
+        if (!fineP) fineP = shapes(FINE).then(x => { ['land', 'borders', 'grid'].forEach(k => x[view === 'equal' ? 'sheets' : 'solid'](k)); fine = x; paint(); }).catch(() => { fineP = null; });
     }
 
     /* ---------- Farben ---------- */
+    const COL = new Map();   /* aufgelöste Punktfarben, damit nicht jedes Bild neu gesucht wird */
     function palette() {
-        const st = getComputedStyle(document.documentElement), v = n => st.getPropertyValue(n).trim();
+        const st = getComputedStyle(document.documentElement), memo = {}, v = n => memo[n] === undefined ? memo[n] = st.getPropertyValue(n).trim() : memo[n];
+        COL.clear();
         PAL = { v, sea: v('--gl-sea'), deep: v('--gl-deep'), land: v('--gl-land'), edge: v('--gl-edge'), grid: v('--gl-grid'), halo: v('--gl-halo'), shade: v('--gl-shade'), casing: v('--gl-casing') };
     }
     /* „var(--x, #abc)“ auflösen, alles andere unverändert */
     const plain = c => { const m = /^var\(\s*(--[\w-]+)\s*(?:,\s*(.+))?\)$/.exec(c || ''); return m ? PAL.v(m[1]) || (m[2] || '').trim() || '#2563eb' : c || '#2563eb'; };
     /* Punktfarbe: einzelne Farbe oder conic-gradient mit den Farben der Reisenden */
-    const parts = c => { const m = /gradient/.test(c || '') ? c.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|var\([^)]*\)/gi) : null; return [...new Set(m || [c])].map(plain); };
+    const parts = c => { if (!COL.has(c)) COL.set(c, split(c)); return COL.get(c); };
+    const split = c => { const m = /gradient/.test(c || '') ? c.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|var\([^)]*\)/gi) : null; return [...new Set(m || [c])].map(plain); };
 
     /* ---------- Projektion ---------- */
     const globeR = () => Math.min(W, H) * .45 * S.z;
-    const flatBase = () => d3.geoEqualEarth().fitExtent([[12, 12], [W - 12, H - 12]], SPHERE);
-    function projection() {
-        if (view === 'globe') {
-            const R = globeR(), half = Math.hypot(W, H) / 2;
-            /* beim Heranzoomen nur den sichtbaren Ausschnitt der Kugel rechnen */
-            const clip = R > half ? Math.min(90, Math.asin(half / R) * 180 / Math.PI + 2) : 90;
-            return d3.geoOrthographic().scale(R).translate([W / 2, H / 2 - lift]).rotate([-S.c[0], -S.c[1]]).clipAngle(clip).precision(.4);
-        }
-        const p = flatBase(), t = p.translate();
-        p.scale(p.scale() * S.z).translate([W / 2 + (t[0] - W / 2) * S.z + S.ox, H / 2 + (t[1] - H / 2) * S.z + S.oy]);
-        return p.clipExtent([[-20, -20], [W + 20, H + 20]]);
+    /* Equal Earth, eingepasst in die Fläche (Vergrößerung 1), mit den Grenzen des Kartenrands */
+    let BASE = null;
+    function base() {
+        if (!BASE || BASE.W !== W || BASE.H !== H) { const p = d3.geoEqualEarth().fitExtent([[12, 12], [W - 12, H - 12]], SPHERE); BASE = { W, H, p, k: p.scale(), t: p.translate(), b: d3.geoPath(p).bounds(SPHERE) }; }
+        return BASE;
     }
+    const flatBase = () => base().p;
     /* Weltkarte nicht aus dem Bild schieben; ist sie kleiner als die Fläche, bleibt sie mittig */
     function bound() {
         S.z = clamp(S.z, playing() && view === 'globe' ? .6 : 1, MAX);
         S.c = [((S.c[0] + 540) % 360) - 180, clamp(S.c[1], -89, 89)];
-        const b = d3.geoPath(flatBase()).bounds(SPHERE), w = (b[1][0] - b[0][0]) * S.z, h = (b[1][1] - b[0][1]) * S.z;
+        const b = base().b, w = (b[1][0] - b[0][0]) * S.z, h = (b[1][1] - b[0][1]) * S.z;
         const mx = Math.max(0, (w - W) / 2 + 12), my = Math.max(0, (h - H) / 2 + 12);
         S.ox = clamp(S.ox, -mx, mx); S.oy = clamp(S.oy, -my, my);
     }
@@ -93,43 +91,46 @@
     /* ---------- Zeichnen ---------- */
     function paint() {
         if (view === 'map' || !low || !cv) return;
-        W = wrap.clientWidth; H = wrap.clientHeight;
+        /* Größe messen kostet bei jedem Bild Zeit; beim Abspielen meldet der ResizeObserver Änderungen */
+        if (!W || !playing()) { W = wrap.clientWidth; H = wrap.clientHeight; }
         if (!W || !H) return;
         if (!PAL) palette();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+        const dpr = Math.min(window.devicePixelRatio || 1, playing() ? sharp : 2);
+        [cv, under.canvas].forEach(c => { if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); erde = ''; } });
         if (shown !== view) { if (!playing()) start(); shown = view; }
         if (playing()) TOUR.camera();
         bound();
-        cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
-        const globe = view === 'globe', pr = projection(), path = d3.geoPath(pr, cx), R = globe ? globeR() : 0, X = W / 2, Y = H / 2 - lift;
-        CUR = { R, pr: globe ? d3.geoOrthographic().scale(R).translate([0, 0]).rotate([-S.c[0], -S.c[1]]).clipAngle(null) : d3.geoEqualEarth().scale(pr.scale()).translate(pr.translate()) };
-        const geo = (fast && S.z < 4) || !fine ? low : fine;
-        const ball = (r, fill) => { cx.beginPath(); cx.arc(X, Y, r, 0, 2 * Math.PI); cx.fillStyle = fill; cx.fill(); };
-        const radial = (x, y, r0, x1, y1, r1, stops) => { const g = cx.createRadialGradient(x, y, r0, x1, y1, r1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
-        if (globe) {
-            ball(R * 1.08, radial(X, Y, R * .97, X, Y, R * 1.08, [[0, PAL.halo], [1, 'rgba(0, 0, 0, 0)']]));
-            ball(R, radial(X - R * .35, Y - R * .4, R * .1, X, Y, R, [[0, PAL.sea], [1, PAL.deep]]));
-        } else { cx.beginPath(); path(SPHERE); cx.fillStyle = PAL.sea; cx.fill(); }
-        cx.lineJoin = 'round';
-        cx.beginPath(); path(d3.geoGraticule10()); cx.strokeStyle = PAL.grid; cx.lineWidth = 1; cx.stroke();
-        cx.beginPath(); path(geo.land); cx.fillStyle = PAL.land; cx.fill(); cx.strokeStyle = PAL.edge; cx.lineWidth = .8; cx.stroke();
-        cx.beginPath(); path(geo.borders); cx.lineWidth = .6; cx.stroke();
-        if (globe) ball(R, radial(X - R * .4, Y - R * .45, R * .3, X, Y, R * 1.02, [[0, 'rgba(255, 255, 255, .1)'], [.6, 'rgba(0, 0, 0, 0)'], [1, PAL.shade]]));
+        const globe = view === 'globe', R = globe ? globeR() : 0, X = W / 2, Y = H / 2 - lift, geo = fine || low, f = base();
+        CUR = globe ? { R } : { k: f.k * S.z, x: W / 2 + (f.t[0] - W / 2) * S.z + S.ox, y: H / 2 + (f.t[1] - H / 2) * S.z + S.oy };
+        TBEarth.view(globe ? { globe, c: S.c, R, x: X, y: Y, W, H } : { ...CUR, W, H });
+        /* Erde und Reise liegen auf zwei Flächen: steht die Kamera still (z. B. während eines langen Flugs), bleibt die Erde einfach stehen */
+        const now = [view, W, H, dpr, S.z.toFixed(4), S.c.map(v => v.toFixed(4)), S.ox.toFixed(1), S.oy.toFixed(1), lift, geo === fine, PAL.sea].join();
+        if (now !== erde) { erde = now; cx = under; wipe(dpr); earth(globe, geo, R, X, Y); }
+        cx = top; wipe(dpr);
         drawLines();
         drawPoints();
         if (playing()) TOUR.marks();
         placePop();
     }
-    const front = q => view !== 'globe' || d3.geoDistance(q, S.c) < Math.PI / 2 - .01;
-    /* Bildschirmstelle eines Punkts q = [Länge, Breite]; up = Höhe über der Kugel (1 = Boden); null = hinter der Erde.
-       CUR.pr kennt keinen Ausschnitt, damit auch Linien außerhalb des Bilds richtig weiterlaufen. */
-    function spot(q, up = 1) {
-        const p = CUR.pr(q);
-        if (view !== 'globe') return p;
-        const x = p[0] * up, y = p[1] * up;
-        return front(q) || Math.hypot(x, y) > CUR.R ? [W / 2 + x, H / 2 - lift + y] : null;
+    const wipe = dpr => { cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H); };
+    function earth(globe, geo, R, X, Y) {
+        const near = R < Math.hypot(W, H) * 1.5;
+        const ball = (r, fill) => { cx.beginPath(); cx.arc(X, Y, r, 0, 2 * Math.PI); cx.fillStyle = fill; cx.fill(); };
+        const radial = (x, y, r0, x1, y1, r1, stops) => { const g = cx.createRadialGradient(x, y, r0, x1, y1, r1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
+        if (globe) {
+            /* Schein und Schatten nur, wenn der Rand der Kugel in der Nähe ist */
+            if (near) { cx.beginPath(); cx.arc(X, Y, R * 1.08, 0, 2 * Math.PI); cx.arc(X, Y, R * .99, 0, 2 * Math.PI); cx.fillStyle = radial(X, Y, R * .97, X, Y, R * 1.08, [[0, PAL.halo], [1, 'rgba(0, 0, 0, 0)']]); cx.fill('evenodd'); }
+            ball(R, radial(X - R * .35, Y - R * .4, R * .1, X, Y, R, [[0, PAL.sea], [1, PAL.deep]]));
+        } else { TBEarth.edge(cx, geo); cx.fillStyle = PAL.sea; cx.fill(); }
+        cx.lineJoin = 'round';
+        TBEarth.lines(cx, geo, 'grid'); cx.strokeStyle = PAL.grid; cx.lineWidth = 1; cx.stroke();
+        TBEarth.land(cx, geo); cx.fillStyle = PAL.land; cx.fill('evenodd'); cx.strokeStyle = PAL.edge; cx.lineWidth = .8; cx.stroke();
+        TBEarth.lines(cx, geo, 'borders'); cx.lineWidth = .6; cx.stroke();
+        if (globe && near) ball(R, radial(X - R * .4, Y - R * .45, R * .3, X, Y, R * 1.02, [[0, 'rgba(255, 255, 255, .1)'], [.6, 'rgba(0, 0, 0, 0)'], [1, PAL.shade]]));
     }
+    /* Bildschirmstelle eines Punkts q = [Länge, Breite]; up = Höhe über der Kugel (1 = Boden); null = hinter der Erde */
+    const spot = (q, up = 1) => view === 'globe' ? TBEarth.spot(TBEarth.vec(q[0], q[1]), up) : onSheet(TBEarth.flat(q[0], q[1]));
+    const onSheet = p => [p[0] * CUR.k + CUR.x, p[1] * CUR.k + CUR.y];
     /* Stelle einer Linie bei Anteil f (0–1): { q, up }. Flüge steigen über die Kugel; hinter dem Rand sieht man sie, solange sie hoch genug sind. */
     function along(l, f) {
         if (!l.cum) { l.cum = [0]; for (let i = 1; i < l.pts.length; i++) l.cum.push(l.cum[i - 1] + d3.geoDistance([l.pts[i - 1][1], l.pts[i - 1][0]], [l.pts[i][1], l.pts[i][0]])); }
@@ -138,26 +139,35 @@
         const a = l.pts[i - 1], b = l.pts[i], len = l.cum[i] - l.cum[i - 1];
         return { q: len ? d3.geoInterpolate([a[1], a[0]], [b[1], b[0]])((d - l.cum[i - 1]) / len) : [a[1], a[0]], up: l.arc ? 1 + Math.sin(Math.PI * f) * Math.min(.15, all * .15) : 1 };
     }
-    /* Linie (bis Anteil to) als Folge sichtbarer Bildschirmpunkte, zum Zeichnen und Antippen */
-    function trace(l, to = 1) {
-        const out = []; let run = [];
-        const cut = () => { if (run.length > 1) out.push(run); run = []; };
+    /* Zwischenpunkte einer Linie, einmal berechnet: Anteil f, Höhe up, Lage auf der Kugel v und auf der Karte p */
+    function steps(l) {
+        if (l.steps) return l.steps;
         along(l, 0);
         const all = l.cum[l.cum.length - 1], n = clamp(Math.ceil(all * 60), 2, 90), fs = [];
         for (let j = 0; j <= n; j++) fs.push(j / n);
         if (l.pts.length > 2 && all) fs.push(...l.cum.slice(1, -1).map(c => c / all));
-        fs.sort((a, b) => a - b).filter(f => f < to).concat(to).forEach(f => {
-            const o = along(l, f), p = spot(o.q, o.up), last = run[run.length - 1];
+        return l.steps = fs.sort((a, b) => a - b).map(f => step(l, f));
+    }
+    const step = (l, f) => { const o = along(l, f); return { f, up: o.up, v: TBEarth.vec(o.q[0], o.q[1]), p: TBEarth.flat(o.q[0], o.q[1]) }; };
+    /* Linie (bis Anteil to) als Folge sichtbarer Bildschirmpunkte, zum Zeichnen und Antippen */
+    function trace(l, to = 1) {
+        const out = [], globe = view === 'globe'; let run = [], last = null;
+        const cut = () => { if (run.length > 1) out.push(run); run = []; };
+        const add = o => {
+            const p = globe ? TBEarth.spot(o.v, o.up) : onSheet(o.p);
             /* über die Datumsgrenze: Linie am Kartenrand trennen */
-            if (!p || (last && view === 'equal' && Math.abs(p[0] - last[0]) > CUR.pr.scale())) cut();
+            if (!p || (last && !globe && Math.abs(p[0] - last[0]) > CUR.k)) cut();
             if (p) run.push(p);
-        });
+            last = p;
+        };
+        for (const o of steps(l)) { if (o.f > to) break; add(o); }
+        if (to < 1) add(step(l, to));
         cut();
         return out;
     }
     function stroke(runs, color, width, dash = [], off = 0, alpha = 1) {
         cx.beginPath(); runs.forEach(r => r.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])));
-        cx.lineCap = 'round'; cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash(dash); cx.lineDashOffset = off; cx.globalAlpha = alpha; cx.stroke();
+        cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash(dash); cx.lineDashOffset = off; cx.globalAlpha = alpha; cx.stroke();
         cx.setLineDash([]); cx.globalAlpha = 1;
     }
     const dashOf = l => String(l.dash || '').split(/[\s,]+/).map(Number).filter(n => n > 0);
@@ -175,7 +185,6 @@
         const rank = p => p.no != null && p.no !== '' ? 0 : 1;
         O.points().map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || (+a.p.no || 0) - (+b.p.no || 0) || a.i - b.i).forEach(({ p }) => {
             const q = [p.lng, p.lat];
-            if (!front(q)) return;
             const xy = spot(q);
             if (!xy || xy[0] < -20 || xy[1] < -20 || xy[0] > W + 20 || xy[1] > H + 20) return;
             const big = rank(p) === 0 && !out.some(o => o.r > 6 && Math.hypot(o.x - xy[0], o.y - xy[1]) < 20);
@@ -224,7 +233,7 @@
     function resized() {
         const w = wrap.clientWidth, h = wrap.clientHeight;
         if (!low || shown !== view || !w || !h || (w === W && h === H)) return;
-        cancelAnimationFrame(anim); fast = false;
+        cancelAnimationFrame(anim);
         const at = view === 'equal' ? flatBase().invert([W / 2 - S.ox / S.z, H / 2 - S.oy / S.z]) : null;
         W = w; H = h; closePop();
         if (playing()) return;
@@ -241,14 +250,12 @@
             const t = clamp((now - t0) / 450, 0, 1), e = 1 - Math.pow(1 - t, 3), z = a.z * Math.pow(to.z / a.z, e);
             /* Verschiebung passend zur Vergrößerung, sonst schwimmt das Ziel aus dem Bild */
             S = { c: turn(e), z, ox: mix(a.ox / a.z, to.ox / to.z, e) * z, oy: mix(a.oy / a.z, to.oy / to.z, e) * z };
-            fast = t < 1; paint();
+            paint();
             if (t < 1) anim = requestAnimationFrame(step);
         };
         anim = requestAnimationFrame(step);
     }
-    /* während der Bewegung grobe Umrisse, danach fein */
     function moving() {
-        fast = true; clearTimeout(calm); calm = setTimeout(() => { fast = false; paint(); }, 150);
         if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
     }
     function pan(dx, dy) {
@@ -289,7 +296,7 @@
     function placePop() {
         if (!openAt) return;
         let xy = openAt.xy;
-        if (openAt.at) xy = front(openAt.at) ? spot(openAt.at) : null;
+        if (openAt.at) xy = spot(openAt.at);
         if (!xy) return closePop();
         const w = pop.offsetWidth, h = pop.offsetHeight, above = xy[1] - h - openAt.up - 8 > 4;
         pop.style.left = clamp(xy[0] - w / 2, 8, Math.max(8, W - w - 8)) + 'px';
@@ -299,7 +306,7 @@
     /* ---------- Bedienung ---------- */
     function build() {
         wrap = document.createElement('div'); wrap.className = 'gl'; wrap.hidden = true;
-        wrap.innerHTML = `<canvas tabindex="0" role="img"></canvas>
+        wrap.innerHTML = `<canvas tabindex="0" role="img"></canvas><canvas class="gl-base" aria-hidden="true"></canvas>
             <div class="gl-zoom" role="group" aria-label="Ausschnitt">
                 <button type="button" data-gl="in" title="Vergrößern" aria-label="Vergrößern">${ic('plus')}</button>
                 <button type="button" data-gl="out" title="Verkleinern" aria-label="Verkleinern">${ic('minus')}</button>
@@ -309,7 +316,7 @@
             <div class="gl-pop" role="status" hidden><button type="button" aria-label="Schließen">${ic('x')}</button><div></div></div>
             <span class="gl-src">Umrisse: Natural Earth</span>`;
         O.box.appendChild(wrap);
-        cv = wrap.querySelector('canvas'); cx = cv.getContext('2d'); pop = wrap.querySelector('.gl-pop');
+        cv = wrap.querySelector('canvas'); top = cv.getContext('2d'); under = wrap.querySelector('.gl-base').getContext('2d'); pop = wrap.querySelector('.gl-pop');
         /* nichts davon an die Leaflet-Karte darunter weitergeben */
         ['mousedown', 'touchstart', 'pointerdown', 'dblclick', 'click', 'contextmenu', 'keydown'].forEach(t => wrap.addEventListener(t, e => e.stopPropagation()));
         wrap.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); closeLine(); const r = cv.getBoundingClientRect(); zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0022), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
@@ -324,7 +331,7 @@
             wrap, box: O.box, data: () => O.tour ? O.tour() : null, fmt: O.fmt, points: () => O.points(),
             size: () => ({ W, H }), view: () => view, max: MAX, flat: flatBase, coarse,
             get S() { return S; }, set S(v) { S = v; }, set lift(v) { lift = v; },
-            draw: quick => { fast = quick; cancelAnimationFrame(anim); clearTimeout(calm); paint(); }, along, spot, trace, stroke, dashOf, plain, casing: () => PAL.casing, parts,
+            draw: q => { sharp = q; cancelAnimationFrame(anim); paint(); }, along, spot, trace, stroke, dashOf, plain, casing: () => PAL.casing, parts,
             done: () => { glide(fit(MAX)); auto = 'fit'; }
         });
         playBtn();
