@@ -136,7 +136,8 @@
     const allPeople = () => ((H && H.persons && H.persons()) || []).filter(p => p && p.key);
     const shownKeys = () => { const s = H && H.shown && H.shown(); return Array.isArray(s) ? s.map(String) : null; };
     const people = () => {
-        const all = allPeople(), sk = shownKeys(), ps = sk ? all.filter(p => sk.includes(String(p.key))) : all;
+        const all = allPeople(), sk = shownKeys(), own = p => H.role === 'traveler' && !!H.person && p.key === H.person,   /* Mitreisend: die eigene Liste gibt es immer */
+            ps = sk ? all.filter(p => sk.includes(String(p.key)) || own(p)) : all;
         return ps.length ? ps : all.length ? all : [{ key: 'gemeinsam', name: 'Gemeinsam' }];
     };
     function editShown() {
@@ -557,7 +558,7 @@
                 ${mine.length ? headHtml(s, mine) : ''}
                 <div class="pk-limits">${limitBars(s.used, limits[cur], s.planLoc)}</div>
                 ${mine.length || others.length ? `<div class="pk-filter">${filterHtml(mine)}</div><div class="pk-list">${listHtml(mine, others, false)}</div>`
-                    : `<div class="pk-empty"><p class="note">${loaded ? 'Die Packliste ist noch leer. Lege Gegenstände an oder übernimm eine Liste aus einer früheren Reise.' : 'Lade Packliste …'}</p>${loaded && H.role !== 'traveler' ? `<button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>` : ''}</div>`}
+                    : `<div class="pk-empty"><p class="note">${loaded ? (!mayEdit() ? 'Diese Packliste ist noch leer.' : H.role === 'traveler' ? 'Deine Packliste ist noch leer. Lege den ersten Gegenstand an.' : 'Die Packliste ist noch leer. Lege Gegenstände an oder übernimm eine Liste aus einer früheren Reise.') : 'Lade Packliste …'}</p>${loaded && H.role !== 'traveler' ? `<button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>` : ''}</div>`}
             </div>
             ${catBox(mine, 'Gewicht je Kategorie', 'Nur eingepackte Gegenstände.', false)}`;
     }

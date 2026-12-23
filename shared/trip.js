@@ -450,9 +450,12 @@
         const P = DATA.places || {};
         const ms = (keys || []).map(k => markers[k] || (P[k] && markers[P[k].same])).filter(Boolean);
         if (!ms.length || !map) return;
-        switchTab('mapview');
+        /* am Handy liegt die Start-Übersicht bzw. Route darüber: Bereich über die Handy-Navigation öffnen */
+        if (!(window.TBTripMobile && TBTripMobile.go && TBTripMobile.go('mapview'))) switchTab('mapview');
         setTimeout(() => {
             map.invalidateSize();
+            fitStartView();   /* war die Karte noch nie offen, hat sie keinen Ausschnitt und flyTo bricht ab */
+            if (!fitted) map.setView(ms[0].getLatLng(), 9, { animate: false });
             fitted = true;
             if (ms.length === 1) { map.flyTo(ms[0].getLatLng(), 9, { duration: 1 }); ms[0].openPopup(); }
             else map.flyToBounds(L.latLngBounds(ms.map(m => m.getLatLng())), { padding: [40, 40], duration: 1 });
