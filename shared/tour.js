@@ -125,10 +125,9 @@
                 if (m.t0 > t || done.has(id)) return;
                 done.add(id); out.push([m, G.trace(m, go ? Math.max(.001, ease((t - m.t0) / (m.t1 - m.t0))) : 1)]);
             }); });
-            out.forEach(([, r]) => G.stroke(r, G.casing(), 6));
-            out.forEach(([m, r]) => { const st = TBLines.model && styleOf(m.mode); G.stroke(r, G.plain(st.stroke), 3.4, G.dashOf(st)); });
+            out.forEach(([m, r]) => G.stroke(r, G.casing(), TBLines.strokes(m.mode)[0].weight + 3));
+            out.forEach(([m, r]) => TBLines.strokes(m.mode).forEach(s => G.stroke(r, G.plain(s.stroke), s.weight + .4, G.dashOf(s), 0, s.alpha, s.cap)));
         }
-        const styleOf = mode => { const k = mode === 'car' || mode === 'bus' ? 'road' : mode, s = TBLines.STYLE[mode === 'car' ? 'road' : mode] || TBLines.STYLE.road; return { stroke: `var(--ml-${k}, ${s.color})`, dash: s.dashArray }; };
         /* Reisende: nahe beieinander = ein gemeinsamer Punkt mit allen Farben; unterwegs mit Symbol des Verkehrsmittels */
         function marks() {
             const t = timeAt(pos), groups = [];

@@ -2274,14 +2274,13 @@ mark.pk-hit { background: color-mix(in srgb, var(--pc, var(--p1)) 35%, transpare
 
 /* Linien auf der Karte (lines.js): Info-Fenster, Bearbeiten-Modus, Fenster einer Linie */
 :root[data-theme="dark"] .ml-case { stroke: #0b0b0c; stroke-opacity: .55; }
-/* auf dunklen Karten hellere Töne derselben Farben */
-:root[data-theme="dark"] { --ml-road: #2dd4bf; --ml-train: #f87171; --ml-ferry: #38bdf8; --ml-flight: #a78bfa; --ml-walk: #facc15; --ml-none: #94a3b8; }
-:root[data-theme="dark"] .ml-m-road, :root[data-theme="dark"] .ml-m-car, :root[data-theme="dark"] .ml-m-bus { stroke: var(--ml-road); }
-:root[data-theme="dark"] .ml-m-train { stroke: var(--ml-train); }
-:root[data-theme="dark"] .ml-m-ferry { stroke: var(--ml-ferry); }
-:root[data-theme="dark"] .ml-m-flight { stroke: var(--ml-flight); }
-:root[data-theme="dark"] .ml-m-walk { stroke: var(--ml-walk); }
-:root[data-theme="dark"] .ml-m-none { stroke: var(--ml-none); }
+/* eine neutrale Farbe für alle Transportarten (Farben gehören den Personen), auf dunklen Karten hell; --ml-in = Schwellen der Bahnlinie */
+:root { --ml-ink: #2f3a4a; --ml-in: #fff; }
+:root[data-theme="dark"] { --ml-ink: #eef2f7; --ml-in: #1c1c1e; }
+.ml-line { stroke: var(--ml-ink); } .ml-in { stroke: var(--ml-in); }
+.legend .lb > div { display: flex; align-items: center; gap: 8px; }
+.legend .lb.wide > div > span { flex: 0 0 40px; text-align: center; }
+.ml-lg { display: block; width: 40px; height: 16px; fill: none; }
 /* Etappe ohne Nummer in Listen: kleiner Punkt wie auf der Karte */
 .m-stop > i:empty, .m-stop > .m-num:empty, .act-num:empty, .td-dot:empty { transform: scale(.55); }
 /* Karte füllt die Höhe (Handy: siehe „Kopfzeilen und Etappen aufgeräumt“) */

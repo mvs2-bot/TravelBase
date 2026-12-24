@@ -24,16 +24,23 @@
     const dn = iso => Math.round(Date.parse(iso + 'T00:00:00Z') / 864e5);
     const isDay = s => K().ISO.test(s || '');
 
+    /* Alle Linien in einer neutralen Farbe (--ml-ink in trip.css), denn Farben stehen auf der Karte für Personen.
+       Die Transportart zeigt allein die Strichart; Zug = Bahnlinie: breite Linie mit hellen Schwellen darin (inner). */
+    const INK = 'var(--ml-ink, #2f3a4a)', INNER = 'var(--ml-in, #ffffff)';
     const STYLE = {
-        road: { color: '#0d9488', weight: 3.5, opacity: .95 },
-        bus: { color: '#0d9488', weight: 3.5, opacity: .95, dashArray: '11, 6' },
-        train: { color: '#dc2626', weight: 3, opacity: .9, dashArray: '5, 5' },
-        ferry: { color: '#0369a1', weight: 3, opacity: .95, dashArray: '2, 7' },
-        flight: { color: '#7c3aed', weight: 2.5, opacity: .85, dashArray: '7, 6' },
-        walk: { color: '#ca8a04', weight: 3.5, opacity: .95, dashArray: '6, 8' },
-        none: { color: '#64748b', weight: 2.5, opacity: .8, dashArray: '1, 7' }
+        road: { weight: 3.2 },
+        bus: { weight: 3.2, dashArray: '13, 7' },
+        train: { weight: 5, lineCap: 'butt', inner: { weight: 2.4, dashArray: '6, 6', lineCap: 'butt' } },
+        ferry: { weight: 2.8, dashArray: '11, 6, .1, 6' },
+        flight: { weight: 2, dashArray: '7, 5' },
+        walk: { weight: 3.6, dashArray: '.1, 7' },
+        none: { weight: 2, opacity: .6, dashArray: '3, 8' }
     };
     const styleOf = m => STYLE[m === 'car' ? 'road' : m] || STYLE.road;
+    /* Striche einer Transportart zum Zeichnen auf Globus/Equal Earth: [{ stroke, weight, dash, cap, alpha }], von unten nach oben */
+    const strokes = m => { const s = styleOf(m), one = (x, stroke) => ({ stroke, weight: x.weight, dash: x.dashArray, cap: x.lineCap || 'round', alpha: x.opacity || 1 }); return [one(s, INK), ...(s.inner ? [one(s.inner, INNER)] : [])]; };
+    /* Muster für die Legende (Flug als Bogen wie auf dem Globus) */
+    const sample = m => `<svg class="ml-lg" viewBox="0 0 40 16" aria-hidden="true">${strokes(m).map(x => `<path d="${m === 'flight' ? 'M3 12.5Q20 .5 37 12.5' : 'M3 8H37'}" style="stroke:${x.stroke}" stroke-width="${x.weight}" stroke-linecap="${x.cap}" stroke-dasharray="${x.dash || 'none'}" opacity="${x.alpha}"/>`).join('')}</svg>`;
     const TXT = { road: 'Straße', car: 'Auto', bus: 'Bus', train: 'Zug', ferry: 'Fähre', flight: 'Flug', walk: 'Zu Fuß', none: 'Weg offen' };
     const ICON = { road: 'car', car: 'car', bus: 'bus', train: 'train', ferry: 'ship', flight: 'plane', walk: 'walk', none: 'more' };
 
@@ -222,14 +229,15 @@
         /* heller Rand unter allen Linien, damit sie sich auf jeder Karte abheben */
         show.forEach(l => { l.pts = path(l); if (!l.off) L.polyline(wrap(l.pts), { color: '#ffffff', weight: styleOf(l.mode).weight + 3, opacity: .75, interactive: false, className: 'ml-case' }).addTo(layer); });
         show.forEach(l => {
-            const st = l.off ? { color: '#94a3b8', weight: 2.5, opacity: .8, dashArray: '3, 7' } : { ...styleOf(l.mode), ...(l.home ? { opacity: .65 } : {}) };
-            const line = L.polyline(wrap(l.pts), { ...st, interactive: false, className: `ml-line ml-m-${l.off ? 'off' : l.mode}` }).addTo(layer);
+            const { inner, ...own } = styleOf(l.mode), st = l.off ? { color: '#94a3b8', weight: 2.5, opacity: .8, dashArray: '3, 7' } : { color: '#2f3a4a', opacity: 1, ...own };
+            const line = L.polyline(wrap(l.pts), { ...st, interactive: false, className: l.off ? 'ml-off' : 'ml-line' }).addTo(layer);
+            const rail = inner && !l.off ? L.polyline(wrap(l.pts), { color: '#ffffff', opacity: 1, ...inner, interactive: false, className: 'ml-in' }).addTo(layer) : null;
             /* breite, unsichtbare Trefferfläche */
             const hit = L.polyline(wrap(l.pts), { color: '#000', opacity: 0, weight: edit ? (coarse ? 30 : 20) : coarse ? 22 : 14, className: 'ml-hit' }).addTo(layer);
             if (edit) hit.on('click', e => { L.DomEvent.stop(e); if (!E.shape) editLine(l); });
             else hit.bindPopup(() => info(l), { maxWidth: 280, className: 'ml-pop' });
-            if (o.main) E.els.set(l.id, { line, l });
-            if (l.home && !homes.has(l.home.name)) { homes.add(l.home.name); L.circleMarker([l.home.lat, l.home.lng], { radius: 4, color: STYLE.flight.color, weight: 2, fillColor: '#ffffff', fillOpacity: 1 }).bindTooltip(K().esc(l.home.name), { direction: 'top' }).addTo(layer); }
+            if (o.main) E.els.set(l.id, { line, rail, l });
+            if (l.home && !homes.has(l.home.name)) { homes.add(l.home.name); L.circleMarker([l.home.lat, l.home.lng], { radius: 4, color: '#2f3a4a', weight: 2, fillColor: '#ffffff', fillOpacity: 1, className: 'ml-line' }).bindTooltip(K().esc(l.home.name), { direction: 'top' }).addTo(layer); }
         });
         return true;
     }
@@ -238,8 +246,8 @@
     function shapes(P) {
         const M = model(P);
         return M.lines.filter(l => !l.off).map(l => {
-            const st = styleOf(l.mode), own = l.via && l.via.length;
-            return { pts: own ? path(l) : [[l.A.lat, l.A.lng], [l.B.lat, l.B.lng]], arc: l.mode === 'flight' && !own, stroke: `var(--ml-${l.mode === 'car' || l.mode === 'bus' ? 'road' : l.mode}, ${st.color})`, weight: Math.min(st.weight, 3), dash: st.dashArray, alpha: l.home ? .65 : 1, cased: true, popup: () => info(l) };
+            const own = l.via && l.via.length;
+            return { pts: own ? path(l) : [[l.A.lat, l.A.lng], [l.B.lat, l.B.lng]], arc: l.mode === 'flight' && !own, strokes: strokes(l.mode), popup: () => info(l) };
         });
     }
     /* Ablauf der Reise für „Reise abspielen“ (tour.js): je Person ihre Bewegungen der Reihe nach, Zeit t in Tagen ab Reisebeginn.
@@ -296,7 +304,7 @@
         const M = K() && H() ? model(P) : { on: false };
         if (!M.on) return null;
         const seen = new Set(M.lines.filter(l => !l.off).map(l => l.mode === 'car' ? 'road' : l.mode));
-        return Object.keys(STYLE).filter(m => seen.has(m)).map(m => [`var(--ml-${m === 'bus' ? 'road' : m}, ${STYLE[m].color})`, STYLE[m].dashArray ? '┅' : '━', m === 'road' ? 'Auto / Straße' : TXT[m]]);
+        return Object.keys(STYLE).filter(m => seen.has(m)).map(m => [INK, sample(m), m === 'road' ? 'Auto / Straße' : TXT[m]]);
     }
 
     /* ---------- Beschreibung einer Linie ---------- */
@@ -434,7 +442,7 @@
     function endShape() { if (E.shape) { E.shape.layer.remove(); E.shape = null; } }
     function handles() {
         const s = E.shape, el = E.els.get(s.l.id), a = [s.l.A.lat, s.l.A.lng], b = [s.l.B.lat, s.l.B.lng];
-        const line = () => { const pts = path({ ...s.l, via: s.via }); if (el) el.line.setLatLngs(wrap(pts)); s.pre.setLatLngs(pts); };
+        const line = () => { const pts = path({ ...s.l, via: s.via }); if (el) [el.line, el.rail].forEach(x => x && x.setLatLngs(wrap(pts))); s.pre.setLatLngs(pts); };
         s.layer.clearLayers();
         s.pre = L.polyline([], { color: '#2563eb', weight: 5, opacity: .35, interactive: false }).addTo(s.layer);
         line();
@@ -484,5 +492,5 @@
     /* Etappe gelöscht: Verweise anderer Etappen auf sie entfernen */
     function forget(P, keys) { Object.values(P).forEach(p => { if (p && p.lines) { keys.forEach(k => delete p.lines[k]); if (!Object.keys(p.lines).length) delete p.lines; } }); }
 
-    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, shapes, tour, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, STYLE, ICON, TXT };
+    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, shapes, tour, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, strokes, STYLE, ICON, TXT };
 })();

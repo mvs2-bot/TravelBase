@@ -8,7 +8,8 @@
 
    TBGlobe.init({ box, points, lines, onView })   box = #map
      points() → [{ lat, lng, no, color, popup }]            no: Zahl, '' = kleiner Punkt, null = Punkt ohne Nummern
-     lines()  → [{ pts: [[lat, lng]…], arc, stroke, weight, dash, offset, alpha, cased, popup }]   arc = Flug als Bogen
+     lines()  → [{ pts: [[lat, lng]…], arc, strokes, popup }]   arc = Flug als Bogen, strokes = Striche von TBLines.strokes()
+                (gespeicherte Strecken alter Reisen stattdessen { stroke, weight, dash, offset, alpha } an der Linie selbst)
      tour()   → Ablauf der Reise (TBLines.tour()) oder null; Knopf „Reise abspielen“, gezeichnet von tour.js über TOUR
    TBGlobe.show('map' | 'globe' | 'equal'), .refresh() nach Änderungen, .view() */
 (function () {
@@ -170,9 +171,9 @@
         cut();
         return out;
     }
-    function stroke(runs, color, width, dash = [], off = 0, alpha = 1) {
+    function stroke(runs, color, width, dash = [], off = 0, alpha = 1, cap = 'round') {
         cx.beginPath(); runs.forEach(r => r.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])));
-        cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash(dash); cx.lineDashOffset = off; cx.globalAlpha = alpha; cx.stroke();
+        cx.lineCap = cap; cx.lineJoin = 'round'; cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash(dash); cx.lineDashOffset = off; cx.globalAlpha = alpha; cx.stroke();
         cx.setLineDash([]); cx.globalAlpha = 1;
     }
     const dashOf = l => String(l.dash || '').split(/[\s,]+/).map(Number).filter(n => n > 0);
@@ -180,8 +181,8 @@
         /* beim Abspielen bleibt der Rest der Reise blass, die gefahrene Strecke zeichnet tour.js darüber */
         const dim = playing() ? .3 : 1;
         DRAWN.lines = O.lines().map(l => ({ l, runs: trace(l) }));
-        DRAWN.lines.forEach(({ l, runs }) => { if (l.cased && dim === 1) stroke(runs, PAL.casing, l.weight + 2.5); });
-        DRAWN.lines.forEach(({ l, runs }) => stroke(runs, plain(l.stroke), l.weight, dashOf(l), +l.offset || 0, (l.alpha == null ? 1 : l.alpha) * dim));
+        if (dim === 1) DRAWN.lines.forEach(({ l, runs }) => { if (l.strokes) stroke(runs, PAL.casing, l.strokes[0].weight + 2.5); });
+        DRAWN.lines.forEach(({ l, runs }) => (l.strokes || [l]).forEach(s => stroke(runs, plain(s.stroke), s.weight, dashOf(s), +s.offset || 0, (s.alpha == null ? 1 : s.alpha) * dim, s.cap)));
         if (playing()) TOUR.trail();
     }
     /* Punkte: überlappen sich mehrere, behält der erste seine Zahl, die anderen werden kleine Punkte (heranzoomen zeigt alle) */

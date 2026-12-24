@@ -429,7 +429,7 @@
             const lg = legendCtl = L.control({ position: 'bottomright' });
             lg.onAdd = () => {
                 const d = L.DomUtil.create('div', 'legend');
-                d.innerHTML = `<div class="lh" style="cursor:pointer">${ic('info')}Legende <span>▼</span></div><div class="lb" style="display:none;margin-top:4px">${LG.map(([c, sym, t]) => `<span style="color:${c}">${sym}</span> ${esc(t)}`).join('<br>')}</div>`;
+                d.innerHTML = `<div class="lh" style="cursor:pointer">${ic('info')}Legende <span>▼</span></div><div class="lb${byLegs ? ' wide' : ''}" style="display:none;margin-top:4px">${LG.map(([c, sym, t]) => `<div><span style="color:${c}">${sym}</span>${esc(t)}</div>`).join('')}</div>`;
                 L.DomEvent.disableClickPropagation(d);
                 d.querySelector('.lh').onclick = () => {
                     const b = d.querySelector('.lb'), open = b.style.display === 'none';
