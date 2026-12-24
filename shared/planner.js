@@ -539,7 +539,7 @@
             const here = new Set((trAfter.get(l.findIndex(y => y.k === k)) || []).map(t => t.i));
             const ways = k && window.TBLines ? TBLines.nexts(k, P).filter(g => !g.trs.some(i => here.has(i))) : [];
             const chip = ways.map(g => {
-                const ph = g.mode === 'none', m = g.mode === 'road' ? 'car' : g.mode, far = g.b.k !== nk || ways.length > 1, d = Math.round(g.km), to = g.b.p.name || g.b.k;
+                const ph = g.mode === 'none', m = g.mode === 'road' ? 'car' : g.mode, far = g.b.k !== nk || ways.length > 1, d = Math.round(g.len || g.km), to = g.b.p.name || g.b.k;
                 const title = `${P[k].name || k} → ${to} · ${ph ? 'Weg noch offen' : g.trs.length ? `${MODE_TXT[m]} eingetragen` : `${MODE_TXT[m]} · Luftlinie, Zeit grob geschätzt`}${g.off ? ' · Linie auf der Karte ausgeblendet' : ''}${edit ? ' – antippen zum Ändern' : ''}`;
                 return `<${edit ? `button type="button" data-pl="leg-edit" data-k="${esc(k)}" data-n="${esc(g.b.k)}"` : 'span'} class="pl-leg${ph ? ' pl-leg-ph' : ''}" title="${esc(title)}">${ph ? `${ic('more')}Weg offen` : `${ic(MODE_IC[m] || 'car')}${kmText(d)}<i>·</i>${esc(travelText(d, m))}`}${far ? `<span class="pl-leg-to">→ ${esc(to)}</span>` : ''}${g.off ? ic('eyeOff') : ''}</${edit ? 'button' : 'span'}>`;
             }).join('');
@@ -2125,7 +2125,7 @@
                     if (!hint || !window.TBLines) return;
                     const g = side => { const o = {}; ['code', 'city', 'date'].forEach(k => setOpt(o, k, val(fm, side + '_' + k))); return o; }, who = [...fm.querySelectorAll('input[name="whoP"]:checked')].map(x => x.value);
                     const a = g('from'), b = g('to');
-                    hint.textContent = !fm.elements.onMap.checked ? 'Ausgeblendet.' : (a.code || a.city) && (b.code || b.city) ? TBLines.explain({ mode: fm.querySelector('[name=mode]:checked').value, from: a, to: b, who }, isNew ? null : idx) : '';
+                    hint.textContent = !fm.elements.onMap.checked ? 'Ausgeblendet.' : (a.code || a.city) && (b.code || b.city) ? TBLines.explain({ mode: fm.querySelector('[name=mode]:checked').value, from: a, to: b, who, stops: val(fm, 'stops').split(',').map(x => stopObj(x.trim())).filter(Boolean) }, isNew ? null : idx) : '';
                 };
                 let t = 0;
                 fm.oninput = fm.onchange = () => { clearTimeout(t); t = setTimeout(show, 200); };

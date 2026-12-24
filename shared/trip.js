@@ -423,6 +423,8 @@
             all.push([p.lat, p.lng]);
             GLOBE.points.push({ lat: +p.lat, lng: +p.lng, no, color: no == null ? solid : color, popup });
         });
+        /* Zwischenstopps der Flüge (auf der flachen Karte zeichnet sie lines.js) */
+        if (byLegs && TL.hopPoints) TL.hopPoints(RAW.places || {}).forEach(h => GLOBE.points.push({ lat: h.lat, lng: h.lng, no: null, color: 'var(--ml-in, #ffffff)', popup: h.popup, hop: true }));
         /* Legende: gespeicherte Linien-Einträge gelten nur ohne Etappen-Linien, sonst die tatsächlich gezeichneten Arten */
         const LG = byLegs ? [...legend().filter(x => x[1] === '●'), ...((TL && TL.legend(RAW.places || {})) || [])] : legend();
         if (LG.length) {

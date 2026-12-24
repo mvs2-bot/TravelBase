@@ -45,7 +45,7 @@
                 const a = ts[i - 1], b = ts[i];
                 if (b - a < 1e-6) continue;
                 const st = T.people.map(p => state(p, (a + b) / 2)), go = st.filter(s => s.m);
-                parts.push({ a, b, go: go.length > 0, len: go.length ? Math.max(...go.map(s => length(s.m) * (b - a) / (s.m.t1 - s.m.t0))) : clamp(.15 + .3 * (b - a), .3, 1.5) });
+                parts.push({ a, b, go: go.length > 0, len: go.length ? Math.max(...go.map(s => length(s.m) * (b - a) / (s.m.t1 - s.m.t0))) : clamp(.15 + .3 * (b - a), st.some(s => s.last && s.last.stop) ? .7 : .3, 1.5) });
             }
             const sum = parts.reduce((s, x) => s + x.len, 0), k = Math.min(1, LONGEST / sum);
             let f = 0; parts.forEach(x => { x.len *= k; x.f = f; f += x.len; });
@@ -64,7 +64,8 @@
                     const s = st.filter(o => o.there).sort((a, b) => (b.last ? b.last.t1 : 0) - (a.last ? a.last.t1 : 0))[0] || st[0], here = was || s.at;
                     /* Umgebung passend zu den nächsten Wegen, damit die Kamera bei kurzen Strecken ruhig bleibt */
                     const next = s.p.moves.find(m => m.t0 >= t), d = Math.min(...[s.last, next].filter(Boolean).map(m => m.km > 5 ? m.km / KM : .05), .08);
-                    x.shot = { c: [here.lng, here.lat], r: clamp(d * .7, NEAR, .06) };
+                    /* Umstieg: nicht heranzoomen, sondern schon den Weiterflug zeigen */
+                    x.shot = s.last && s.last.stop && next ? around([here, next.B]) : { c: [here.lng, here.lat], r: clamp(d * .7, NEAR, .06) };
                     x.who = st.filter(o => o.there && rad(o.at, here) < .002); if (!x.who.length) x.who = [s];
                 }
             });
@@ -157,7 +158,7 @@
         function text(t) {
             const x = partAt(pos), end = pos >= film.end, who = x.who, s = who[0], day = Math.floor(t + 1e-6);
             const iso = T.start ? new Date(Date.parse(T.start + 'T00:00:00Z') + day * 864e5).toISOString().slice(0, 10) : '';
-            const what = end ? 'Reise zu Ende' : s.m ? `${GO[s.m.mode] || 'Weiter nach'} ${short(s.m.B)}` : short(s.at), icon = end ? 'check' : s.m ? TBLines.ICON[s.m.mode] : 'pin';
+            const what = end ? 'Reise zu Ende' : s.m ? `${GO[s.m.mode] || 'Weiter nach'} ${short(s.m.B)}` : s.last && s.last.stop ? `Umstieg in ${short(s.at)}` : short(s.at), icon = end ? 'check' : s.m ? TBLines.ICON[s.m.mode] : 'pin';
             const when = [iso ? TBPlanner._k.fmt(iso) : '', T.dated && T.days ? `Tag ${clamp(day + 1, 1, T.days + 1)} von ${T.days + 1}` : ''].filter(Boolean).join(' · ');
             const at = T.people.map(p => { const o = state(p, t); return !o.there ? 'später' : o.m ? '→ ' + short(o.m.B) : short(o.at); });
             const key = [what, icon, when, at, run, follow, speed].join('|');

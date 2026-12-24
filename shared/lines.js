@@ -11,7 +11,10 @@
        off   Linie ausgeblendet        on   selbst gezogene Linie (verbindet zwei beliebige Orte)
        via   [[lat, lng], …] Zwischenpunkte des Verlaufs
      places[k].noLine = true   Etappe wird nicht mit Linien verbunden
-     flights[].noMap  = true   Linie dieses Transports aus (Häkchen im Transport, gleicher Schalter wie in der Karte) */
+     flights[].noMap  = true   Linie dieses Transports aus (Häkchen im Transport, gleicher Schalter wie in der Karte)
+
+   Zwischenstopps: Flüge mit flights[].stops laufen über ihre Umstiege (Lage aus airports.js), je Teilstrecke eine eigene Linie. Teilen sich
+   zwei Flüge eine Teilstrecke, liegt sie einmal da. Unbekannter Flughafen = Linie überspringt ihn. Ein von Hand gezogener Verlauf (via) hat Vorrang. */
 (function () {
     'use strict';
     const K = () => window.TBPlanner && TBPlanner._k;
@@ -61,6 +64,37 @@
         return hit ? { lat: hit[1][0], lng: hit[1][1], name: `${hit[1][2]} (${hit[0]})`, home: true } : null;
     }
 
+    /* ---------- Zwischenstopps ---------- */
+    const NEAR_KM = 40;   /* so nah an einer Etappe gilt ein Flughafen als dieser Ort */
+    /* Stopp als { code, city, time }; ältere Einträge sind Text („LIM“, „Madrid“) */
+    const stopOf = s => s && typeof s === 'object' ? s : /^[A-Z]{3}$/.test(String(s || '').trim()) ? { code: String(s).trim() } : { city: String(s || '').trim() };
+    /* Lage eines Zwischenstopps: Flughafen-Code, sonst Name; gibt es den Ort mehrmals, zählt der mit dem kleinsten Umweg */
+    function airport(s, A, B) {
+        const big = window.TBAirports, code = K().endCodes(s).find(c => AIRPORTS[c] || (big && big.get(c)));
+        if (code) { const x = AIRPORTS[code] || big.get(code); return { lat: x[0], lng: x[1], name: `${s.city || x[2] || ''} (${code})`.trim() }; }
+        const home = homeAirport(s); if (home) return { lat: home.lat, lng: home.lng, name: home.name };
+        const way = x => K().km(A, { lat: x[1], lng: x[2] }) + K().km({ lat: x[1], lng: x[2] }, B);
+        const x = big && s.city ? big.named(s.city).sort((a, b) => way(a) - way(b))[0] : null;
+        return x ? { lat: x[1], lng: x[2], name: `${s.city} (${x[0]})` } : null;
+    }
+    /* Umstiege eines Flugs zwischen A und B: { hops: [{ lat, lng, name, time, k?, hop }], miss: [unbekannte] }. Start und Ziel selbst zählen nicht. */
+    function stopovers(f, A, B, P) {
+        const hops = [], miss = [], ends = [...K().endCodes(f.from), ...K().endCodes(f.to)];
+        (Array.isArray(f.stops) ? f.stops : []).map(stopOf).forEach(s => {
+            if (!s.code && !s.city) return;
+            if (s.code && ends.includes(String(s.code).toUpperCase())) return;
+            const x = airport(s, A, B);
+            if (!x) return miss.push(s.city || s.code);
+            /* liegt dort eine Etappe, läuft die Linie durch deren Punkt */
+            const k = Object.keys(P).filter(k => valid(P[k]) && baseKey(k, P) === k).map(k => ({ k, d: K().km(x, P[k]) })).filter(o => o.d < NEAR_KM).sort((a, b) => a.d - b.d)[0];
+            const h = { ...x, ...(k ? { k: k.k, lat: +P[k.k].lat, lng: +P[k.k].lng } : {}), time: s.time || '', hop: true };
+            if ([A, B, hops[hops.length - 1]].some(o => o && K().km(o, h) < NEAR_KM)) return;
+            hops.push(h);
+        });
+        return { hops, miss };
+    }
+    const isFlight = f => (f.mode || 'flight') === 'flight';
+
     /* ---------- Modell ---------- */
     /* Reisende einer Etappe: eigene Angabe, sonst aus dem Tagesplan (ältere Reisen), sonst alle.
        Bewusst niemand (who: []) zählt für Linien wie „alle“, damit die Strecke nicht abreißt. */
@@ -91,7 +125,7 @@
         const linked = stages.filter(g => !g.p.noLine), ids = L.on && K().persons().length ? K().persons().map(K().pkey) : ['*'];
         const chains = new Map(ids.map(id => [id, linked.filter(g => ids[0] === '*' || whoAt(g.k, P).includes(id)).sort((a, b) => a.d0 - b.d0 || a.i - b.i)]));
         const legs = new Map(), idOf = (a, b) => a + '\n' + b;
-        chains.forEach((c, id) => { for (let i = 1; i < c.length; i++) { const q = idOf(c[i - 1].k, c[i].k); if (!legs.has(q)) legs.set(q, { a: c[i - 1], b: c[i], who: [], trs: [] }); legs.get(q).who.push(id); } });
+        chains.forEach((c, id) => { for (let i = 1; i < c.length; i++) { const q = idOf(c[i - 1].k, c[i].k); if (!legs.has(q)) legs.set(q, { a: c[i - 1], b: c[i], who: [], trs: [], whole: [] }); legs.get(q).who.push(id); } });
 
         /* Transporte den Wegen zuordnen */
         const spots = Object.keys(P).filter(k => valid(P[k]) && baseKey(k, P) === k);
@@ -123,7 +157,7 @@
             chains.forEach((c, id) => {
                 if (id !== '*' && !fw.includes(id)) return;
                 const i = c.findIndex(g => g.k === best.a), j = c.findIndex(g => g.k === best.b);
-                if (i >= 0 && j > i && j <= i + 4 && !c.slice(i + 1, j).some(g => g.n)) for (let x = i; x < j; x++) { const t = legs.get(idOf(c[x].k, c[x + 1].k)).trs; if (!t.includes(idx)) t.push(idx); }
+                if (i >= 0 && j > i && j <= i + 4 && !c.slice(i + 1, j).some(g => g.n)) for (let x = i; x < j; x++) { const g = legs.get(idOf(c[x].k, c[x + 1].k)); if (!g.trs.includes(idx)) g.trs.push(idx); if (j === i + 1 && !g.whole.includes(idx)) g.whole.push(idx); }
             });
         });
         /* übrige Transporte: Ort mit bestem Namen (bei Gleichstand nach Datum), Heimat-Flughafen, sonst Etappe der Reisenden an diesem Tag */
@@ -178,14 +212,36 @@
             items.push({ src: 'man', A: { k: baseKey(a, P), ...pick(x) }, B: { k: baseKey(b, P), ...pick(y) }, mode: o.mode || (K().km(x, y) >= 800 ? 'flight' : 'road'), sure: true, legs: [{ a: { k: a }, b: { k: b }, own: o.mode || '', auto: K().km(x, y) >= 800 ? 'flight' : 'road', trs: [] }], trs: [], who: [], off: !!o.off, via: viaOf(o) });
         }));
 
-        /* gleiche Strecke (hin und zurück) = eine Linie; nur Flug und Landweg stehen nebeneinander. Geschätztes folgt Eingetragenem. */
         const lines = [], pt = o => o.lat.toFixed(3) + ',' + o.lng.toFixed(3), pair = x => [pt(x.A), pt(x.B)].sort().join('|');
-        items.sort((x, y) => y.sure - x.sure || x.off - y.off).forEach(x => {
+        /* Zwischenstopps: x.routes = [{ hops, trs, by }], je Flugroute eine (by = Umstiege je Flug mit dessen Uhrzeiten). Ausgeblendete Flüge
+           zählen nur, wenn der Weg keinen sichtbaren hat; ein Flug über mehrere Etappen läuft schon durch deren Punkte. */
+        items.forEach(x => {
+            x.routes = [{ hops: [], trs: x.trs, by: {} }];
+            if (x.mode !== 'flight' || (x.via && x.via.length)) return;
+            const whole = x.src === 'leg' ? x.legs[0].whole : x.trs, all = x.trs.filter(i => isFlight(F[i]) && whole.includes(i)), seen = all.filter(i => !F[i].noMap);
+            const by = new Map();
+            all.forEach(i => { const { hops } = stopovers(F[i], x.A, x.B, P), q = hops.map(pt).join('|'); if (seen.length && !seen.includes(i) && !by.has(q)) return; if (!by.has(q)) by.set(q, { hops, trs: [], by: {} }); const o = by.get(q); o.trs.push(i); o.by[i] = hops; });
+            if (!by.size) return;
+            x.routes = [...by.values()]; x.routes[0].trs.push(...x.trs.filter(i => !all.includes(i)));
+            if (x.src === 'leg') { const l = [x.A, ...x.routes[0].hops, x.B]; x.legs[0].len = l.slice(1).reduce((s, q, i) => s + K().km(l[i], q), 0); }
+        });
+        items.sort((x, y) => y.sure - x.sure || x.off - y.off);
+        /* Geschätztes folgt Eingetragenem, auch über dessen Zwischenstopps */
+        items.filter(x => !x.sure && !(x.via && x.via.length)).forEach(x => {
+            const y = items.find(o => o.sure && pair(o) === pair(x)), h = y ? y.routes[0].hops : [];
+            if (h.length) x.routes = [{ hops: pt(y.A) === pt(x.A) ? h : h.slice().reverse(), trs: x.trs, by: {} }];
+        });
+        const pieces = x => x.routes.flatMap(o => {
+            const l = [x.A, ...o.hops, x.B];
+            return l.slice(1).map((B, i) => ({ ...x, A: l[i], B, trs: o.trs, hop: o.hops.length > 0, home: x.home && [l[i], B].includes(x.home) ? x.home : null }));
+        });
+        /* gleiche Strecke (hin und zurück) = eine Linie; nur Flug und Landweg stehen nebeneinander. Geschätztes folgt Eingetragenem. */
+        items.flatMap(pieces).forEach(x => {
             const g = lines.find(l => pair(l) === pair(x) && (!x.sure || (l.mode === 'flight') === (x.mode === 'flight')));
             if (!g) return lines.push({ ...x, legs: x.legs.slice(), trs: x.trs.slice(), who: x.who.slice() });
-            g.legs.push(...x.legs); x.trs.forEach(i => { if (!g.trs.includes(i)) g.trs.push(i); }); x.who.forEach(i => { if (!g.who.includes(i)) g.who.push(i); });
+            x.legs.forEach(i => { if (!g.legs.includes(i)) g.legs.push(i); }); x.trs.forEach(i => { if (!g.trs.includes(i)) g.trs.push(i); }); x.who.forEach(i => { if (!g.who.includes(i)) g.who.push(i); });
             if (g.off && !x.off) g.mode = x.mode;
-            g.off = g.off && x.off; g.home = g.home || x.home;
+            g.off = g.off && x.off; g.home = g.home || x.home; g.hop = g.hop || x.hop;
             if (!g.via && x.via) g.via = pt(g.A) === pt(x.A) ? x.via : x.via.slice().reverse();
             if (x.src === 'leg') g.src = g.src === 'man' ? 'leg' : g.src;
         });
@@ -239,9 +295,27 @@
             if (o.main) E.els.set(l.id, { line, rail, l });
             if (l.home && !homes.has(l.home.name)) { homes.add(l.home.name); L.circleMarker([l.home.lat, l.home.lng], { radius: 4, color: '#2f3a4a', weight: 2, fillColor: '#ffffff', fillOpacity: 1, className: 'ml-line' }).bindTooltip(K().esc(l.home.name), { direction: 'top' }).addTo(layer); }
         });
+        /* Umstiege: kleiner heller Punkt ohne Nummer mit eigenem Fenster (beim Bearbeiten nur Anzeige) */
+        hopPoints(P).forEach(h => {
+            const at = [h.lat, h.lng];
+            L.circleMarker(at, { radius: 4, color: '#2f3a4a', weight: 2, fillColor: '#ffffff', fillOpacity: 1, className: 'ml-line', interactive: false }).addTo(layer);
+            if (!edit) L.circleMarker(at, { radius: coarse ? 16 : 10, stroke: false, fillColor: '#000', fillOpacity: 0, className: 'ml-hit' }).bindPopup(h.popup, { maxWidth: 280, className: 'ml-pop' }).addTo(layer);
+        });
         return true;
     }
-    const homePoints = P => { const M = K() && H() ? model(P) : { on: false }; return M.on ? M.lines.filter(l => l.home && !l.off).map(l => [l.home.lat, l.home.lng]) : []; };
+    /* Umstiege der sichtbaren Linien, die nicht ohnehin eine Etappe sind: [{ lat, lng, name, popup }] */
+    function hopPoints(P) {
+        const M = K() && H() ? model(P) : { on: false }, F = flights(), out = new Map();
+        if (!M.on) return [];
+        M.lines.filter(l => !l.off).forEach(l => [l.A, l.B].forEach(h => { if (h.hop && !h.k) out.set(h.lat + ',' + h.lng, { lat: h.lat, lng: h.lng, name: h.name, list: new Map() }); }));
+        M.items.filter(x => !x.off).forEach(x => x.routes.forEach(o => o.trs.forEach(i => (o.by[i] || []).forEach(h => { const p = out.get(h.lat + ',' + h.lng); if (p) p.list.set(i, h.time); }))));
+        return [...out.values()].map(p => ({ ...p, popup: () => {
+            const { esc, ic, fmt } = K();
+            return `<b class="ml-t">${ic('plane')}${esc(p.name)}</b><small class="ml-s">Zwischenstopp</small><ul class="ml-rows">${[...p.list].map(([i, t]) => { const f = F[i]; return `<li>${ic('clock')}<span>${esc(t || 'ohne Uhrzeit')}<small>${esc([K().trRoute(f), fmt(f.from.date), names(flightWho(f)), f.planned ? 'offen' : f.info ? 'nur Info' : ''].filter(Boolean).join(' · '))}</small></span></li>`; }).join('')}</ul>`;
+        } }));
+    }
+    /* Punkte außerhalb der Etappen (Heimat-Flughäfen, Umstiege), die der Kartenausschnitt mit zeigen soll */
+    const homePoints = P => { const M = K() && H() ? model(P) : { on: false }; return M.on ? [...M.lines.filter(l => l.home && !l.off).map(l => l.home), ...hopPoints(P)].map(q => [q.lat, q.lng]) : []; };
     /* sichtbare Linien für Globus und Equal Earth (globe.js): Flüge ohne eigenen Verlauf nur mit Start und Ziel, der Bogen entsteht dort */
     function shapes(P) {
         const M = model(P);
@@ -267,14 +341,38 @@
             m.t0 = m.fixed ? a : day + .5; m.t1 = Math.max(m.t0 + .02, m.fixed ? (b == null ? a + dur : Math.min(b, a + 3)) : Math.max(end + .3, day + .5 + dur));
             return m;
         };
+        /* Flug mit Zwischenstopps → je Teilstrecke eine Bewegung, dazwischen Pause (stop). Umstiegszeiten wie eingetragen,
+           sonst (oder wenn sie nicht zwischen Abflug und Ankunft passen) nach Entfernung verteilt. */
+        const split = (m, x, trs) => {
+            const o = x.routes.find(q => trs.some(i => q.by[i])) || x.routes[0], i = trs.find(i => o.by[i]), hops = m.mode !== 'flight' ? [] : i == null ? o.hops : o.by[i];
+            if (!hops.length) return [m];
+            const l = [m.A, ...hops, m.B], cut = [m.t0];
+            const clock = m.fixed && i != null && /^\d\d?:\d\d/.test(F[i].from.time || '') && hops.every(h => (String(h.time).match(/\d\d?:\d\d/g) || []).length === 2);
+            if (clock) hops.forEach(h => h.time.match(/\d\d?:\d\d/g).forEach(c => { const v = cut[cut.length - 1], q = c.split(':'), n = Math.floor(v) + (+q[0] + q[1] / 60) / 24; cut.push(n > v ? n : n + 1); }));
+            if (!clock || cut[cut.length - 1] >= m.t1) {
+                const km = l.slice(1).map((q, n) => K().km(l[n], q)), all = km.reduce((a, b) => a + b, 0), rest = .08, d = m.t1 - m.t0, fly = d * (1 - rest * hops.length);
+                cut.length = 1; hops.forEach((h, n) => { const a = cut[cut.length - 1] + fly * km[n] / all; cut.push(a, a + d * rest); });
+            }
+            cut.push(m.t1);
+            return l.slice(1).map((B, n) => move(l[n], B, m.mode, null, { fixed: m.fixed, t0: cut[2 * n], t1: cut[2 * n + 1], stop: n < hops.length }));
+        };
+        /* eigener Flug der Person, sonst irgendeiner auf diesem Weg; ausgeblendete und „nur Info“ zuletzt */
+        const mine = (trs, id) => { const a = trs.filter(i => flightWho(F[i]).includes(id)), b = a.filter(i => !F[i].noMap && !F[i].info); return b.length ? b : a.length ? a : trs; };
         const byLeg = new Map(), extra = [];
         M.items.forEach(x => {
-            if (x.src === 'leg') { const g = x.legs[0], d = Math.min(g.a.d1, g.b.d0); byLeg.set(g, time(move(x.A, x.B, x.mode, x.via), g.trs, d, g.b.d0)); }
-            else if (x.src === 'tr' && at(F[x.trs[0]].from) != null) extra.push({ who: x.who, m: time(move(x.A, x.B, x.mode), x.trs, null, 0) });
+            if (x.src === 'leg') byLeg.set(x.legs[0], { x, done: new Map() });
+            else if (x.src === 'tr' && at(F[x.trs[0]].from) != null) split(time(move(x.A, x.B, x.mode), x.trs, null, 0), x, x.trs).forEach(m => extra.push({ who: x.who, m }));
         });
+        /* wer denselben Transport nimmt, teilt sich dieselben Bewegungen */
+        const movesOf = (g, id) => {
+            const o = byLeg.get(g); if (!o) return [];
+            const trs = mine(g.trs, id), q = trs.join(), x = o.x;
+            if (!o.done.has(q)) o.done.set(q, split(time(move(x.A, x.B, x.mode, x.via), trs, Math.min(g.a.d1, g.b.d0), g.b.d0), x, trs));
+            return o.done.get(q);
+        };
         /* Reihenfolge der Etappen gilt vor den Uhrzeiten: Wege ohne Zeit rücken vor den nächsten, jeder beginnt nach dem vorigen */
         const own = new Map([...M.chains.keys()].map(id => [id, []]));
-        M.chains.forEach((c, id) => { for (let i = 1; i < c.length; i++) { const g = M.legs.find(x => x.a === c[i - 1] && x.b === c[i]) || M.legs.find(x => x.a.k === c[i - 1].k && x.b.k === c[i].k), m = g && g.who.includes(id) && byLeg.get(g); if (m) own.get(id).push(m); } });
+        M.chains.forEach((c, id) => { for (let i = 1; i < c.length; i++) { const g = M.legs.find(x => x.a === c[i - 1] && x.b === c[i]) || M.legs.find(x => x.a.k === c[i - 1].k && x.b.k === c[i].k), l = g && g.who.includes(id) ? movesOf(g, id) : []; own.get(id).push(...l); } });
         for (let r = 0; r < 4; r++) own.forEach(l => {
             for (let i = l.length - 2; i >= 0; i--) if (!l[i].fixed && l[i].t0 >= l[i + 1].t0) { const d = Math.min(.04, l[i].t1 - l[i].t0); l[i].t0 = l[i + 1].t0 - d - .01; l[i].t1 = l[i].t0 + d; }
             for (let i = 1; i < l.length; i++) {
@@ -312,9 +410,10 @@
     const names = ids => { const ps = K().persons(); return ids.length && ids[0] !== '*' && ids.length < ps.length ? ps.filter(p => ids.includes(K().pkey(p))).map(p => p.name).join(', ') : ''; };
     function info(l, plain) {
         const { esc, ic, fmt, kmText, travelText } = K(), rows = [], done = new Set();
+        const via = f => { const s = (Array.isArray(f.stops) && isFlight(f) ? f.stops : []).map(stopOf).map(x => x.city || x.code).filter(Boolean); return s.length ? 'über ' + s.join(', ') : ''; };
         const row = (i, t, s) => rows.push(`<li>${ic(i)}<span>${esc(t)}<small>${esc(s.filter(Boolean).join(' · '))}</small></span></li>`);
-        const trRow = i => { const f = flights()[i]; if (!f || done.has(i)) return; done.add(i); row(ICON[f.mode || 'flight'], K().trRoute(f) || f.label || 'Transport', [fmt(f.from.date), f.from.time, names(flightWho(f)), f.planned ? 'offen' : f.info ? 'nur Info' : '']); };
-        l.legs.forEach(g => { if (g.trs.length) g.trs.forEach(trRow); else if (g.a.o) row(ICON[g.mode], `${nameOf(g.a.k)} → ${nameOf(g.b.k)}`, [g.a.to ? fmt(g.a.to) : '', g.own ? TXT[g.mode] : g.mode === 'none' ? '' : 'geschätzt', names(g.who)]); });
+        const trRow = i => { const f = flights()[i]; if (!f || done.has(i)) return; done.add(i); row(ICON[f.mode || 'flight'], K().trRoute(f) || f.label || 'Transport', [fmt(f.from.date), f.from.time, via(f), names(flightWho(f)), f.planned ? 'offen' : f.info ? 'nur Info' : '']); };
+        l.legs.forEach(g => { if (g.trs.length) g.trs.filter(i => l.trs.includes(i)).forEach(trRow); else if (g.a.o) row(ICON[g.mode], `${nameOf(g.a.k)} → ${nameOf(g.b.k)}`, [g.a.to ? fmt(g.a.to) : '', g.own ? TXT[g.mode] : g.mode === 'none' ? '' : 'geschätzt', names(g.who)]); });
         l.trs.forEach(trRow);
         const t = l.mode === 'none' ? '' : ` · ${travelText(l.km, l.mode === 'road' ? 'car' : l.mode)}`;
         return `${plain ? '' : `<b class="ml-t">${ic(ICON[l.mode])}${esc(l.A.name)} – ${esc(l.B.name)}</b>`}<small class="ml-s">${esc(TXT[l.mode])} · ${kmText(Math.round(l.km))} Luftlinie${esc(t)}</small>${rows.length ? `<ul class="ml-rows">${rows.join('')}</ul>` : ''}`;
@@ -376,6 +475,9 @@
         if (a === k) return;
         const old = model().lines.find(l => (l.A.k === a && l.B.k === k) || (l.A.k === k && l.B.k === a));
         if (old) return editLine(old);
+        /* Flug mit Zwischenstopps: besteht aus Teilstrecken, das Fenster gilt für den ganzen Weg */
+        const it = model().items.find(x => x.routes.some(o => o.hops.length) && ((x.A.k === a && x.B.k === k) || (x.A.k === k && x.B.k === a)));
+        if (it) return editLine({ ...it, km: (it.legs[0] || {}).len || K().km(it.A, it.B), hop: true });
         const P = places(), x = P[a], y = P[k];
         if (!x || !y) return;
         const km = K().km(x, y), auto = km >= 800 ? 'flight' : 'road';
@@ -404,8 +506,9 @@
     /* Aus-/Einblenden: hängt ein Transport nur an dieser Linie, gilt derselbe Schalter wie im Transport (noMap) */
     function setOff(l, off) {
         const M = model(), only = l.trs.filter(i => !M.legs.some(g => g.trs.includes(i) && !l.legs.some(x => x.a.k === g.a.k && x.b.k === g.b.k)));
-        const more = off ? only : l.trs;
-        patch(l, () => {}, (o, n) => { const t = l.legs[n].trs; if (off && !(t.length && t.every(i => only.includes(i)))) o.off = true; else delete o.off; }, more.length ? ['flights'] : [],
+        /* „nur Info“ bleibt aus, wenn der eigentliche Flug wieder erscheint (er kann über andere Umstiege führen) */
+        const real = l.trs.filter(i => !flights()[i].info), more = off ? only : real.length ? real : l.trs;
+        patch(l, () => {}, (o, n) => { const t = l.legs[n].trs.filter(i => l.trs.includes(i)); if (off && !(t.length && t.every(i => only.includes(i)))) o.off = true; else delete o.off; }, more.length ? ['flights'] : [],
             () => more.forEach(i => { const f = flights()[i]; if (off) f.noMap = true; else delete f.noMap; }));
     }
     const PICK = [['', 'Automatisch', 'route'], ['car', 'Auto', 'car'], ['train', 'Zug', 'train'], ['bus', 'Bus', 'bus'], ['ferry', 'Fähre', 'ship'], ['flight', 'Flug', 'plane'], ['walk', 'Zu Fuß', 'walk'], ['none', 'Weg offen', 'more']];
@@ -420,8 +523,8 @@
             title: isNew ? 'Neue Linie' : `${l.A.name} – ${l.B.name}`,
             body: `<div class="ml-info">${isNew ? `<b>${esc(l.A.name)} – ${esc(l.B.name)}</b><small class="ml-s">Verkehrsmittel wählen, dann erscheint die Linie auf der Karte.</small>` : info(l, true)}</div>
                 ${isNew ? '' : `<button type="button" class="ml-vis" role="switch" aria-checked="${!l.off}"><span><b>Auf der Karte anzeigen</b>${l.trs.length ? '<small>Gilt auch für das Häkchen im Transport</small>' : ''}</span><i></i></button>`}
-                ${own == null ? '<p class="note">Das Verkehrsmittel kommt aus dem Transport.</p>' : `<div class="pl-legpick">${PICK.map(([v, t, i]) => `<button type="button" class="pl-legpick-btn${v === own && !isNew ? ' on' : ''}" data-v="${v}" aria-pressed="${v === own && !isNew}">${ic(i)}<span><b>${t}</b><small>${esc(sub(v))}</small></span>${v === own && !isNew ? ic('check') : ''}</button>`).join('')}</div>`}
-                <div class="ml-acts">${tr}${!isNew && !fromStops && l.legs.length && !l.off ? `<button type="button" class="btn-action" data-shape>${ic('route')}Verlauf anpassen</button>` : ''}${l.src === 'man' ? `<button type="button" class="btn-action danger" data-del>${ic('trash')}Linie löschen</button>` : ''}</div>
+                ${l.hop ? '<p class="note">Flug mit Zwischenstopp: Änderungen gelten für die ganze Strecke. Die Umstiege stehen im Transport.</p>' : ''}${own == null ? '<p class="note">Das Verkehrsmittel kommt aus dem Transport.</p>' : `<div class="pl-legpick">${PICK.map(([v, t, i]) => `<button type="button" class="pl-legpick-btn${v === own && !isNew ? ' on' : ''}" data-v="${v}" aria-pressed="${v === own && !isNew}">${ic(i)}<span><b>${t}</b><small>${esc(sub(v))}</small></span>${v === own && !isNew ? ic('check') : ''}</button>`).join('')}</div>`}
+                <div class="ml-acts">${tr}${!isNew && !fromStops && l.legs.length && !l.off && !l.hop ? `<button type="button" class="btn-action" data-shape>${ic('route')}Verlauf anpassen</button>` : ''}${l.src === 'man' ? `<button type="button" class="btn-action danger" data-del>${ic('trash')}Linie löschen</button>` : ''}</div>
                 ${fromStops ? '<p class="note pl-legpick-note">Gebuchte Transporte trägst du über das „+“ zwischen den Etappen ein.</p>' : ''}`,
             onOpen: f => {
                 f.querySelector('.pl-save').hidden = true;
@@ -466,10 +569,10 @@
     function editLeg(a, b) {
         const M = model(), g = M.legs.find(x => x.a.k === a && x.b.k === b);
         if (!g) return;
-        editLine({ src: 'leg', A: { k: a, name: nameOf(a) }, B: { k: b, name: nameOf(b) }, mode: g.mode, km: g.km, legs: [g], trs: g.trs, who: g.who, off: g.off }, true);
+        editLine({ src: 'leg', A: { k: a, name: nameOf(a) }, B: { k: b, name: nameOf(b) }, mode: g.mode, km: g.len || g.km, legs: [g], trs: g.trs, who: g.who, off: g.off }, true);
     }
     /* Luftlinie aller Wege (jeder Weg einmal, auch wenn mehrere ihn gemeinsam gehen) */
-    const totalKm = P => Math.round(model(P).legs.reduce((s, g) => s + g.km, 0));
+    const totalKm = P => Math.round(model(P).legs.reduce((s, g) => s + (g.len || g.km), 0));
     /* Klartext für das Häkchen im Transport: welche Linie entsteht bzw. warum keine */
     function explain(f, idx) {
         const F = flights().slice(), i = idx != null && idx >= 0 ? idx : F.length, keep = cache;
@@ -477,7 +580,10 @@
         const M = model(places(), F); cache = keep;
         if (!M.on) return '';
         const l = M.lines.find(x => x.trs.includes(i));
-        if (l) { const g = l.legs.filter(x => x.trs.includes(i)), a = g[0] && nameOf(g[0].a.k), b = g[0] && nameOf(g[g.length - 1].b.k); return `Linie: ${g[0] ? `${a} → ${b}` : `${l.A.name} → ${l.B.name}`}`; }
+        if (l) { const g = l.legs.filter(x => x.trs.includes(i)), a = g[0] && nameOf(g[0].a.k), b = g[0] && nameOf(g[g.length - 1].b.k); 
+            const x = M.items.find(o => o.trs.includes(i)), S = x.mode === 'flight' && !(x.via && x.via.length) ? stopovers(F[i], x.A, x.B, places()) : { hops: [], miss: [] };
+            const way = (g[0] ? [a, b] : [x.A.name, x.B.name]); way.splice(1, 0, ...S.hops.map(h => h.name));
+            return `Linie: ${way.join(' → ')}${S.miss.length ? `. Zwischenstopp „${S.miss.join('“, „')}“ nicht gefunden, bitte mit Flughafen-Kürzel eintragen (z. B. IST).` : ''}`; }
         if (M.legs.some(g => g.trs.includes(i))) return 'Start und Ziel liegen zu nah beieinander für eine Linie.';
         const P = places(), un = e => !Object.values(P).some(p => K().endScore(e, p)) && !homeAirport(e), t = e => e.city || e.code || '?';
         const bad = [f.from, f.to].filter(e => e && (e.city || e.code) && un(e)).map(t);
@@ -492,5 +598,5 @@
     /* Etappe gelöscht: Verweise anderer Etappen auf sie entfernen */
     function forget(P, keys) { Object.values(P).forEach(p => { if (p && p.lines) { keys.forEach(k => delete p.lines[k]); if (!Object.keys(p.lines).length) delete p.lines; } }); }
 
-    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, shapes, tour, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, strokes, STYLE, ICON, TXT };
+    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, hopPoints, shapes, tour, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, strokes, STYLE, ICON, TXT };
 })();

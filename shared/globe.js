@@ -7,7 +7,7 @@
    Reine Übersicht: Linien bearbeiten (lines.js) schaltet zurück auf die flache Karte.
 
    TBGlobe.init({ box, points, lines, onView })   box = #map
-     points() → [{ lat, lng, no, color, popup }]            no: Zahl, '' = kleiner Punkt, null = Punkt ohne Nummern
+     points() → [{ lat, lng, no, color, popup, hop }]       no: Zahl, '' = kleiner Punkt, null = Punkt ohne Nummern; hop = Zwischenstopp
      lines()  → [{ pts: [[lat, lng]…], arc, strokes, popup }]   arc = Flug als Bogen, strokes = Striche von TBLines.strokes()
                 (gespeicherte Strecken alter Reisen stattdessen { stroke, weight, dash, offset, alpha } an der Linie selbst)
      tour()   → Ablauf der Reise (TBLines.tour()) oder null; Knopf „Reise abspielen“, gezeichnet von tour.js über TOUR
@@ -194,14 +194,14 @@
             const xy = spot(q);
             if (!xy || xy[0] < -20 || xy[1] < -20 || xy[0] > W + 20 || xy[1] > H + 20) return;
             const big = rank(p) === 0 && !out.some(o => o.r > 6 && Math.hypot(o.x - xy[0], o.y - xy[1]) < 20);
-            out.push({ p, x: xy[0], y: xy[1], r: big ? 11 : rank(p) ? 5.5 : 4.5 });
+            out.push({ p, x: xy[0], y: xy[1], r: big ? 11 : p.hop ? 4 : rank(p) ? 5.5 : 4.5 });
         });
         cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = '700 11px ' + (PAL.v('--font') || 'system-ui, sans-serif');
         /* kleine zuerst, damit sie keine Zahl verdecken */
         out.slice().reverse().sort((a, b) => a.r - b.r).forEach(({ p, x, y, r }) => {
             const cs = parts(p.color), a = 2 * Math.PI / cs.length;
             cs.forEach((c, i) => { cx.beginPath(); cx.moveTo(x, y); cx.arc(x, y, r, i * a - Math.PI / 2, (i + 1) * a - Math.PI / 2); cx.fillStyle = c; cx.fill(); });
-            cx.beginPath(); cx.arc(x, y, r, 0, 2 * Math.PI); cx.strokeStyle = '#fff'; cx.lineWidth = r > 6 ? 2 : 1.5; cx.stroke();
+            cx.beginPath(); cx.arc(x, y, r, 0, 2 * Math.PI); cx.strokeStyle = p.hop ? plain('var(--ml-ink, #2f3a4a)') : '#fff'; cx.lineWidth = r > 6 || p.hop ? 2 : 1.5; cx.stroke();
             if (r > 6) { cx.fillStyle = '#fff'; cx.fillText(String(p.no), x, y + .5); }
         });
         DRAWN.pts = out;
