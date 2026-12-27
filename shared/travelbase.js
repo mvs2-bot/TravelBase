@@ -281,6 +281,21 @@
         try { const l = await rpc('travelbase_trip_summaries', {}, 10000); cacheSet(key, l); return l; }
         catch (e) { return cacheGet(key) || []; }
     }
+    /* offene To-Dos mit Frist bis in 7 Tagen oder überfällig, je Reise: { id: { n, next } } (Hinweis der Übersicht; RLS liefert nur eigene Reisen) */
+    async function todoDeadlines(today) {
+        const session = await getSession();
+        if (!session) return {};
+        const key = 'todo_due_' + session.user.id, lim = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
+        let rows;
+        try {
+            const { data, error } = await withTimeout(sb.from('travelbase_todos').select('trip_id, due_date').eq('done', false).lte('due_date', lim).order('due_date'), 10000);
+            if (error) throw error;
+            cacheSet(key, rows = data || []);
+        } catch (e) { rows = cacheGet(key) || []; }
+        const by = {};
+        rows.forEach(r => { const x = by[r.trip_id] = by[r.trip_id] || { n: 0, next: r.due_date }; x.n++; });
+        return by;
+    }
     function clearCacheKey(prefix) {
         try { Object.keys(localStorage).filter(k => k.startsWith(CACHE + prefix)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
     }
@@ -647,7 +662,7 @@
     }
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
-        hint, appRole, saveSection, saveOwn, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
+        hint, appRole, saveSection, saveOwn, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, todoDeadlines, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
         leaflet, mapSize, mapTiles,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

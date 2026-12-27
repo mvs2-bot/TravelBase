@@ -270,6 +270,23 @@ tr.today-row td:first-child { box-shadow: inset 3px 0 0 var(--p1); }
 .todo-item label span { overflow-wrap: anywhere; hyphens: auto; }
 .todo-item .todo-tag { flex: 0 0 auto; }
 #todoProgress { white-space: nowrap; }
+/* Priorität und Frist unter dem Text („erledigt“ streicht nur den Text durch) */
+.todo-item.done label:has(.todo-txt) { text-decoration: none; }
+.todo-item.done .todo-txt { text-decoration: line-through; }
+.todo-main { display: grid; gap: 3px; min-width: 0; }
+.todo-meta { display: inline-flex; flex-wrap: wrap; gap: 3px 10px; font-size: var(--fs-xs); color: var(--mute); }
+.todo-p, .todo-d { display: inline-flex; align-items: center; gap: 4px; }
+.todo-meta .ic { width: 13px; height: 13px; flex: none; }
+.todo-item:not(.done) :is(.todo-p[data-p="1"], .todo-d.over) { color: var(--danger); font-weight: 600; }
+.todo-item:not(.done) :is(.todo-p[data-p="2"], .todo-d.soon) { color: var(--warn); font-weight: 600; }
+/* Sortieren: Pille mit unsichtbarer Auswahl darüber (16 px, sonst zoomt iOS) */
+.todo-sort { position: relative; }
+.todo-sort select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+@media (max-width: 767.98px) { #todoFilter [data-tf="st"] small { display: none; } #todoFilter > .pk-chips:first-child > .pk-chip { padding: 4px 8px; } }
+.todo-sort.set { border-color: var(--p1); color: var(--p1); }
+.todo-sort:focus-within { outline: 2px solid var(--p1); outline-offset: 1px; }
+.pack-add-form .todo-due { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; font-size: var(--fs-s); color: var(--mute); }
+.pack-add-form .todo-due input { flex: 1; min-width: 0; }
 .todo-item.done label { text-decoration: line-through; color: var(--mute); }
 .todo-item > button { flex: 0 0 auto; border: 0 !important; background: none !important; margin-left: 2px !important; color: var(--mute); padding: 5px; border-radius: 6px; display: inline-grid; place-items: center; }
 .todo-item > button:hover { color: var(--danger); background: var(--hover) !important; }
@@ -2932,5 +2949,11 @@ body:not(.ts-on) .hd-find { display: none; }
     #mapBox .mh h2 { min-width: 0; }
     .tb-out { margin-top: 0; }
 }
-/* Bei den Unterkünften steht der Storno-Hinweis schon im Bereich selbst */
+/* Bei den Unterkünften steht der Storno-Hinweis schon im Bereich selbst, bei den To-Dos die Frist an jeder Zeile */
+body:not(.m-route) #tbTodoWarn:has(~ #todos.on) { display: none; }
+/* Handy-Start: Fristen-Hinweise je eine Zeile (Startseite bleibt knapp), Antippen führt in den Bereich */
+@media (max-width: 767.98px) {
+    body.m-home :is(#tbCancelWarn, #tbTodoWarn) { margin-bottom: 8px; cursor: pointer; }
+    body.m-home :is(#tbCancelWarn, #tbTodoWarn) > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 body:not(.m-route) #tbCancelWarn:has(~ #acc.on) { display: none; }

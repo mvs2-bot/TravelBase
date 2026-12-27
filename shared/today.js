@@ -118,10 +118,10 @@
     let more = false;
     function before() {
         if (!H.canSee) return '';
-        const P = PL(), s = P.openPoints(), pk = window.TBPack && TBPack.progress ? TBPack.progress(H.person) : null;
+        const P = PL(), s = P.openPoints(), pk = window.TBPack && TBPack.progress ? TBPack.progress(H.person) : null, due = H.todosDue ? H.todosDue() : 0;
         const list = [
             ['alert', P.warnings().length, 'Storno-Frist prüfen', 'Storno-Fristen prüfen', 'acc'],
-            ['checkCircle', H.todos().filter(t => !t.done).length, 'To-Do', 'To-Dos', 'todos'],
+            ['checkCircle', H.todos().filter(t => !t.done).length, `To-Do${due ? ' mit naher Frist' : ''}`, `To-Dos${due ? `, ${due} mit naher Frist` : ''}`, 'todos'],
             ['backpack', pk && pk.total ? pk.total - pk.n : 0, 'Gegenstand einpacken', 'Gegenstände einpacken', 'pack'],
             ['bed', s.miss.length + s.stays.length, 'Unterkunft buchen', 'Unterkünfte buchen', 'acc'],
             ['plane', s.trs.length, 'Transport buchen', 'Transporte buchen', 'flights'],

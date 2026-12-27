@@ -775,7 +775,7 @@
         return (list || t.defaults || []).map(({ text, tag, done }) => ({ text, tag, done: !!done }));
     }
     async function loadTodos() {
-        const fetchAll = () => q(TB.sb.from('travelbase_todos').select('id, text, tag, done, sort_order').eq('trip_id', TRIP_ID).order('sort_order').order('created_at'));
+        const fetchAll = () => q(TB.sb.from('travelbase_todos').select(TODO_COLS).eq('trip_id', TRIP_ID).order('sort_order').order('created_at'));
         try {
             let rows = await fetchAll();
             if (!rows.length && canEdit() && await q(TB.sb.rpc('travelbase_seed_todos', { p_trip: TRIP_ID, p_items: localTodoSeed() }))) rows = await fetchAll();
@@ -791,34 +791,126 @@
         document.querySelectorAll('.lists-offline').forEach(el => el.hidden = LISTS_ONLINE);
         renderTodos();
     }
+    /* Priorität (1 hoch · 2 mittel · 3 niedrig, leer = keine) und Frist „zu erledigen bis“ (due_date), beides freiwillig */
+    const TODO_COLS = 'id, text, tag, done, sort_order, priority, due_date', TODO_WARN = 7;
+    const PRIO = { 1: 'Hoch', 2: 'Mittel', 3: 'Niedrig' };
+    const todoDays = t => t.due_date ? dayNum(t.due_date) - dayNum(TODAY) : null;
+    /* over = überfällig · soon = in den nächsten 7 Tagen (wie Storno-Fristen) · '' = später, erledigt oder ohne Frist */
+    const dueState = t => { const d = todoDays(t); return d === null || t.done ? '' : d < 0 ? 'over' : d <= TODO_WARN ? 'soon' : ''; };
+    const dueText = t => { const d = todoDays(t); return d < 0 ? `überfällig seit ${fmtD(t.due_date)}` : d === 0 ? 'heute fällig' : `bis ${fmtD(t.due_date)}${d <= TODO_WARN ? ` · noch ${d} ${d === 1 ? 'Tag' : 'Tage'}` : ''}`; };
+    /* Hinweise: offene To-Dos mit naher oder abgelaufener Frist, dringendste zuerst; nach der Reise zählen Fristen von davor nicht mehr */
+    const todosDue = () => { const m = DATA.meta || {}, end = m.end || m.start || ''; return todoList.filter(t => dueState(t) && !(end && TODAY > end && t.due_date <= end)).sort((a, b) => a.due_date.localeCompare(b.due_date) || (a.priority || 9) - (b.priority || 9)); };
+
+    /* Filter und Sortierung je Reise und Gerät */
+    const TODO_VIEW = `tb_todo_view_${TRIP_SLUG}`, TV0 = { st: '', prio: [], due: [], tag: [], sort: '' };
+    const TODO_ST = { '': 'Alle', open: 'Offen', done: 'Erledigt' };
+    const TODO_SORT = { '': 'Wie angelegt', prio: 'Priorität', due: 'Frist', tag: 'Kategorie', az: 'A–Z' };
+    const TODO_F = {
+        prio: ['Priorität', () => [['1', 'Hoch'], ['2', 'Mittel'], ['3', 'Niedrig'], ['0', 'Ohne']], (t, v) => String(t.priority || 0) === v],
+        due: ['Frist', () => [['over', 'Überfällig'], ['soon', 'Nächste 7 Tage'], ['has', 'Mit Frist'], ['none', 'Ohne Frist']], (t, v) => v === 'has' ? !!t.due_date : v === 'none' ? !t.due_date : dueState(t) === v],
+        tag: ['Kategorie', () => [...new Set(todoTags().map(x => x.label).concat(todoList.map(t => t.tag)))].filter(Boolean).map(l => [l, l]), (t, v) => t.tag === v]
+    };
+    let TV = (() => {
+        let v = null; try { v = JSON.parse(localStorage.getItem(TODO_VIEW)); } catch (e) {}
+        v = Object.assign({}, TV0, v && typeof v === 'object' ? v : {});
+        ['prio', 'due', 'tag'].forEach(k => { if (!Array.isArray(v[k])) v[k] = []; });
+        if (!(v.st in TODO_ST)) v.st = ''; if (!(v.sort in TODO_SORT)) v.sort = '';
+        return v;
+    })(), todoPanel = false;
+    const setTV = patch => { TV = Object.assign({}, TV, patch); try { localStorage.setItem(TODO_VIEW, JSON.stringify(TV)); } catch (e) {} renderTodos(); };
+    const todoStOk = (t, st) => !st || (st === 'done') === !!t.done;
+    const todoOk = t => todoStOk(t, TV.st) && Object.entries(TODO_F).every(([k, f]) => !TV[k].length || TV[k].some(v => f[2](t, v)));
+    /* sortiert stehen Erledigte unten; bei Gleichstand Frist, Priorität, dann wie angelegt */
+    function todoSorted(list) {
+        if (!TV.sort) return list;
+        const tags = todoTags().map(x => x.label), ti = t => { const i = tags.indexOf(t.tag); return i < 0 ? 999 : i; };
+        const by = { prio: (a, b) => (a.priority || 9) - (b.priority || 9), due: (a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'), tag: (a, b) => ti(a) - ti(b) || String(a.tag).localeCompare(String(b.tag), 'de'), az: (a, b) => a.text.replace(/[*_]/g, '').localeCompare(b.text.replace(/[*_]/g, ''), 'de', { numeric: true }) };
+        return list.slice().sort((x, y) => { const a = x.item, b = y.item; return !!a.done - !!b.done || by[TV.sort](a, b) || by.due(a, b) || by.prio(a, b) || x.idx - y.idx; });
+    }
+    /* Leiste unter der Suche: Status · Filter (aufklappbar) · Sortieren; Aussehen wie die Packliste (.pk-…) */
+    function renderTodoFilter(shown) {
+        let box = $('#todoFilter');
+        if (!box) {
+            $('#todoList').insertAdjacentHTML('beforebegin', '<div id="todoFilter" class="pk-filter"></div>');
+            box = $('#todoFilter');
+            box.onclick = e => {
+                const b = e.target.closest('[data-tf]');
+                if (!b) return;
+                const { tf, v } = b.dataset;
+                if (tf === 'panel') { todoPanel = !todoPanel; renderTodos(); }
+                else if (tf === 'reset') { $('#todoSearch').value = ''; setTV({ st: '', prio: [], due: [], tag: [] }); }
+                else if (tf === 'st') setTV({ st: v });
+                else setTV({ [tf]: TV[tf].includes(v) ? TV[tf].filter(x => x !== v) : TV[tf].concat(v) });
+            };
+            box.onchange = e => { if (e.target.id === 'todoSort') setTV({ sort: e.target.value }); };
+        }
+        box.hidden = !todoList.length;
+        const a = document.activeElement, had = a && box.contains(a) ? (a.id ? '#' + a.id : `[data-tf="${a.dataset.tf}"]${a.dataset.v != null ? `[data-v="${CSS.escape(a.dataset.v)}"]` : ''}`) : '';
+        const n = f => todoList.filter(f).length, chip = (k, v, l, on, c) => `<button type="button" class="pk-chip${on ? ' on' : ''}" aria-pressed="${on}" data-tf="${k}" data-v="${esc(v)}">${esc(l)}<small>${c}</small></button>`;
+        const act = Object.keys(TODO_F).flatMap(k => TV[k].map(v => [k, v, ((TODO_F[k][1]().find(x => x[0] === v)) || [v, v])[1]]));
+        const name = (k, l) => k === 'prio' ? `Priorität: ${l}` : l;
+        const panel = () => `<div class="pk-fpanel" id="todoPanel">${Object.entries(TODO_F).map(([k, [lab, opts, ok]]) => {
+            const c = opts().map(([v, l]) => [v, l, n(t => todoStOk(t, TV.st) && ok(t, v))]).filter(x => x[2] || TV[k].includes(x[0]));
+            return c.length ? `<div class="pk-frow"><span class="pk-flab">${lab}</span><div class="pk-chips">${c.map(([v, l, m]) => chip(k, v, l, TV[k].includes(v), m)).join('')}</div></div>` : '';
+        }).join('')}</div>`;
+        box.innerHTML = `<div class="pk-chips">${Object.entries(TODO_ST).map(([v, l]) => chip('st', v, l, TV.st === v, n(t => todoStOk(t, v)))).join('')}
+                <button type="button" class="pk-chip pk-fbtn${todoPanel ? ' open' : ''}" data-tf="panel" aria-expanded="${todoPanel}" aria-controls="todoPanel">${ic('filter')}Filter${act.length ? `<b>${act.length}</b>` : ''}${ic(todoPanel ? 'chevronUp' : 'chevronDown')}</button>
+                <label class="pk-chip todo-sort${TV.sort ? ' set' : ''}">${ic('arrowDown')}<span>${TV.sort ? TODO_SORT[TV.sort] : 'Sortieren'}</span><select id="todoSort" aria-label="To-Dos sortieren">${Object.entries(TODO_SORT).map(([v, l]) => `<option value="${v}"${TV.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+            ${todoPanel ? panel() : act.length ? `<div class="pk-chips pk-active">${act.map(([k, v, l]) => `<button type="button" class="pk-chip on pk-x" data-tf="${k}" data-v="${esc(v)}" aria-label="Filter ${esc(name(k, l))} entfernen">${esc(name(k, l))}${ic('x')}</button>`).join('')}</div>` : ''}
+            ${shown < todoList.length ? `<p class="pk-fnote"><span>${shown} von ${todoList.length} To-Dos</span><button type="button" class="pk-reset" data-tf="reset">Filter zurücksetzen</button></p>` : ''}`;
+        if (had) { const f = box.querySelector(had) || box.querySelector('.pk-fbtn'); if (f) f.focus({ preventScroll: true }); }
+    }
+    /* Fristen-Hinweise stehen direkt unter der Kopfzeile, auch über Handy-Start und Route (die trip-mobile.js dort einfügt) */
+    const topBanner = () => $('.sticky-header') || $('#tbLimited');
+    /* Hinweis oben in der Reise wie bei den Storno-Fristen; Antippen eines To-Dos springt dorthin */
+    function renderTodoBanner() {
+        let el = $('#tbTodoWarn');
+        if (!el) { ($('#tbCancelWarn') || topBanner()).insertAdjacentHTML('afterend', '<div id="tbTodoWarn" class="tb-banner pl-warn" hidden></div>'); el = $('#tbTodoWarn'); el.onclick = e => { const b = e.target.closest('[data-todo]'); if (b) openTodo(b.dataset.todo); else if (document.body.classList.contains('m-home')) openTodo(''); }; }
+        const w = canSee() ? todosDue() : [], plain = s => { const d = document.createElement('div'); d.innerHTML = TB.fmtInline ? TB.fmtInline(s) : esc(s); return d.textContent; };
+        el.hidden = !w.length;
+        el.innerHTML = w.length ? `${ic('alert')}<span><b>To-Do-Frist${w.length > 1 ? 'en' : ''}:</b> ${w.slice(0, 2).map(t => `<button type="button" class="link-inline" data-todo="${esc(t.id)}">${esc(plain(t.text))}</button> – ${esc(dueText(t))}`).join(' · ')}${w.length > 2 ? ` · <button type="button" class="link-inline" data-todo="">+ ${w.length - 2} weitere</button>` : ''}</span>` : '';
+    }
+    /* zu einem To-Do springen (Suche, Hinweis); ohne id nur in den Bereich, nach Frist sortiert */
+    function openTodo(id) {
+        const go = t => { if (!(window.TBTripMobile && TBTripMobile.go && TBTripMobile.go(t))) switchTab(t); };
+        $('#todoSearch').value = '';
+        if (!id) { setTV({ st: 'open', prio: [], due: [], tag: [], sort: 'due' }); go('todos'); return; }
+        const item = todoList.find(t => String(t.id) === String(id));
+        if (item && !todoOk(item)) setTV({ st: '', prio: [], due: [], tag: [] }); else renderTodos();
+        go('todos');
+        const li = document.querySelector(`#todoList [data-id="${CSS.escape(String(id))}"]`);
+        if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('pl-saved'); setTimeout(() => li.classList.remove('pl-saved'), 1600); }
+    }
+    const todoMeta = t => { const s = dueState(t); return (t.priority ? `<span class="todo-p" data-p="${+t.priority}">${ic('flag')}${PRIO[t.priority]}</span>` : '') + (t.due_date ? `<span class="todo-d${s ? ' ' + s : ''}">${ic(s ? 'alert' : 'calendar')}${esc(t.done ? `bis ${fmtD(t.due_date)}` : dueText(t))}</span>` : ''); };
     function renderTodos() {
         const ul = $('#todoList');
         ul.innerHTML = '';
-        let done = 0, shown = 0;
+        const done = todoList.filter(t => t.done).length;
         const term = $('#todoSearch').value.trim().toLowerCase();
-        todoList.forEach((item, idx) => {
-            if (item.done) done++;
-            if (term && !`${item.text} ${item.tag}`.toLowerCase().includes(term)) return;
-            shown++;
+        const rows = todoSorted(todoList.map((item, idx) => ({ item, idx })).filter(({ item }) => todoOk(item) && (!term || `${item.text} ${item.tag}`.toLowerCase().includes(term))));
+        rows.forEach(({ item, idx }) => {
             const li = document.createElement('li');
             li.dataset.id = item.id;
             li.className = 'todo-item sw-row' + (item.done ? ' done' : '');
-            const c = tagColor(item.tag);
-            li.innerHTML = `<label><input type="checkbox" ${item.done ? 'checked' : ''}><span></span></label>
+            const c = tagColor(item.tag), meta = todoMeta(item);
+            li.innerHTML = `<label><input type="checkbox" ${item.done ? 'checked' : ''}><span class="todo-main"><span class="todo-txt"></span>${meta ? `<span class="todo-meta">${meta}</span>` : ''}</span></label>
                 <span class="todo-tag${c ? ' rc' : ''}" ${c ? `style="--c:${c}"` : ''}></span>
                 <span class="sw-acts"><button type="button" class="sw-edit" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>`;
-            if (window.TB && TB.fmtInline) li.querySelector('label span').innerHTML = TB.fmtInline(item.text); else li.querySelector('label span').textContent = item.text;
+            if (window.TB && TB.fmtInline) li.querySelector('.todo-txt').innerHTML = TB.fmtInline(item.text); else li.querySelector('.todo-txt').textContent = item.text;
             li.querySelector('.todo-tag').textContent = item.tag;
             li.querySelector('input').onchange = () => toggleTodo(idx);
             li.querySelector('.sw-edit').onclick = () => editTodo(idx);
             li.querySelector('.sw-del').onclick = () => deleteTodo(idx);
             ul.appendChild(li);
         });
-        $('#todoEmpty').hidden = !(term && todoList.length && !shown);
-        const pct = todoList.length ? Math.round(done / todoList.length * 100) : 0;
+        $('#todoEmpty').textContent = 'Keine passenden To-Dos gefunden.';
+        $('#todoEmpty').hidden = !(todoList.length && !rows.length);
+        safe(() => renderTodoFilter(rows.length));
+        safe(renderTodoBanner);
+        const pct = todoList.length ? Math.round(done / todoList.length * 100) : 0, due = canSee() ? todosDue().length : 0;
         $('#todoProgress').textContent = `${done}/${todoList.length} erledigt (${pct}%)`;
-        /* Fortschritt auch auf der Kachel der Handy-Übersicht */
-        if (window.TBTripMobile && TBTripMobile.setTile && todoList.length) TBTripMobile.setTile('todos', { text: `${done} / ${todoList.length}`, pct });
+        /* Fortschritt auch auf der Kachel der Handy-Übersicht, nahe Fristen gehen vor (wie Storno-Fristen) */
+        if (window.TBTripMobile && TBTripMobile.setTile && todoList.length) TBTripMobile.setTile('todos', { text: due ? `${due}× Frist!` : `${done} / ${todoList.length}`, pct });
     }
     function toggleTodo(idx) {
         const item = todoList[idx];
@@ -831,27 +923,31 @@
         const text = $('#newTodoText').value.trim();
         if (!text) return alert('Bitte Text eingeben!');
         if (!editable()) return;
-        const tag = $('#newTodoTag').value;
+        const tag = $('#newTodoTag').value, pEl = $('#newTodoPrio'), dEl = $('#newTodoDue');
+        const priority = pEl && +pEl.value || null, due_date = dEl && dEl.value || null;
         const sort_order = todoList.reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
         $('#newTodoText').value = '';
+        if (pEl) pEl.value = '';
+        if (dEl) dEl.value = '';
         dbWrite(async () => {
-            const cols = 'id, text, tag, done, sort_order', neu = { trip_id: TRIP_ID, text, tag, done: false, sort_order };
-            const row = OB() ? (await OB().insert(TT, [neu], cols))[0] : await q(TB.sb.from(TT).insert(neu).select(cols).single());
+            const neu = { trip_id: TRIP_ID, text, tag, done: false, sort_order, priority, due_date };
+            const row = OB() ? (await OB().insert(TT, [neu], TODO_COLS))[0] : await q(TB.sb.from(TT).insert(neu).select(TODO_COLS).single());
             todoList.push(row);
             TB.cacheSet(LIST_CACHE, todoList);
             renderTodos();
+            if (!todoOk(row) && TB.hint) TB.hint('Gespeichert – durch den Filter gerade ausgeblendet', 'filter');
         });
     }
-    /* To-Do bearbeiten (Text und Kategorie); auf dem Handy per Wischen nach links */
+    /* To-Do bearbeiten (Text, Kategorie, Priorität, Frist); auf dem Handy per Wischen nach links */
     function editTodo(idx) {
         const item = todoList[idx];
         if (!item || !editable()) return;
-        const save = (text, tag) => {
+        const save = (text, tag, priority = item.priority || null, due_date = item.due_date || null) => {
             text = String(text || '').trim();
             if (!text) return;
-            Object.assign(item, { text, tag });
+            Object.assign(item, { text, tag, priority, due_date });
             renderTodos();
-            dbWrite(() => todoUpdate(item.id, { text, tag }));
+            dbWrite(() => todoUpdate(item.id, { text, tag, priority, due_date }));
         };
         const PL = window.TBPlanner && TBPlanner.ready && TBPlanner.sheet ? TBPlanner : null;
         if (!PL) { const t = prompt('To-Do:', item.text); if (t !== null) save(t, item.tag); return; }
@@ -860,8 +956,9 @@
         const u = PL.ui;
         PL.sheet({
             title: 'To-Do bearbeiten',
-            body: u.field('Aufgabe', u.area('text', item.text, 'rows="2" maxlength="500" required data-fmt')) + u.field('Kategorie', u.sel('tag', item.tag, tags)),
-            done: f => { const t = u.val(f, 'text'); if (!t) { alert('Bitte einen Text eingeben.'); return false; } save(t, u.val(f, 'tag')); }
+            body: u.field('Aufgabe', u.area('text', item.text, 'rows="2" maxlength="500" required data-fmt')) + u.field('Kategorie', u.sel('tag', item.tag, tags))
+                + u.field('Priorität', u.sel('priority', item.priority || '', [['', 'Keine'], ...Object.entries(PRIO)]), 'half') + u.field('Zu erledigen bis', `<input type="date" name="due_date" value="${esc(item.due_date || '')}">`, 'half'),
+            done: f => { const t = u.val(f, 'text'); if (!t) { alert('Bitte einen Text eingeben.'); return false; } save(t, u.val(f, 'tag'), +u.val(f, 'priority') || null, u.val(f, 'due_date') || null); }
         });
     }
     function deleteTodo(idx) {
@@ -1028,7 +1125,7 @@
             today: TODAY, now: localISO(new Date()), maybe: TRIP_MAYBE, canSee: canSee(), person: RES.person || null, meta: () => DATA.meta || {}, persons: () => DATA.persons || [],
             todos: () => DATA.todos ? todoList : [], infos: () => DATA.infos || [], links: () => DATA.links || [], goto, num,
             ideas: (k, el) => { const p = (DATA.places || {})[k]; if (p && window.TBIdeas && TBIdeas.ready) TBIdeas.open(p.name, num(p.name), el); },
-            openTodo: id => { $('#todoSearch').value = ''; renderTodos(); goto('todos'); const li = document.querySelector(`#todoList [data-id="${CSS.escape(String(id))}"]`); if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('pl-saved'); setTimeout(() => li.classList.remove('pl-saved'), 1600); } }
+            openTodo, todosDue: () => todosDue().length, dueText: t => t.due_date ? (t.done ? '' : dueText(t)) : '', prio: t => t.priority ? `Priorität ${PRIO[t.priority].toLowerCase()}` : ''
         };
         if (window.TBToday) TBToday.init(host);
         if (window.TBSearch) TBSearch.init(host);
@@ -1071,12 +1168,13 @@
     function renderCancelBanner() {
         if (!window.TBPlanner || !TBPlanner.ready) return;
         let el = $('#tbCancelWarn');
-        if (!el) { $('#tbLimited').insertAdjacentHTML('afterend', '<div id="tbCancelWarn" class="tb-banner pl-warn" hidden></div>'); el = $('#tbCancelWarn'); }
+        if (!el) { topBanner().insertAdjacentHTML('afterend', '<div id="tbCancelWarn" class="tb-banner pl-warn" hidden></div>'); el = $('#tbCancelWarn'); }
         const w = TBPlanner.warnings().filter(x => x.days >= 0);
         el.hidden = !w.length;
         el.innerHTML = w.length ? `${ic('alert')}<span><b>Storno-Frist${w.length > 1 ? 'en' : ''}:</b> ${w.map(x => `${esc(x.name)} – ${esc(x.text)}`).join(' · ')} <button type="button" class="link-inline" data-goto="acc">Zu den Unterkünften</button></span>` : '';
         const b = el.querySelector('[data-goto]');
         if (b) b.onclick = () => { const x = document.querySelector('.pop-btn[data-t="acc"]'); if (x) x.click(); document.body.classList.remove('m-home'); };
+        el.onclick = e => { if (b && e.target !== b && document.body.classList.contains('m-home')) b.click(); };
     }
     /* Nach jeder Änderung: Anzeige aus RAW neu ableiten und alles neu zeichnen, aktiver Bereich bleibt */
     /* Ideen aus dem Ideenspeicher erscheinen im Ablauf */

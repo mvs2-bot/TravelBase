@@ -152,7 +152,9 @@
             </div>
             <div class="pack-add-form">
                 <input type="text" id="newTodoText" placeholder="Neuer To-Do Punkt..." data-fmt>
-                <select id="newTodoTag"></select>
+                <select id="newTodoTag" aria-label="Kategorie"></select>
+                <select id="newTodoPrio" aria-label="Priorität"><option value="">Priorität: keine</option><option value="1">Priorität: hoch</option><option value="2">Priorität: mittel</option><option value="3">Priorität: niedrig</option></select>
+                <label class="todo-due">Bis <input type="date" id="newTodoDue" aria-label="Zu erledigen bis"></label>
                 <button class="f on" id="addTodoBtn" type="button"><svg class="ic"><use href="#i-plus"></use></svg>Hinzufügen</button>
             </div>
             <ul class="todo-list" id="todoList"></ul>

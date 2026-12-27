@@ -28,7 +28,7 @@
         });
         if (P && P.searchItems) out.push(...P.searchItems());
         if (window.TBIdeas && TBIdeas.ready && TBIdeas.all) TBIdeas.all().forEach(a => out.push({ type: 'ideas', icon: TBIdeas.kindIcon(a.kind), title: a.title, sub: [a.location_name, a.area, a.done ? 'erledigt' : ''].filter(Boolean).join(' · '), text: [a.note, TBIdeas.kindLabel(a.kind), a.cost_info].join(' '), go: () => TBIdeas.open(a.location_name, H.num(a.location_name)) }));
-        H.todos().forEach(t => out.push({ type: 'todos', icon: t.done ? 'checkCircle' : 'check', title: strip(t.text), sub: [t.tag, t.done ? 'erledigt' : 'offen'].filter(Boolean).join(' · '), go: () => H.openTodo(t.id) }));
+        H.todos().forEach(t => out.push({ type: 'todos', icon: t.done ? 'checkCircle' : 'check', title: strip(t.text), sub: [t.tag, H.prio ? H.prio(t) : '', H.dueText ? H.dueText(t) : '', t.done ? 'erledigt' : 'offen'].filter(Boolean).join(' · '), go: () => H.openTodo(t.id) }));
         H.infos().forEach(x => out.push({ type: 'misc', icon: 'info', title: strip(x.title || x.text).slice(0, 90), sub: x.title ? strip(x.text).slice(0, 90) : 'Info', text: [x.title, x.text].join(' '), go: () => H.goto('misc') }));
         H.links().forEach(l => { const u = window.TB && TB.safeUrl ? TB.safeUrl(l.url) : ''; if (u) out.push({ type: 'misc', icon: 'link', title: strip(l.label) || u, sub: 'Link', go: () => window.open(u, '_blank', 'noopener') }); });
         if (window.TBBudget && TBBudget.ready && TBBudget.list) TBBudget.list().forEach(r => out.push({ type: 'budget', icon: 'wallet', title: strip(r.title), sub: r.sub, text: r.note, go: () => { H.goto('budget'); TBBudget.show(r.id); } }));

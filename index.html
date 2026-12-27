@@ -469,6 +469,7 @@
     <section id="viewLoggedIn" hidden>
         <div class="li-main">
             <div id="cancelHint" class="banner danger" hidden></div>
+            <div id="todoHint" class="banner danger" hidden></div>
             <div id="statusNote" class="msg" role="status" hidden></div>
             <div class="li-tools">
                 <!-- Ansicht Kacheln/Liste (ab 768 px), gemerkt in localStorage['tb_home_view'] -->
@@ -926,7 +927,8 @@
             + (t.tentative ? '<span class="chip maybe">Vielleicht</span>' : '')
             + (r && r.stops ? `<span class="chip soft">${tbIcon('pin')}${r.stops} ${r.stops === 1 ? 'Stopp' : 'Stopps'}</span>` : '')
             + (stays ? `<span class="chip soft">${tbIcon('bed')}${r.stays_booked}/${stays} gebucht</span>` : '')
-            + (r && r.cancel_warn ? `<span class="chip warn">${tbIcon('alert')}Storno-Frist ${fmtDM(r.next_cancel)}</span>` : '');
+            + (r && r.cancel_warn ? `<span class="chip warn">${tbIcon('alert')}Storno-Frist ${fmtDM(r.next_cancel)}</span>` : '')
+            + (r && r.todo && !t.st.past ? todoChip(r.todo) : '');
         $('#tPeopleBox').hidden = !people.length;
         $('#tPeople').innerHTML = people.map(p => `<li><span>${tbIcon(PEOPLE_ICON[p.role] || 'person')}${esc(p.name)}<small>${esc(PEOPLE_LABEL[p.role] || p.role)}</small></span></li>`).join('');
         const acts = [`<li><a href="${tripUrl(t.slug)}">${tbIcon('chevronRight')}Reise öffnen</a></li>`,
@@ -1036,11 +1038,13 @@
         $('#doneDlg').showModal();
     }
 
+    const todoChip = d => `<span class="chip warn">${tbIcon('alert')}To-Do-Frist ${fmtDM(d.next)}</span>`;
     /* Kennzahlen je Reise (Stopps, Unterkünfte, Storno-Fristen) + Vergleich der Varianten */
     async function renderSummaries(list) {
-        const rows = await TB.tripSummaries();
+        const [rows, due] = await Promise.all([TB.tripSummaries(), TB.todoDeadlines ? TB.todoDeadlines(todayISO) : {}]);
         if (!rows.length) return;
         const by = Object.fromEntries(rows.map(r => [r.trip_id, r]));
+        rows.forEach(r => { r.todo = due[r.trip_id]; });
         SUMS = by;
         const nights = t => t.start_date ? dayNum(t.end_date || t.start_date) - dayNum(t.start_date) + 1 : (by[t.id] || {}).plan_days || 0;
         document.querySelectorAll('[data-sum]').forEach(el => {
@@ -1050,12 +1054,17 @@
             const stays = r.stays_booked + r.stays_open + (r.stays_missing || 0);
             const facts = [r.stops ? `${r.stops} ${r.stops === 1 ? 'Stopp' : 'Stopps'}` : '', stays ? `${r.stays_booked}/${stays} Unterkünfte gebucht` : ''].filter(Boolean);
             el.innerHTML = (facts.length ? `<span>${facts.join('&nbsp;· ')}</span>` : '')
-                + (r.cancel_warn ? `<span class="chip warn">${tbIcon('alert')}Storno-Frist ${fmtDM(r.next_cancel)}</span>` : '');
+                + (r.cancel_warn ? `<span class="chip warn">${tbIcon('alert')}Storno-Frist ${fmtDM(r.next_cancel)}</span>` : '')
+                + (r.todo ? todoChip(r.todo) : '');
         });
         /* Hinweis oben: Storno-Fristen in den nächsten 7 Tagen (oder abgelaufen) */
         const warn = list.filter(t => !t.st.past && (by[t.id] || {}).cancel_warn);
         $('#cancelHint').hidden = !warn.length;
         $('#cancelHint').innerHTML = warn.length ? `${tbIcon('alert')}<span><b>Storno-Fristen prüfen:</b> ${warn.map(t => `<a href="${tripUrl(t.slug, '#acc')}">${esc(t.title)}</a> bis ${fmtDM(by[t.id].next_cancel)}`).join(' · ')}</span>` : '';
+        /* ebenso offene To-Dos, deren Frist in den nächsten 7 Tagen endet oder abgelaufen ist */
+        const todo = list.filter(t => !t.st.past && (by[t.id] || {}).todo);
+        $('#todoHint').hidden = !todo.length;
+        $('#todoHint').innerHTML = todo.length ? `${tbIcon('alert')}<span><b>To-Do-Fristen:</b> ${todo.map(t => { const d = by[t.id].todo; return `<a href="${tripUrl(t.slug, '#todos')}">${esc(t.title)}</a> ${d.n > 1 ? `${d.n} To-Dos, das erste ` : ''}${d.next < todayISO ? 'überfällig seit' : 'bis'} ${fmtDM(d.next)}`; }).join(' · ')}</span>` : '';
         /* Varianten-Gruppen: Original + alle Kopien (variant_of), sobald eine davon „Vielleicht“ ist */
         const groups = {};
         list.filter(t => !t.st.past).forEach(t => { const k = t.variant_of || t.id; (groups[k] = groups[k] || []).push(t); });
