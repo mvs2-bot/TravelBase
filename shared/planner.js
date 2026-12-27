@@ -1418,8 +1418,8 @@
         const whoOf = g => H.placeWho ? H.placeWho(g.k) : Array.isArray(g.p.who) ? g.p.who : ps.map(pkey);
         return ps.map(x => {
             const key = pkey(x), on = L.list.filter(g => g.from && whoOf(g).includes(key)).sort((a, b) => a.from.localeCompare(b.from));
-            /* Transporte (flights mit Datum) dieser Person: Reisetage, dürfen Aufenthalte anderer überlappen */
-            const trs = (raw().flights || []).map((f, i) => ({ f, i })).filter(({ f }) => f && f.from && ISO.test(f.from.date || '') && (!Array.isArray(f.who) || !f.who.length || f.who.some(w => w === x.name || w === key)))
+            /* Transporte (flights mit Datum) dieser Person: Reisetage, dürfen Aufenthalte anderer überlappen; „nur zur Info“ ohne Reisende zählt für niemanden */
+            const trs = (raw().flights || []).map((f, i) => ({ f, i })).filter(({ f }) => f && f.from && ISO.test(f.from.date || '') && !(f.info && !(Array.isArray(f.who) && f.who.length)) && (!Array.isArray(f.who) || !f.who.length || f.who.some(w => w === x.name || w === key)))
                 .sort((a, b) => (a.f.from.date + (a.f.from.time || '')).localeCompare(b.f.from.date + (b.f.from.time || '')));
             if (!on.length && !trs.length) return null;
             const days = new Map(), put = (iso, v) => { if (v === 'fl' || !days.has(iso)) days.set(iso, v); };

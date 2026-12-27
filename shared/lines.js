@@ -598,5 +598,5 @@
     /* Etappe gelöscht: Verweise anderer Etappen auf sie entfernen */
     function forget(P, keys) { Object.values(P).forEach(p => { if (p && p.lines) { keys.forEach(k => delete p.lines[k]); if (!Object.keys(p.lines).length) delete p.lines; } }); }
 
-    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, hopPoints, shapes, tour, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, strokes, STYLE, ICON, TXT };
+    window.TBLines = { model, reset: () => { cache = null; }, draw, homePoints, hopPoints, shapes, path, tour, legend, mountUi, point, editing: () => E.on, picked: () => E.from, nexts, editLeg, totalKm, explain, hasOff, unhide, forget, strokes, STYLE, ICON, TXT };
 })();

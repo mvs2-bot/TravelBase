@@ -929,7 +929,8 @@
             + (r && r.cancel_warn ? `<span class="chip warn">${tbIcon('alert')}Storno-Frist ${fmtDM(r.next_cancel)}</span>` : '');
         $('#tPeopleBox').hidden = !people.length;
         $('#tPeople').innerHTML = people.map(p => `<li><span>${tbIcon(PEOPLE_ICON[p.role] || 'person')}${esc(p.name)}<small>${esc(PEOPLE_LABEL[p.role] || p.role)}</small></span></li>`).join('');
-        const acts = [`<li><a href="${tripUrl(t.slug)}">${tbIcon('chevronRight')}Reise öffnen</a></li>`];
+        const acts = [`<li><a href="${tripUrl(t.slug)}">${tbIcon('chevronRight')}Reise öffnen</a></li>`,
+            `<li><a href="${tripUrl(t.slug, '#export')}">${tbIcon('printer')}Als A4-Seite exportieren</a></li>`];
         if ((t.tentative || t.date_flexible) && t.role === 'admin' && !t.st.past) acts.push(`<li><button type="button" data-a="date">${tbIcon('calendar')}${t.start_date ? 'Startdatum ändern' : 'Startdatum wählen'}</button></li>`);
         if (APP_ADMIN && TB.setTripFlags) acts.push(`<li><button type="button" data-a="edit">${tbIcon('pencil')}Name &amp; Länder ändern</button></li>`);
         if (APP_ADMIN && !t.st.past && !t.archived) acts.push(`<li><button type="button" data-a="clone">${tbIcon('copy')}Variante klonen</button></li>`);

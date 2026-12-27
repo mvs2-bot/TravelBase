@@ -1033,6 +1033,18 @@
         if (window.TBToday) TBToday.init(host);
         if (window.TBSearch) TBSearch.init(host);
     }
+    /* Reise als A4-Seite (trip-export.js, erst bei Bedarf geladen): Knöpfe [data-export], Link aus der Übersicht #export */
+    function openExport(b) {
+        const go = () => window.TBTripExport && TBTripExport.open({ title: (DATA.meta || {}).title || (RES.trip || {}).title || 'Reise', slug: TRIP_SLUG, lines: () => GLOBE.lines, hint: (t, i) => TB.hint && TB.hint(t, i) });
+        if (window.TBTripExport) return go();
+        const sc = document.createElement('script');
+        if (b) b.disabled = true;
+        sc.src = '../shared/trip-export.js';
+        sc.onload = () => { if (b) b.disabled = false; go(); };
+        sc.onerror = () => { if (b) b.disabled = false; sc.remove(); if (TB.hint) TB.hint('Konnte nicht geladen werden – offline?', 'alert'); };
+        document.head.appendChild(sc);
+    }
+    document.addEventListener('click', e => { const b = e.target.closest('[data-export]'); if (b && DATA) openExport(b); });
     function initPack() {
         if (window.TBPack && canSee() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, persons: () => DATA.persons || [],
             /* Admins wählen, wer eine Packliste hat (packPeople, fehlt = alle Reisenden) */
@@ -1154,6 +1166,8 @@
         safe(initBudget);
         safe(initPack);
         safe(initToday);
+        const wantExport = location.hash === '#export';
+        if (wantExport) history.replaceState(history.state, '', location.pathname + location.search);
         tabFromHash();
         /* Hash-Wechsel (Link auf #bereich, Zurück/Vor im Browser): aus der Route heraus muss die Route-Ansicht weg,
            sonst bleibt sie über dem neuen Bereich liegen */
@@ -1163,6 +1177,7 @@
             tabFromHash();
         });
         safe(mobileData);
+        if (wantExport) safe(openExport);
     });
     if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));
 })();

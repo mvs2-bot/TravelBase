@@ -21,6 +21,8 @@
         ['topojson-client@3.1.0/dist/topojson-client.min.js', 'sha384-Ukv1p/xTma6P4/2bY5KzWBw+ydSpXmhCMtyciIQVDJ1RmOxtCYNMF1uXT9T63H67']
     ];
     const LOW = ['world-atlas@2.0.2/countries-110m.json', 'sha384-yOCJ+8ShBm8UDqtAVtAvxTDDf4gXo5edxl/YG0FmVC5OTmqVLl7utuVGBDEeZWHf'];
+    /* nur für den A4-Export kleiner Reisegebiete (trip-export.js) */
+    const FINEST = ['world-atlas@2.0.2/countries-10m.json', 'sha384-86ydyMoiGgbfzePhviVUQRxGHBRgX2NsExlwHhu3xjVY3WAu5/KICCdwX96EkGyU'];
     const FINE = ['world-atlas@2.0.2/countries-50m.json', 'sha384-Aw4s9pX1PTPntIYkZ/qV9IYiF5Gv8eTl6Dd/TT56zfO1Wwd+owFwYUuuXNUMrWkc'];
     const VIEWS = [['map', 'Karte'], ['globe', 'Globus'], ['equal', 'Equal Earth']], KEY = 'tb_map_view', MAX = 40, SPHERE = { type: 'Sphere' };
     const ic = n => window.tbIcon ? tbIcon(n) : '';
@@ -43,9 +45,10 @@
         s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); };
         document.head.appendChild(s);
     });
-    const shapes = ([src, sri]) => fetch(CDN + src, { integrity: sri }).then(r => { if (!r.ok) throw new Error(src); return r.json(); }).then(w => ({
+    const outlines = ([src, sri]) => fetch(CDN + src, { integrity: sri }).then(r => { if (!r.ok) throw new Error(src); return r.json(); }).then(w => ({
         land: topojson.feature(w, w.objects.land), borders: topojson.mesh(w, w.objects.countries, (a, b) => a !== b), grid: d3.geoGraticule10()
-    })).then(TBEarth.prepare);
+    }));
+    const shapes = file => outlines(file).then(TBEarth.prepare);
     function load() {
         if (!libsP) {
             const job = Promise.all(LIBS.map(script)).then(() => shapes(LOW)).then(x => { low = x; });
@@ -413,5 +416,7 @@
         const io = new IntersectionObserver(l => { if (!l.some(x => x.isIntersecting)) return; io.disconnect(); if (view === 'map' && !(window.TBLines && TBLines.editing())) show(last); });
         io.observe(O.box);
     }
-    window.TBGlobe = { init, show, view: () => view, refresh: () => { playBtn(); if (playing()) TOUR.reload(); if (view !== 'map') { closePop(); paint(); } } };
+    /* Umrisse als GeoJSON für den A4-Export (d3 ist danach geladen) */
+    const atlas = finest => { const job = load().then(() => outlines(finest ? FINEST : FINE)); return window.TB && TB.withTimeout ? TB.withTimeout(job, 20000) : job; };
+    window.TBGlobe = { init, show, atlas, view: () => view, refresh: () => { playBtn(); if (playing()) TOUR.reload(); if (view !== 'map') { closePop(); paint(); } } };
 })();

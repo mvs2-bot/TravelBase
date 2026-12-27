@@ -163,7 +163,10 @@
             ${main ? `<button type="button" class="m-main" data-open="stops">
                 <span class="m-bx">${main.icon}</span><b>${esc(main.label)}</b>${main.value ? `<small>${esc(main.value)}</small>` : ''}${ic('chevronRight')}
             </button>` : ''}
-            ${GROUPS.map(([g, name]) => list(g, name)).join('')}`;
+            ${GROUPS.map(([g, name]) => list(g, name)).join('')}
+            <div class="m-list m-exp"><button type="button" class="m-li" data-export>
+                <span class="m-bx" style="background:#8e8e93">${ic('printer')}</span><span class="m-lt">Als A4-Seite exportieren</span>${ic('chevronRight')}
+            </button></div>`;
         home.querySelectorAll('[data-open]').forEach(b => b.onclick = () => open(b.dataset.open));
         const stops = data.route || [];
         /* „05.01.–08.01. · 3 Nächte“: Nächte als Chip direkt am Namen, Zeitraum darunter */

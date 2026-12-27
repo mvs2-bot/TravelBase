@@ -459,6 +459,27 @@ button.pc-pop-row:hover { background: var(--hover); }
 .pe-sec { margin: 14px 2px 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--mute); }
 .pe-prev { border: 1px solid var(--line); border-radius: var(--radius-s); overflow: auto; max-height: 46vh; background: var(--well); }
 .pe-prev svg { display: block; width: 100%; height: auto; }
+/* Reise als A4-Seite (shared/trip-export.js): Vorschau oben, ab 900 px links neben der Auswahl */
+.te-prev { text-align: center; }
+.te-sheet { height: 44vh; }
+.te-sheet svg { height: 100%; width: auto; max-width: 100%; border-radius: 3px; box-shadow: 0 1px 8px rgba(0, 0, 0, .22); }
+.te-sheet svg { cursor: zoom-in; }
+.te-sheet.zoom { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.te-sheet.zoom svg { width: max(760px, 160%); height: auto; max-width: none; cursor: zoom-out; border-radius: 0; box-shadow: none; }
+.m-exp { margin-top: 14px; }
+@media (max-width: 767.98px) { .pl-form:has(.te-grid) .pl-cancel { display: none; } }
+.te-info { display: block; min-height: 1.4em; margin-top: 8px; font-size: var(--fs-xs); color: var(--warn); }
+.te-parts { display: grid; grid-template-columns: 1fr 1fr; }
+.pe-people.te-parts label { padding: 9px 10px; gap: 6px; font-size: var(--fs-s); border-bottom: 1px solid var(--line); }
+.te-parts label:nth-child(odd):not(:last-child) { border-right: 1px solid var(--line); }
+.pe-people.te-parts label:last-child, .pe-people.te-parts label:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+@media (pointer: coarse) { .te-set .pe-seg label, .te-set .pe-people label { display: flex; align-items: center; min-height: 44px; box-sizing: border-box; } .te-set .pe-seg label { justify-content: center; } }
+@media (min-width: 900px) {
+    .te-grid { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 22px; align-items: start; }
+    .te-prev { position: sticky; top: 0; }
+    .te-sheet { height: min(66vh, 860px); }
+    .te-set .pe-sec:first-child { margin-top: 0; }
+}
 .pe-prev.tall svg { width: auto; max-width: 100%; margin: 0 auto; max-height: none; }
 
 /* ==========================================================================
