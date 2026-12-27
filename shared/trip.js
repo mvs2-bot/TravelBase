@@ -792,7 +792,7 @@
         renderTodos();
     }
     /* Priorität (1 hoch · 2 mittel · 3 niedrig, leer = keine) und Frist „zu erledigen bis“ (due_date), beides freiwillig */
-    const TODO_COLS = 'id, text, tag, done, sort_order, priority, due_date', TODO_WARN = 7;
+    const TODO_COLS = 'id, text, tag, done, sort_order, priority, due_date, created_by, created_at, updated_by, updated_at', TODO_WARN = 7;
     const PRIO = { 1: 'Hoch', 2: 'Mittel', 3: 'Niedrig' };
     const todoDays = t => t.due_date ? dayNum(t.due_date) - dayNum(TODAY) : null;
     /* over = überfällig · soon = in den nächsten 7 Tagen (wie Storno-Fristen) · '' = später, erledigt oder ohne Frist */
@@ -881,7 +881,7 @@
         const li = document.querySelector(`#todoList [data-id="${CSS.escape(String(id))}"]`);
         if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('pl-saved'); setTimeout(() => li.classList.remove('pl-saved'), 1600); }
     }
-    const todoMeta = t => { const s = dueState(t); return (t.priority ? `<span class="todo-p" data-p="${+t.priority}">${ic('flag')}${PRIO[t.priority]}</span>` : '') + (t.due_date ? `<span class="todo-d${s ? ' ' + s : ''}">${ic(s ? 'alert' : 'calendar')}${esc(t.done ? `bis ${fmtD(t.due_date)}` : dueText(t))}</span>` : ''); };
+    const todoMeta = t => { const s = dueState(t); return (t.priority ? `<span class="todo-p" data-p="${+t.priority}">${ic('flag')}${PRIO[t.priority]}</span>` : '') + (t.due_date ? `<span class="todo-d${s ? ' ' + s : ''}">${ic(s ? 'alert' : 'calendar')}${esc(t.done ? `bis ${fmtD(t.due_date)}` : dueText(t))}</span>` : '') + (TB.byline ? TB.byline(t) : ''); };
     function renderTodos() {
         const ul = $('#todoList');
         ul.innerHTML = '';
@@ -916,6 +916,7 @@
         const item = todoList[idx];
         if (!editable()) { renderTodos(); return; }
         item.done = !item.done;
+        if (TB.touched) TB.touched(item);
         renderTodos();
         dbWrite(() => todoUpdate(item.id, { done: item.done }));
     }
@@ -946,6 +947,7 @@
             text = String(text || '').trim();
             if (!text) return;
             Object.assign(item, { text, tag, priority, due_date });
+            if (TB.touched) TB.touched(item);
             renderTodos();
             dbWrite(() => todoUpdate(item.id, { text, tag, priority, due_date }));
         };
@@ -957,7 +959,7 @@
         PL.sheet({
             title: 'To-Do bearbeiten',
             body: u.field('Aufgabe', u.area('text', item.text, 'rows="2" maxlength="500" required data-fmt')) + u.field('Kategorie', u.sel('tag', item.tag, tags))
-                + u.field('Priorität', u.sel('priority', item.priority || '', [['', 'Keine'], ...Object.entries(PRIO)]), 'half') + u.field('Zu erledigen bis', `<input type="date" name="due_date" value="${esc(item.due_date || '')}">`, 'half'),
+                + u.field('Priorität', u.sel('priority', item.priority || '', [['', 'Keine'], ...Object.entries(PRIO)]), 'half') + u.field('Zu erledigen bis', `<input type="date" name="due_date" value="${esc(item.due_date || '')}">`, 'half') + (TB.bylineFull ? TB.bylineFull(item) : ''),
             done: f => { const t = u.val(f, 'text'); if (!t) { alert('Bitte einen Text eingeben.'); return false; } save(t, u.val(f, 'tag'), +u.val(f, 'priority') || null, u.val(f, 'due_date') || null); }
         });
     }
@@ -977,6 +979,7 @@
         $('#newTodoText').onkeydown = e => { if (e.key === 'Enter') addTodo(); };
         $('#todoSearch').oninput = renderTodos;
         if (window.TBOutbox) TBOutbox.onSent(loadTodos);
+        document.addEventListener('tb:authors', renderTodos);
         loadTodos();
     }
 
@@ -1250,6 +1253,7 @@
         }
         /* offline gemachte Einträge übertragen (outbox.js) */
         if (window.TBOutbox && canSee()) TBOutbox.init({ uid: RES.userId });
+        if (TB.loadAuthors && canSee()) TB.loadAuthors(TRIP_ID, RES.userId);
         await ensurePlanner();
         await ensureBudget();
         safe(initPlanner);

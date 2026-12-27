@@ -454,6 +454,41 @@
         hintT = setTimeout(() => hintEl.classList.remove('show'), 1800);
     }
 
+    /* ---------- Wer hat welchen Eintrag wann gemacht (To-Dos, Ideen, Ausgaben) ----------
+       Die Datenbank setzt created_by/created_at und updated_by/updated_at selbst (Trigger travelbase_stamp_entry), hier nur Anzeige.
+       Namen: RPC travelbase_entry_authors (nicht für Gäste); fehlt sie oder der Name, bleibt die Angabe leer (z. B. importierte Einträge). */
+    const authors = { uid: null, names: {} };
+    async function loadAuthors(tripId, uid) {
+        const key = `authors_${uid}_${tripId}`, set = names => { authors.names = names; document.dispatchEvent(new CustomEvent('tb:authors')); };
+        Object.assign(authors, { uid, names: cacheGet(key) || {} });
+        try {
+            const names = Object.fromEntries(check(await withTimeout(sb.rpc('travelbase_entry_authors', { p_trip: tripId }), 10000)).map(x => [x.id, x.name]));
+            cacheSet(key, names);
+            if (JSON.stringify(names) !== JSON.stringify(authors.names)) set(names);
+        } catch (e) { if (!isNetErr(e)) console.warn('Namen zu den Einträgen', e); }
+    }
+    const byEsc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    const byDate = (iso, full) => {
+        const d = new Date(iso), p = n => String(n).padStart(2, '0');
+        return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${full || d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() : ''} (${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]})${full ? `, ${p(d.getHours())}:${p(d.getMinutes())}\u00a0Uhr` : ''}`;
+    };
+    /* klein in der Liste: „Ines · 27.12. (So)“ */
+    function byline(x) {
+        const n = x && x.created_at && authors.names[x.created_by];
+        return n ? `<span class="tb-by" title="Eingetragen von ${byEsc(n)} am ${byDate(x.created_at, true)}">${window.tbIcon ? tbIcon('person') : ''}<span>${byEsc(n)} · ${byDate(x.created_at)}</span></span>` : '';
+    }
+    /* ausführlich im Formular; „Zuletzt geändert“ nur bei anderer Person oder mehr als einer Minute Abstand */
+    function bylineFull(x) {
+        if (!x) return '';
+        const n = authors.names[x.created_by], m = authors.names[x.updated_by];
+        const line = (t, who, at) => `<span>${t} <b>${byEsc(who)}</b> am ${byDate(at, true)}</span>`;
+        const out = (n && x.created_at ? line('Eingetragen von', n, x.created_at) : '')
+            + (m && x.updated_at && (x.updated_by !== x.created_by || Date.parse(x.updated_at) - Date.parse(x.created_at) > 60000) ? line('Zuletzt geändert von', m, x.updated_at) : '');
+        return out ? `<p class="tb-by-full">${out}</p>` : '';
+    }
+    /* eigene Änderung sofort in der Anzeige nachziehen (gespeichert wird der Stempel vom Server) */
+    const touched = x => { if (x && authors.uid) Object.assign(x, { updated_by: authors.uid, updated_at: new Date().toISOString() }); return x; };
+
     /* ---------- Listen der Reiseseite (Ideenspeicher): Gegend, Schalter, Ziehen ---------- */
     /* Schalter je Gerät (localStorage '1'/'0'); def = Vorgabe, wenn nichts gespeichert ist */
     const pref = (key, def) => { try { const v = localStorage.getItem(key); if (v != null) return v === '1'; } catch (e) {} return def; };
@@ -663,6 +698,6 @@
 
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
         hint, appRole, saveSection, saveOwn, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, todoDeadlines, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
-        leaflet, mapSize, mapTiles,
+        leaflet, mapSize, mapTiles, loadAuthors, byline, bylineFull, touched,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

@@ -33,7 +33,7 @@
     const DEF_COL = { flights: '#5856d6', accommodation: '#c2410c', transport: '#0e7490', activities: '#d97706', food: '#db2777', visa_other: '#6b7280' };
     const CURS = ['EUR', 'USD', 'THB', 'LKR', 'PEN', 'CLP', 'BOB', 'ARS', 'COP', 'MXN', 'GTQ', 'CRC', 'GBP', 'CHF', 'NOK', 'SEK', 'DKK', 'ISK', 'CZK', 'HUF', 'JPY', 'VND', 'IDR', 'AUD', 'NZD'];
     const SYM = { '€': 'EUR', 'EURO': 'EUR', '$': 'USD', 'US$': 'USD', '฿': 'THB', '£': 'GBP', 'S/': 'PEN', 'S/.': 'PEN', 'RS': 'LKR', 'LKR': 'LKR', 'FR.': 'CHF' };
-    const FIELDS = 'id, title, category, amount, currency, exchange_rate_eur, paid_by, split_with, expense_date, is_planned, linked_ref, note, created_at, created_by';
+    const FIELDS = 'id, title, category, amount, currency, exchange_rate_eur, paid_by, split_with, expense_date, is_planned, linked_ref, note, created_at, created_by, updated_at, updated_by';
     const q = async p => { const { data, error } = await TB.withTimeout(p, 12000); if (error) throw error; return data; };
 
     let H = null, rows = [], online = false, state = 'load', errMsg = '', root = null;
@@ -572,7 +572,7 @@
                    ${u.field('Währung', `<input name="currency" value="${esc(x.currency || 'EUR')}" list="bdCurList" maxlength="3" autocapitalize="characters" class="pl-short"><datalist id="bdCurList">${curList.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`)}</div>`
                 + `<div class="pl-row bd-rate-row">${u.field('Kurs: 1 <span class="bd-cur">' + esc(x.currency || 'EUR') + '</span> = … EUR', u.inp('rate', String(x.exchange_rate_eur ?? 1).replace('.', ','), 'inputmode="decimal"'))}<output class="bd-conv"></output><small class="bd-fx"></small></div>`
                 + split
-                + u.field('Notiz', u.area('note', x.note || '', 'maxlength="2000"')),
+                + u.field('Notiz', u.area('note', x.note || '', 'maxlength="2000"')) + (isNew || !TB.bylineFull ? '' : TB.bylineFull(r)),
             onOpen: f => {
                 const conv = () => {
                     const cur = curCode(f.elements.currency.value || 'EUR'), a = num(f.elements.amount.value), rate = num(f.elements.rate.value);
@@ -652,7 +652,7 @@
                 if (!editable()) return false;
                 return write(async () => {
                     if (isNew) rows.push(...(OB() ? await OB().insert(XT, [{ ...payload, trip_id: H.tripId }], FIELDS) : await q(TB.sb.from(XT).insert({ ...payload, trip_id: H.tripId }).select(FIELDS))));
-                    else if (OB()) { await OB().update(XT, r.id, payload); Object.assign(r, payload); }
+                    else if (OB()) { await OB().update(XT, r.id, payload); Object.assign(r, payload); if (TB.touched) TB.touched(r); }
                     else Object.assign(r, await q(TB.sb.from(XT).update(payload).eq('id', r.id).select(FIELDS).single()));
                 });
             }

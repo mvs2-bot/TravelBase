@@ -17,7 +17,7 @@
     'use strict';
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ic = n => window.tbIcon ? tbIcon(n) : '';
-    const BASE = 'id, location_name, kind, title, note, url, done, sort_order, area, created_by';
+    const BASE = 'id, location_name, kind, title, note, url, done, sort_order, area, created_by, created_at, updated_by, updated_at';
     const EXT = ', duration, cost_info, planned_day, tags';
     /* Kategorien mit Unterkategorien (Schlüssel werden gespeichert, Texte nur angezeigt); neue Unterkategorie = Eintrag ergänzen */
     const CATS = [
@@ -56,6 +56,7 @@
     const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
     const forLoc = name => list.filter(a => a.location_name === name);
     const safeUrl = u => window.TB && TB.safeUrl ? TB.safeUrl(u) : (/^https?:\/\//i.test(u || '') ? u : '');
+    const touch = a => TB.touched ? TB.touched(a) : a;
     const visible = a => (!filter.cat || a.kind === filter.cat) && (!filter.sub || (a.tags || []).includes(filter.sub)) && !(filter.hideDone && a.done);
     const nIdeas = n => `${n} ${n === 1 ? 'Idee' : 'Ideen'}`;
 
@@ -146,6 +147,7 @@
                 ${ext ? '<small class="note idea-drop" hidden></small>' : ''}
                 <div class="idea-note-row"><textarea name="note" rows="8" placeholder="Notiz (optional)" maxlength="2000" data-fmt aria-label="Notiz">${esc(a && a.note)}</textarea></div>
                 <input type="text" inputmode="url" name="url" placeholder="Link (optional)" maxlength="1000" value="${esc(a && a.url)}" aria-label="Link">
+                ${a && TB.bylineFull ? TB.bylineFull(a) : ''}
                 <div class="idea-btns"><button class="f on" type="submit">${ic('check')}Speichern</button>
                 <button class="f" type="button" data-idea="cancel">Abbrechen</button></div>
             </form>`;
@@ -161,7 +163,8 @@
             const meta = [
                 a.duration ? `<span class="act-m">${ic('clock')}${esc(a.duration)}</span>` : '',
                 a.cost_info ? `<span class="act-m">${ic('wallet')}${esc(a.cost_info)}</span>` : '',
-                d ? `<span class="act-m act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : ''
+                d ? `<span class="act-m act-day">${ic('calendar')}Im Ablauf: ${esc(d)}</span>` : '',
+                TB.byline ? TB.byline(a) : ''
             ].filter(Boolean).join('');
             return `<li class="todo-item act-item${own(a) ? " sw-row" : ""}${a.done ? ' done' : ''}" data-id="${esc(a.id)}" data-cat="${esc(k)}">
                 ${trav ? '' : `<button type="button" class="tb-handle" data-list="ideas" aria-label="Verschieben: ${esc(a.title)} (Pfeiltasten oder ziehen)" title="Ziehen zum Verschieben">${ic('grip')}</button>`}
@@ -321,6 +324,7 @@
         if (a && act !== 'plan' && !own(a)) { if (act === 'done') b.checked = !b.checked; return; }
         if (act === 'done' && a) {
             a.done = b.checked;
+            touch(a);
             write(() => dbUpdate(a.id, { done: a.done }));
         } else if (act === 'plan' && a) { editing = { loc, pick: a.id }; render(); }
         else if (act === 'move' && a) { editing = { loc, move: a.id }; render(); const s = box.querySelector('.act-move select'); if (s) s.focus(); }
@@ -394,6 +398,7 @@
         /* Etappen-Tag ohne Eintrag: der Planer legt ihn an und gibt die echte Referenz zurück */
         const real = typeof got === 'string' ? got : ref;
         a.planned_day = real;
+        touch(a);
         write(() => dbUpdate(a.id, { planned_day: real }));
     }
     /* Idee zu einer anderen Etappe: verschieben (location_name ändern) oder kopieren (neuer Eintrag ohne erledigt/Ablauf-Tag), jeweils ans Ende */
@@ -403,7 +408,7 @@
         editing = null;
         const sort_order = forLoc(to).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
         if (op === 'copy') {
-            const { id, done, planned_day, created_by, created_at, ...rest } = a;
+            const { id, done, planned_day, created_by, created_at, updated_by, updated_at, ...rest } = a;
             write(async () => list.push(await dbInsert({ ...rest, trip_id: tripId, location_name: to, sort_order })));
         } else {
             Object.assign(a, { location_name: to, sort_order });
@@ -429,7 +434,7 @@
         const id = f.dataset.id;
         editing = null;
         if (id) {
-            Object.assign(list.find(x => x.id === id), fields);
+            touch(Object.assign(list.find(x => x.id === id), fields));
             write(() => dbUpdate(id, fields));
         } else {
             const sort_order = forLoc(loc).reduce((m, x) => Math.max(m, x.sort_order || 0), -1) + 1;
@@ -626,6 +631,7 @@
         render();
         load();
         if (window.TBOutbox) TBOutbox.onSent(() => { if (!editing) load(); });
+        document.addEventListener('tb:authors', () => { if (!editing) render(); });
     }
 
     /* neue Idee anlegen (Konfigurator im Ablauf); gibt den Eintrag zurück oder null */
