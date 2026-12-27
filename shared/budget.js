@@ -262,7 +262,7 @@
         const list = visible('day'), b = dayBuckets(list);
         if (!b.length) { el.innerHTML = '<p class="note">Noch keine Ausgaben mit Datum.</p>'; return; }
         const W = Math.max(240, el.clientWidth), h = big ? (fitH || (W < 600 ? Math.max(260, Math.round(window.innerHeight * .55)) : Math.max(240, (el.clientHeight || 420) - 52))) : W < 500 ? 190 : 230;
-        const vals = b.map(x => sum(x.rows)), max = Math.max(1, ...vals);
+        const vals = b.map(x => sum(x.rows)), max = Math.max(4, ...vals); /* mind. 4 €, sonst stünde an der Achse mehrfach „1 €“ */
         const nice = [1, 2, 2.5, 5, 10].map(m => m * 10 ** Math.floor(Math.log10(max / 4))).find(s => max / s <= 4.5) || max / 4;
         const top = Math.ceil(max / nice) * nice, ticks = []; for (let v = 0; v <= top + .001; v += nice) ticks.push(v);
         const P = { l: Math.max(...ticks.map(v => short(v).length)) * 6.4 + 10, r: 6, t: big ? 20 : 8, b: 22 }, iw = W - P.l - P.r, ih = h - P.t - P.b, bw = iw / b.length;
@@ -440,7 +440,7 @@
                 ${kpi(filt.person ? `Anteil ${esc(pName(filt.person))}` : 'Gesamt', esc(money(tot)), `${list.length} ${list.length === 1 ? 'Ausgabe' : 'Ausgaben'}`, 'main')}
                 ${kpi(filt.person ? 'Erledigt' : 'Bezahlt', esc(money(paid)), '', 'ok')}
                 ${kpi(filt.person ? 'Noch offen' : 'Geplant', esc(money(tot - paid)), '', 'warn')}
-                ${start ? kpi('Ø pro Reisetag', esc(money(sum(inTrip) / nDays(start, end))), `${nDays(start, end)} Tage`) : ''}
+                ${start ? kpi('Ø pro Reisetag', esc(money(sum(inTrip) / nDays(start, end))), `${nDays(start, end)} ${nDays(start, end) === 1 ? 'Tag' : 'Tage'}`) : ''}
                 ${topDay ? kpi('Teuerster Tag', esc(money(topDay[1])), esc(fmtD(topDay[0]))) : ''}
             </div>${tot ? `<div class="bd-bar bd-bar-lg" role="img" aria-label="${esc(`${Math.round(paid / tot * 100)} % bezahlt`)}"><i class="bd-bar-paid" style="width:${pct(paid, tot)}%"></i><i class="bd-bar-plan" style="width:${pct(tot - paid, tot)}%"></i></div>` : ''}`;
         const pSettle = filt.person ? st.filter(x => x.from === filt.person || x.to === filt.person) : [];

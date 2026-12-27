@@ -1038,10 +1038,10 @@
                 p.rows.forEach(r => { if (!r.from) return; for (let d = dayNum(r.from); d <= dayNum(r.to || r.from) && d - dayNum(r.from) < 400; d++) seen.add(new Date(d * 864e5).toISOString().slice(0, 10)); });
                 n += PLd.legDays().filter(v => !seen.has(v.iso)).length;
             }
-            tiles[p.id] = { text: `${n} Tage` };
+            tiles[p.id] = { text: `${n} ${n === 1 ? 'Tag' : 'Tage'}` };
         });
         if ((DATA.persons || []).length) tiles.cal = { text: `${DATA.persons.length} ${DATA.persons.length === 1 ? 'Person' : 'Personen'}` };
-        if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? 'Einträge' : 'Flüge'}` };
+        if ((DATA.flights || []).length) tiles.flights = { text: `${DATA.flights.length} ${DATA.flights.some(f => f.mode && f.mode !== 'flight') ? (DATA.flights.length === 1 ? 'Eintrag' : 'Einträge') : DATA.flights.length === 1 ? 'Flug' : 'Flüge'}` };
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.otherStats && SECTIONS.some(x => x.id === 'others')) {
             const o = TBPlanner.otherStats();
             tiles.others = { text: o.total ? `${o.booked}/${o.total} gebucht` : 'Noch leer' };
@@ -1053,7 +1053,7 @@
         if (window.TBPlanner && TBPlanner.ready && TBPlanner.legs) {
             /* alte Reisen ohne Nummern: alle Orte zählen */
             const g = TBPlanner.legs(RAW.places || {}), n = Object.values(P).filter(p => TBPlanner._k.hasNo(p, P)).length || Object.values(P).filter(p => p && !(p.same && P[p.same])).length;
-            tiles.stops = { text: g.on ? `${n} Stopps · ${g.total} ${g.total === 1 ? 'Nacht' : 'Nächte'}` : n ? `${n} Stopps` : 'Noch leer' };
+            tiles.stops = { text: g.on ? `${n} ${n === 1 ? 'Stopp' : 'Stopps'} · ${g.total} ${g.total === 1 ? 'Nacht' : 'Nächte'}` : n ? `${n} ${n === 1 ? 'Stopp' : 'Stopps'}` : 'Noch leer' };
         }
         if (DATA.climate) tiles.climate = { text: (n => `${n} ${n === 1 ? 'Ort' : 'Orte'}`)((Array.isArray(DATA.climate) ? DATA.climate : DATA.climate.rows || []).length) };
         if ((DATA.infos || []).length) tiles.misc = { text: `${DATA.infos.length} ${DATA.infos.length === 1 ? 'Hinweis' : 'Hinweise'}` };

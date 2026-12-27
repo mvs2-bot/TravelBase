@@ -487,7 +487,8 @@
                 <div data-iloc=""></div></div>`;
             modal.onclick = e => { if (e.target === modal || e.target.closest('.act-dot')) close(); };
             let t0 = null;
-            modal.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+            /* Wischen schließt nicht, wenn es auf einer Zeile (zeigt dort Bearbeiten/Löschen) oder in einem Eingabefeld beginnt */
+            modal.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = e.touches.length === 1 && !e.target.closest('.sw-row, input, textarea, select') ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
             modal.addEventListener('touchend', e => {
                 const t = e.changedTouches[0];
                 if (t0 && Math.abs(t.clientX - t0.x) > 70 && Math.abs(t.clientX - t0.x) > 2 * Math.abs(t.clientY - t0.y)) close();

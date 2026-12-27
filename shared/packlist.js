@@ -101,7 +101,7 @@
                 const rows = await q(TB.sb.from('travelbase_packlist_items').select('trip_id, person').in('trip_id', trips.map(t => t.id)).range(0, 9999));
                 const n = {}; rows.forEach(r => { const k = r.trip_id + '|' + r.person; n[k] = (n[k] || 0) + 1; });
                 opts = Object.entries(n).map(([k, c]) => { const [tid, p] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)], t = trips.find(x => x.id === tid) || {};
-                    return { k, tid, p, t, c, label: `${t.title || t.slug} · ${p.charAt(0).toUpperCase() + p.slice(1)} (${c} Gegenstände)` }; })
+                    return { k, tid, p, t, c, label: `${t.title || t.slug} · ${p.charAt(0).toUpperCase() + p.slice(1)} (${c} ${c === 1 ? 'Gegenstand' : 'Gegenstände'})` }; })
                     .sort((a, b) => String(b.t.start_date || '').localeCompare(String(a.t.start_date || '')) || a.label.localeCompare(b.label));
             }
         } catch (e) { alert('⚠️ Reisen konnten nicht geladen werden: ' + TB.errorText(e)); return; }
@@ -117,7 +117,7 @@
                 try {
                     const n = await q(TB.sb.rpc('travelbase_copy_packlist', { p_source_trip_id: o.tid, p_target_trip_id: tripId, p_person: o.p, p_target_person: person }));
                     if (onDone) await onDone(n);
-                    alert(n ? `${n} Gegenstände übernommen.` : 'Alle Gegenstände sind schon in der Liste.');
+                    alert(n ? `${n} ${n === 1 ? 'Gegenstand' : 'Gegenstände'} übernommen.` : 'Alle Gegenstände sind schon in der Liste.');
                 } catch (e) { alert('⚠️ Import fehlgeschlagen: ' + TB.errorText(e)); return false; }
             }
         });
@@ -839,7 +839,7 @@
         else if (a === 'catsort') { CS = b.dataset.v === 'abc' ? 'abc' : 'w'; try { localStorage.setItem('tb_pack_catsort', CS); } catch (x) { /* Speicher gesperrt */ } render(); }
         else if (a === 'av') { AV = b.dataset.v; try { localStorage.setItem(AK, AV); } catch (x) { /* Speicher gesperrt */ } render(); }
         else if (a === 'qty') { if (it) update(it, { qty: Math.max(1, (+it.qty || 1) + +b.dataset.d) }); }
-        else if (a === 'edit') { if (it && !swOpen) editItem(it); }
+        else if (a === 'edit') { if (it && (!swOpen || b.closest('.sw-acts'))) editItem(it); }
         else if (a === 'del') { if (it) remove([it]); }
         else if (a === 'sel') { if (it) toggleSel([it]); }
         else if (a === 'sel-on') { if (editable()) { SEL = new Set(); QA = null; render(); } }

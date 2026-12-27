@@ -403,6 +403,9 @@
         });
     }
 
+    /* App verlassen, bevor die Wartezeit um ist: Nächte sofort speichern */
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !busy) { clearTimeout(nTimer); flushNights(); } });
+
     /* „+“ zwischen den Etappen ein-/ausblenden (je Gerät gemerkt) */
     const INS_KEY = 'tb_stops_ins';
     const insOn = () => { try { return localStorage.getItem(INS_KEY) !== '0'; } catch (e) { return true; } };
@@ -678,9 +681,10 @@
     function travelText(k, mode) {
         if (!mode && k >= 800) mode = 'flight';
         const h = mode === 'flight' ? k / 750 + .4 : mode === 'ferry' ? k * 1.2 / 30 : mode === 'walk' ? k * 1.25 / 4 : k * 1.3 / 60;
-        if (h < 1) return `ca. ${Math.max(10, Math.round(h * 6) * 10)} min`;
-        const hh = Math.floor(h), mm = Math.round((h - hh) * 6) * 10;
-        return `ca. ${hh} h${mm && hh < 10 ? ` ${mm === 60 ? '' : mm + ' min'}` : ''}`.trim();
+        /* auf 10 Minuten runden, dann teilen (sonst würde aus 1 h 57 min „1 h“) */
+        const t = Math.max(1, Math.round(h * 6)) * 10, hh = Math.floor(t / 60), mm = t % 60;
+        if (!hh) return `ca. ${t} min`;
+        return `ca. ${hh < 10 ? hh : Math.round(t / 60)} h${mm && hh < 10 ? ` ${mm} min` : ''}`;
     }
     /* ---------- Etappe öffnen: Zeitraum, Nächte, Notizen, Unterkünfte, Transporte ---------- */
     let detailK = null;
@@ -849,8 +853,8 @@
         const p = byPerson(k), name = String(p ? p.name || pkey(p) : k);
         return `<span class="pl-by" style="--c:${esc(color(p && p.color, 'var(--mute)'))}" title="Gebucht von ${esc(name)}" role="img" aria-label="Gebucht von ${esc(name)}">${esc(name.trim().charAt(0).toUpperCase())}</span>`;
     }
-    const byField = cur => isTrav() ? field('Gebucht von', `<input type="text" value="${esc((byPerson(cur || H.person) || {}).name || cur || H.person || '')}" disabled><small class="note">Neue Einträge trägst du als „gebucht von dir“ ein; ändern kannst du deine Einträge und Unterkünfte an deinen Etappen.</small>`) : persons().length ? field('Gebucht von', sel('by', cur || '', [['', '– keine Angabe –'], ...persons().map(x => [pkey(x), x.name || pkey(x)]), ...(cur && !byPerson(cur) ? [[cur, cur]] : [])])) : '';
-    const bySave = (f, o) => { if (isTrav()) { if (H.person && !o.by) o.by = H.person; return; } if (f.elements.by) setOpt(o, 'by', val(f, 'by')); };
+    const byField = (cur, isNew) => isTrav() ? field('Gebucht von', `<input type="text" value="${esc((byPerson(cur || (isNew ? H.person : '')) || {}).name || cur || (isNew ? H.person : '') || '– keine Angabe –')}" disabled><small class="note">Neue Einträge trägst du als „gebucht von dir“ ein; ändern kannst du deine Einträge und Unterkünfte an deinen Etappen.</small>`) : persons().length ? field('Gebucht von', sel('by', cur || '', [['', '– keine Angabe –'], ...persons().map(x => [pkey(x), x.name || pkey(x)]), ...(cur && !byPerson(cur) ? [[cur, cur]] : [])])) : '';
+    const bySave = (f, o, isNew) => { if (isTrav()) { if (H.person && isNew) o.by = H.person; return; } if (f.elements.by) setOpt(o, 'by', val(f, 'by')); };
     /* Reisezeitraum (nur Admins): Beginn (und optional ein festes Ende). Die Vorlage kann das Setzen übernehmen
        (Vielleicht-Reise mit gewähltem Startdatum → H.setStart), sonst steht es in meta.start / meta.end. */
     /* gespeicherte UTC-Zeit → Wert für <input type="datetime-local"> (Ortszeit des Geräts) */
@@ -924,10 +928,15 @@
                         return { ...old, key, name: x.name, color: x.color };
                     });
                 const keys = new Set(out.map(x => x.key));
-                commit(['persons', 'places'], () => {
+                /* Transporte merken Mitreisende über den Namen: bei Umbenennen mitziehen, Entfernte streichen (niemand mehr übrig = Eintrag bleibt, sonst hieße es „alle“) */
+                const now = new Map(persons().map(o => [o.name, (out.find(x => x.key === pkey(o)) || {}).name || '']));
+                const whoOf = f => { const w = f.who.map(n => now.has(n) ? now.get(n) : n).filter(Boolean); return w.length ? w : f.who; };
+                const moved = flights().some(f => f && Array.isArray(f.who) && whoOf(f).join('|') !== f.who.join('|'));
+                commit(moved ? ['persons', 'places', 'flights'] : ['persons', 'places'], () => {
+                    if (moved) raw().flights.forEach(f => { if (f && Array.isArray(f.who)) f.who = whoOf(f); });
                     if (out.length) raw().persons = out; else delete raw().persons;
                     /* entfernte Personen auch aus den Stopps nehmen */
-                    Object.values(raw().places || {}).forEach(p => { if (Array.isArray(p.who)) { p.who = p.who.filter(k => keys.has(k)); if (!p.who.length || p.who.length === keys.size) delete p.who; } });
+                    Object.values(raw().places || {}).forEach(p => { if (Array.isArray(p.who) && p.who.length) { p.who = p.who.filter(k => keys.has(k)); if (!p.who.length || p.who.length === keys.size) delete p.who; } });
                 });
             }
         });
@@ -1920,7 +1929,7 @@
                     ${field('Status', sel('status', S.status(s), [['open', 'Noch offen'], ['booked', 'Gebucht'], ['none', 'Keine nötig (z. B. Nachtfahrt)']]))}
                     ${field('Buchungscode', inp('code', s.code, 'maxlength="80" autocomplete="off"'))}
                 </div>
-                ${byField(s.by)}
+                ${byField(s.by, isNew)}
                 <div class="pl-row">
                     ${field('Kostenlos stornierbar bis', `<input type="date" name="cancel_until" value="${esc(s.cancel_until || '')}">`)}
                     <label class="pl-check"><input type="checkbox" name="cancel_checked"${s.cancel_checked ? ' checked' : ''}><span>Frist erledigt / geprüft (keine Warnung mehr)</span></label>
@@ -1976,7 +1985,7 @@
                     const newStatus = val(f, 'status');
                     if (o.status !== newStatus) delete o.statusText;
                     o.status = newStatus;
-                    setOpt(o, 'hotel', val(f, 'hotel')); setOpt(o, 'code', val(f, 'code')); bySave(f, o);
+                    setOpt(o, 'hotel', val(f, 'hotel')); setOpt(o, 'code', val(f, 'code')); bySave(f, o, isNew);
                     setOpt(o, 'cancel_until', val(f, 'cancel_until'));
                     if (f.elements.cancel_checked.checked) o.cancel_checked = true; else delete o.cancel_checked;
                     if (price) o.price = +price; else delete o.price;
@@ -2103,7 +2112,7 @@
                     ${field('Buchungscode', inp('booking', f.booking, 'maxlength="80" autocomplete="off"'))}
                     ${field('Status', sel('planned', f.info ? '2' : f.planned ? '1' : '0', [['0', 'Gebucht'], ['1', 'Geplant / noch offen'], ['2', 'Nur zur Info (bucht jemand anderes)']]))}
                 </div>
-                ${byField(f.by)}
+                ${byField(f.by, isNew)}
                 <div class="pl-row">
                     ${field('Preis', inp('price', f.price_value ?? '', 'inputmode="decimal"'))}
                     ${field('Währung', inp('currency', f.currency || '€', 'maxlength="4" class="pl-short"'))}
@@ -2156,7 +2165,7 @@
                     if (stv === '1') o.planned = true; else delete o.planned;
                     if (stv === '2') o.info = true; else delete o.info;
                     if (fm.elements.onMap.checked) delete o.noMap; else o.noMap = true;
-                    bySave(fm, o);
+                    bySave(fm, o, isNew);
                     const F = raw().flights = raw().flights || [];
                     if (isNew) F.push(o); else if (legacy) F[idx] = o;
                     if (again) TBLines.unhide(o);
@@ -2236,7 +2245,7 @@
                     ${field('Status', sel('status', ostat(o), [['booked', 'Gebucht'], ['open', 'Noch offen']]))}
                     ${field('Buchungscode', inp('code', o.code, 'maxlength="80" autocomplete="off"'))}
                 </div>
-                ${byField(o.by)}
+                ${byField(o.by, isNew)}
                 <div class="pl-row">
                     ${field('Preis', inp('price', o.price ?? '', 'inputmode="decimal" placeholder="z. B. 45"'))}
                     ${field('Währung', inp('currency', o.currency || '€', 'maxlength="4" class="pl-short"'))}
@@ -2265,7 +2274,7 @@
                     ['date', 'time', 'place', 'code', 'cancel_until', 'url', 'note'].forEach(k => setOpt(x, k, val(f, k)));
                     if (f.elements.cancel_checked.checked) x.cancel_checked = true; else delete x.cancel_checked;
                     if (price) { x.price = +price; x.currency = val(f, 'currency') || '€'; } else { delete x.price; delete x.currency; }
-                    bySave(f, x);
+                    bySave(f, x, isNew);
                     if (isNew) (raw().others = others().slice()).push(x);
                 });
             }
@@ -2754,15 +2763,18 @@
             go, day: `data-day-plan="${esc(planId)}" data-day-iso="${esc(iso)}"`, gap, empty, open: nI
         };
     }
+    /* Mitreisend: eigene Einträge, Unterkünfte an ihren Etappen und Notizen ihrer Tage bearbeiten, sonst zum Bereich */
+    function mayOpen(o, d) {
+        if (!isTrav()) return true;
+        const st = o === 'stay' ? ((groups().find(x => x.id === d.g) || {}).list || [])[+d.i] : null;
+        return o === 'stay' ? mineSt(st) : o === 'miss' ? placeMine(d.k) : o === 'tr' ? mine(flights()[+d.i]) : o === 'ot' ? mine(others()[+d.i]) : o === 'note' ? canDay(d.iso) : o === 'idea';
+    }
     /* Pille im Ablauf antippen: Eintrag bearbeiten (wer darf) bzw. zum Bereich */
     function abOpen(b) {
         const d = b.dataset, o = d.o;
         const tab = () => { const t = { stay: 'acc', acc: 'acc', miss: 'acc', tr: 'flights', ot: 'others', idea: 'ideas' }[o]; return t && goTab(t); };
-        /* Mitreisend: eigene Einträge, Unterkünfte an ihren Etappen und Notizen ihrer Tage bearbeiten, sonst zum Bereich */
         if (isTrav() && editable()) {
-            const st = o === 'stay' ? ((groups().find(x => x.id === d.g) || {}).list || [])[+d.i] : null;
-            const ok = o === 'stay' ? mineSt(st) : o === 'miss' ? placeMine(d.k) : o === 'tr' ? mine(flights()[+d.i]) : o === 'ot' ? mine(others()[+d.i]) : o === 'note' ? canDay(d.iso) : o === 'idea';
-            if (!ok) return tab();
+            if (!mayOpen(o, d)) return tab();
         } else if (!canEdit()) return tab();
         if (o === 'stay') return editStation(d.g, +d.i);
         if (o === 'acc') return goTab('acc');
@@ -2906,6 +2918,7 @@
                 });
                 f.querySelectorAll('[data-day-go]').forEach(b => b.onclick = () => leave(() => {
                     const d = b.dataset;
+                    if (d.dayGo !== 'acc' && !mayOpen(d.dayGo, d)) { dlg.close(); return goTab({ tr: 'flights', ot: 'others' }[d.dayGo] || 'acc'); }
                     if (d.dayGo === 'stay') return editStation(d.g, +d.i);
                     if (d.dayGo === 'miss') return editStation((groups()[0] || {}).id, null, d.k);
                     if (d.dayGo === 'tr') return editTransport(+d.i);

@@ -356,6 +356,7 @@
         :root[data-theme="dark"] .view-seg { background: var(--card); }
         .view-seg button { border: 0; background: none; border-radius: 8px; width: 34px; height: 28px; display: grid; place-items: center; padding: 0; color: var(--mute); transition: background .15s, color .15s; }
         .view-seg button .ic { width: 16px; height: 16px; }
+        @media (pointer: coarse) { .view-seg button { width: 44px; height: 40px; } }
         .view-seg button:hover { color: var(--ink); }
         .view-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
         :root[data-theme="dark"] .view-seg button[aria-pressed="true"] { background: #48484a; }
@@ -1154,7 +1155,7 @@
     $('#hideReset').onclick = () => { show($('#resetForm'), false); show($('#loginForm')); msg($('#loginMsg'), ''); };
     $('#resetForm').onsubmit = async e => {
         e.preventDefault();
-        try { await TB.resetPassword($('#resetEmail').value.trim()); msg($('#loginMsg'), '📧 Falls die Adresse bekannt ist, kommt gleich eine E-Mail mit einem Link.', true); }
+        try { await TB.resetPassword($('#resetEmail').value.trim()); msg($('#loginMsg'), 'Falls die Adresse bekannt ist, kommt gleich eine E-Mail mit einem Link.', true); }
         catch (err) { msg($('#loginMsg'), TB.errorText(err)); }
     };
 
