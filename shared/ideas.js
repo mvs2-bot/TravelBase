@@ -273,11 +273,15 @@
 
     function render() {
         if (!tripId) return;
+        if (TB.hold) TB.hold(draw); else draw();
+    }
+    function draw() {
         buildPlaces();
         document.body.classList.toggle('tb-nolistdrag', !(TB.listDragOn && TB.listDragOn()));
         const pane = document.getElementById('ideas');
         const shown = emptyOff() ? places.filter(p => forLoc(p.name).length) : places;
-        if (pane) pane.innerHTML = `<div class="idea-layout">${shown.length > 1 ? `<nav class="idea-toc" aria-label="Etappen"><h3>Etappen</h3>${jumpItems(shown)}<div class="idea-toc-ft">${jumpTools()}</div></nav>` : ''}<div class="idea-main"><div class="box">
+        const put = (el, html) => { if (TB.patch) TB.patch(el, html); else el.innerHTML = html; };
+        if (pane) put(pane, `<div class="idea-layout">${shown.length > 1 ? `<nav class="idea-toc" aria-label="Etappen"><h3>Etappen</h3>${jumpItems(shown)}<div class="idea-toc-ft">${jumpTools()}</div></nav>` : ''}<div class="idea-main"><div class="box">
                 <div class="mh"><h2>${ic('bulb')}Ideenspeicher</h2>${list.length ? `<span class="pl-head-acts">${toggles()}</span>` : ''}</div>
                 <p class="note">Alles, was ihr an einem Ort machen, besichtigen, essen, buchen oder ausprobieren könntet. Orte, die mehrfach in der Route vorkommen, teilen sich ihre Ideen. Mit dem Kalender-Knopf landet eine Idee direkt in einem Tag des Ablaufs.</p>
                 ${online ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand.${OB() ? ' Änderungen werden gemerkt und mit Internet übertragen.' : ' Bearbeiten ist erst wieder mit Internet möglich.'}</span></div>`}
@@ -288,10 +292,10 @@
                 <div class="mh"><h2>${head(p)}</h2><small class="act-count">${xs.length ? (dn ? dn + '/' : '') + xs.length : ''}</small><button type="button" class="idea-fold-loc" data-idea-foldloc="${esc(p.name)}" aria-expanded="${!shut}" aria-label="${shut ? 'Aufklappen' : 'Einklappen'}: ${esc(p.name)}" title="${shut ? 'Aufklappen' : 'Einklappen'}">${ic('chevronDown')}</button></div>
                 ${shut ? '' : `<div data-iloc="${esc(p.name)}">${body(p.name)}</div>`}
             </div>`;
-            }).join('') + `</div></div>`;
+            }).join('') + `</div></div>`);
         if (pane) markCurrent();
         if (jumpDlg && jumpDlg.open) jumpDlg.querySelector('.idea-jump-body').innerHTML = jumpSheet();
-        if (modal && modal.classList.contains('open')) { const box = modal.querySelector('[data-iloc]'); box.innerHTML = body(box.dataset.iloc); }
+        if (modal && modal.classList.contains('open')) { const box = modal.querySelector('[data-iloc]'); put(box, body(box.dataset.iloc)); }
         /* Ablauf und Etappen zeichnen Zähler/Glühbirnen neu */
         document.dispatchEvent(new CustomEvent('tb:ideas'));
         if (window.TBTripMobile && TBTripMobile.setTile) TBTripMobile.setTile('ideas', { text: list.length ? nIdeas(list.length) : 'Noch leer' });

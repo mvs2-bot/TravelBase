@@ -350,7 +350,10 @@
         return a.map(([t, k, l]) => `<button type="button" class="bd-chip on" data-bd="unset" data-t="${t}" data-k="${esc(k)}" aria-label="Filter entfernen">${l}${ic('x')}</button>`).join('');
     }
 
-    function render() {
+    /* Neu zeichnen, ohne dass die Seite springt (TB.patch/TB.hold) */
+    const put = (el, html) => { if (TB.patch) TB.patch(el, html); else el.innerHTML = html; };
+    function render() { if (TB.hold) TB.hold(draw); else draw(); }
+    function draw() {
         root = document.getElementById('budget');
         if (!root || !H) return;
         const canW = state === 'ok', ps = persons();
@@ -423,7 +426,7 @@
             const th = (k, l, cls = '') => `<th class="${cls}"><button type="button" class="bd-sort${sort.k === k ? ' on' : ''}" data-bd="sort" data-k="${k}">${esc(l)}${sort.k === k ? ic(sort.dir > 0 ? 'chevronUp' : 'chevronDown') : ''}</button></th>`;
             return `<thead><tr>${withDate ? th('date', 'Datum', 'c-date') : ''}${th('title', 'Ausgabe')}${th('cat', 'Kategorie', 'c-cat')}${th('eur', 'Betrag', 'num c-amt')}<th class="c-dots">Beteiligt</th>${th('status', 'Status · bezahlt von', 'c-st')}<th class="c-acts"></th></tr></thead>`;
         };
-        const card = r => `<li class="bd-card sw-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}${isOpen(r) ? ' sel' : ''}">
+        const card = r => `<li data-id="${esc(r.id)}" class="bd-card sw-row is-${stOf(r)[0]}${parts(r).length ? '' : ' is-none'}${isOpen(r) ? ' sel' : ''}">
                 <button type="button" class="bd-card-main" data-bd="open" data-id="${esc(r.id)}" aria-expanded="${isOpen(r)}">
                     <span class="bd-card-ic" style="--cc:${esc(catCol(catOf(r)))}">${ic(CAT[catOf(r)].i)}</span>
                     <span class="bd-card-txt"><b>${esc(strip(r.title))}</b><small>${esc([fmtD(r.expense_date), mode(r) === 'each' ? `${parts(r).filter(x => x.paid).length}/${parts(r).length} bezahlt` : mode(r) === 'one' ? 'ausgelegt: ' + payTxt(r) : ''].filter(Boolean).join(' · '))}</small>${dots(r)}</span>
@@ -492,7 +495,7 @@
                 <div class="bd-fg"><span class="bd-fl">Status</span><div class="bd-chips">${[['', 'Alle'], ['planned', 'Offen'], ['paid', 'Bezahlt'], ...(nobody ? [['none', `Ohne Beteiligte (${nobody})`]] : [])].map(([k, l]) => chip('status', k, filt.status === k, esc(l))).join('')}</div></div>
                 <div class="bd-fg"><span class="bd-fl">Tag</span><select data-bd="fday" aria-label="Tag filtern"><option value="">Alle Tage</option>${days0.map(d => `<option value="${esc(d)}"${filt.day === d ? ' selected' : ''}>${esc(d === '-' ? 'Ohne Datum' : `${fmtD(d)}${dayTag(d) ? ' · ' + dayTag(d) : ''}`)}</option>`).join('')}</select></div>
             </div>`;
-        root.innerHTML = `
+        put(root, `
             <div class="box bd-head">
                 <div class="mh">${head}
                     <div class="bd-head-acts"><button type="button" data-bd="sync"${canW && !trav() ? '' : ' disabled'}${trav() ? ' hidden' : ''} title="Kosten aus Buchungen übernehmen" aria-label="Kosten aus Buchungen übernehmen">${ic('download')}<span>Aus Buchungen übernehmen</span></button>
@@ -503,7 +506,7 @@
                 ${panel}
                 ${nobody && filt.status !== 'none' ? `<button type="button" class="tb-banner bd-nobody" data-bd="status" data-k="none">${ic('alert')}<span><b>${nobody} ${nobody === 1 ? 'Ausgabe' : 'Ausgaben'} ohne Beteiligte</b> – zählen noch bei niemandem. Antippen zum Anzeigen.</span></button>` : ''}
                 <div class="bd-tabs" role="tablist">${TABS.map(([k, l, s, i]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-bd="tab" data-k="${k}">${ic(i)}<span class="bd-l-long">${l}</span><span class="bd-l-short">${s}</span>${k === 'list' ? `<small>${list.length}</small>` : ''}</button>`).join('')}</div>
-            </div>${body}`;
+            </div>${body}`);
         drawCharts();
     }
     function tile(tot) {

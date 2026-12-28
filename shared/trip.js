@@ -853,11 +853,11 @@
             const c = opts().map(([v, l]) => [v, l, n(t => todoStOk(t, TV.st) && ok(t, v))]).filter(x => x[2] || TV[k].includes(x[0]));
             return c.length ? `<div class="pk-frow"><span class="pk-flab">${lab}</span><div class="pk-chips">${c.map(([v, l, m]) => chip(k, v, l, TV[k].includes(v), m)).join('')}</div></div>` : '';
         }).join('')}</div>`;
-        box.innerHTML = `<div class="pk-chips">${Object.entries(TODO_ST).map(([v, l]) => chip('st', v, l, TV.st === v, n(t => todoStOk(t, v)))).join('')}
+        put(box, `<div class="pk-chips">${Object.entries(TODO_ST).map(([v, l]) => chip('st', v, l, TV.st === v, n(t => todoStOk(t, v)))).join('')}
                 <button type="button" class="pk-chip pk-fbtn${todoPanel ? ' open' : ''}" data-tf="panel" aria-expanded="${todoPanel}" aria-controls="todoPanel">${ic('filter')}Filter${act.length ? `<b>${act.length}</b>` : ''}${ic(todoPanel ? 'chevronUp' : 'chevronDown')}</button>
                 <label class="pk-chip todo-sort${TV.sort ? ' set' : ''}">${ic('arrowDown')}<span>${TV.sort ? TODO_SORT[TV.sort] : 'Sortieren'}</span><select id="todoSort" aria-label="To-Dos sortieren">${Object.entries(TODO_SORT).map(([v, l]) => `<option value="${v}"${TV.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
             ${todoPanel ? panel() : act.length ? `<div class="pk-chips pk-active">${act.map(([k, v, l]) => `<button type="button" class="pk-chip on pk-x" data-tf="${k}" data-v="${esc(v)}" aria-label="Filter ${esc(name(k, l))} entfernen">${esc(name(k, l))}${ic('x')}</button>`).join('')}</div>` : ''}
-            ${shown < todoList.length ? `<p class="pk-fnote"><span>${shown} von ${todoList.length} To-Dos</span><button type="button" class="pk-reset" data-tf="reset">Filter zurücksetzen</button></p>` : ''}`;
+            ${shown < todoList.length ? `<p class="pk-fnote"><span>${shown} von ${todoList.length} To-Dos</span><button type="button" class="pk-reset" data-tf="reset">Filter zurücksetzen</button></p>` : ''}`);
         if (had) { const f = box.querySelector(had) || box.querySelector('.pk-fbtn'); if (f) f.focus({ preventScroll: true }); }
     }
     /* Fristen-Hinweise stehen direkt unter der Kopfzeile, auch über Handy-Start und Route (die trip-mobile.js dort einfügt) */
@@ -882,26 +882,25 @@
         if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('pl-saved'); setTimeout(() => li.classList.remove('pl-saved'), 1600); }
     }
     const todoMeta = t => { const s = dueState(t); return (t.priority ? `<span class="todo-p" data-p="${+t.priority}">${ic('flag')}${PRIO[t.priority]}</span>` : '') + (t.due_date ? `<span class="todo-d${s ? ' ' + s : ''}">${ic(s ? 'alert' : 'calendar')}${esc(t.done ? `bis ${fmtD(t.due_date)}` : dueText(t))}</span>` : '') + (TB.byline ? TB.byline(t) : ''); };
-    function renderTodos() {
+    /* Neu zeichnen, ohne dass die Seite springt (TB.patch/TB.hold) */
+    const put = (el, html) => { if (TB.patch) TB.patch(el, html); else el.innerHTML = html; };
+    function renderTodos() { if (window.TB && TB.hold) TB.hold(drawTodos); else drawTodos(); }
+    function drawTodos() {
         const ul = $('#todoList');
-        ul.innerHTML = '';
         const done = todoList.filter(t => t.done).length;
         const term = $('#todoSearch').value.trim().toLowerCase();
         const rows = todoSorted(todoList.map((item, idx) => ({ item, idx })).filter(({ item }) => todoOk(item) && (!term || `${item.text} ${item.tag}`.toLowerCase().includes(term))));
-        rows.forEach(({ item, idx }) => {
-            const li = document.createElement('li');
-            li.dataset.id = item.id;
-            li.className = 'todo-item sw-row' + (item.done ? ' done' : '');
+        put(ul, rows.map(({ item }) => {
             const c = tagColor(item.tag), meta = todoMeta(item);
-            li.innerHTML = `<label><input type="checkbox" ${item.done ? 'checked' : ''}><span class="todo-main"><span class="todo-txt"></span>${meta ? `<span class="todo-meta">${meta}</span>` : ''}</span></label>
-                <span class="todo-tag${c ? ' rc' : ''}" ${c ? `style="--c:${c}"` : ''}></span>
-                <span class="sw-acts"><button type="button" class="sw-edit" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span>`;
-            if (window.TB && TB.fmtInline) li.querySelector('.todo-txt').innerHTML = TB.fmtInline(item.text); else li.querySelector('.todo-txt').textContent = item.text;
-            li.querySelector('.todo-tag').textContent = item.tag;
+            return `<li data-id="${esc(item.id)}" class="todo-item sw-row${item.done ? ' done' : ''}"><label><input type="checkbox" ${item.done ? 'checked' : ''}><span class="todo-main"><span class="todo-txt">${TB.fmtInline ? TB.fmtInline(item.text) : esc(item.text)}</span>${meta ? `<span class="todo-meta">${meta}</span>` : ''}</span></label>
+                <span class="todo-tag${c ? ' rc' : ''}" ${c ? `style="--c:${c}"` : ''}>${esc(item.tag)}</span>
+                <span class="sw-acts"><button type="button" class="sw-edit" aria-label="Bearbeiten" title="Bearbeiten">${ic('pencil')}</button><button type="button" class="sw-del" aria-label="Löschen" title="Löschen">${ic('trash')}</button></span></li>`;
+        }).join(''));
+        [...ul.children].forEach((li, i) => {
+            const { idx } = rows[i];
             li.querySelector('input').onchange = () => toggleTodo(idx);
             li.querySelector('.sw-edit').onclick = () => editTodo(idx);
             li.querySelector('.sw-del').onclick = () => deleteTodo(idx);
-            ul.appendChild(li);
         });
         $('#todoEmpty').textContent = 'Keine passenden To-Dos gefunden.';
         $('#todoEmpty').hidden = !(todoList.length && !rows.length);

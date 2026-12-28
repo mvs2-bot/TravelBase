@@ -696,8 +696,68 @@
         return m;
     }
 
+    /* ---------- Seite bleibt beim Antippen an ihrer Stelle ----------
+       patch(el, html) statt el.innerHTML = html: nur Geändertes wird angefasst, Zeilen (data-row/-id/-icard/-iloc/-g, id) bleiben dieselben Elemente.
+       hold(fn): Neuzeichnen; ändert sich darüber etwas an der Höhe, bleibt die angetippte Zeile (bzw. die darüber) genau dort, wo sie war.
+       Dazu Absicherung: springt die Seite nach dem Antippen ohne Zutun ganz nach oben (Safari 27, Scroll-Anker), geht es sofort zurück. */
+    const nodeKey = n => {
+        if (n.nodeType !== 1) return '';
+        const d = n.dataset || {}, k = n.id || ['row', 'id', 'icard', 'iloc', 'g'].map(x => d[x] != null ? x + d[x] : '').find(Boolean);
+        return k ? [n.nodeName, k, d.pk || d.idea || d.bd || ''].join('|') : '';
+    };
+    function patchNode(a, b) {
+        if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+        [...a.attributes].forEach(x => { if (!b.hasAttribute(x.name)) a.removeAttribute(x.name); });
+        [...b.attributes].forEach(x => { if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value); });
+        patchKids(a, b);
+        if (a.nodeName === 'INPUT') { if (a.checked !== b.checked) a.checked = b.checked; if (!/^(checkbox|radio|file)$/.test(a.type) && a.value !== b.value) a.value = b.value; }
+        else if (a.nodeName === 'SELECT') { if (a.selectedIndex !== b.selectedIndex) a.selectedIndex = b.selectedIndex; }
+    }
+    function patchKids(a, b) {
+        const want = new Set(), keep = new Map();
+        [...b.childNodes].forEach(n => { const k = nodeKey(n); if (k) want.add(k); });
+        [...a.childNodes].forEach(n => { const k = nodeKey(n); if (k && !want.has(k)) n.remove(); else if (k && !keep.has(k)) keep.set(k, n); });
+        let cur = a.firstChild;
+        [...b.childNodes].forEach(n => {
+            const k = nodeKey(n);
+            let m = k ? keep.get(k) : cur && !nodeKey(cur) ? cur : null;
+            keep.delete(k);
+            /* Formulare mit Notizfeld (Formatleiste, wachsende Höhe) immer frisch */
+            if (m && (m.nodeName !== n.nodeName || (m.nodeName === 'FORM' && m.querySelector('textarea')))) { if (m === cur) cur = m.nextSibling; m.remove(); m = null; }
+            if (!m) { a.insertBefore(n, cur); return; }
+            if (m === cur) cur = m.nextSibling; else a.insertBefore(m, cur);
+            patchNode(m, n);
+        });
+        while (cur) { const n = cur.nextSibling; cur.remove(); cur = n; }
+    }
+    function patch(el, html) { const t = document.createElement('template'); t.innerHTML = html; patchKids(el, t.content); }
+
+    let tap = null;                                    /* letztes Antippen: Bezugspunkte, Scroll-Stand, Bereich */
+    const place = () => location.hash + (document.body.classList.contains('m-home') ? '~' : '');
+    const ROW = '[data-row], li[data-id], tr[data-id]', rowBefore = r => { do r = r && r.previousElementSibling; while (r && !r.matches(ROW)); return r; };
+    function hold(fn) {
+        const on = tap && Date.now() - tap.t < 1500 ? tap : null, before = on && rowBefore(on.row);
+        const refs = on ? [on.row, before, on.box].map(r => r && r.isConnected && r.offsetParent ? [r, r.getBoundingClientRect().top] : null) : [];
+        const out = fn();
+        /* die Zeile selbst, solange sie an ihrem Platz in der Reihenfolge bleibt; sonst (umsortiert, ausgefiltert) die darüber */
+        const r = refs.find((x, i) => x && x[0].isConnected && x[0].offsetParent && (i || rowBefore(x[0]) === before));
+        const d = r ? Math.round(r[0].getBoundingClientRect().top - r[1]) : 0;
+        if (d) (r[0].closest('.act-panel') || window).scrollBy(0, d);
+        return out;
+    }
+    document.addEventListener('click', e => {
+        const x = e.target.closest && e.target.closest('.pane, .act-modal, .pl-sheet, .pk-bar, .pk-undo');
+        tap = x ? { t: Date.now(), last: window.scrollY, at: place(), row: e.target.closest(ROW), box: e.target.closest('.pk-g, .act-card, #todoList') } : null;
+    }, true);
+    ['touchstart', 'wheel', 'keydown', 'mousedown'].forEach(ev => window.addEventListener(ev, () => { tap = null; }, { passive: true, capture: true }));
+    window.addEventListener('scroll', () => {
+        if (!tap) return;
+        const y = window.scrollY, jump = y <= 2 && tap.last > 80 && Date.now() - tap.t < 1500 && tap.at === place();
+        if (jump) window.scrollTo(0, tap.last); else tap.last = y;
+    }, { passive: true });
+
     window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
         hint, appRole, saveSection, saveOwn, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, todoDeadlines, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
-        leaflet, mapSize, mapTiles, loadAuthors, byline, bylineFull, touched,
+        patch, hold, leaflet, mapSize, mapTiles, loadAuthors, byline, bylineFull, touched,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
 })();

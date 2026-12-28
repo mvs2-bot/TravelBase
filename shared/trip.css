@@ -38,6 +38,8 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* kein scroll-behavior: smooth – Bereichswechsel (scrollTo) und Ziehen am Rand sollen sofort sitzen; gewollte Sprünge geben behavior: 'smooth' selbst an */
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+/* kein Scroll-Anker des Browsers: Safari 27 springt damit beim Neuzeichnen von Listen (container-type) an den Seitenanfang; die Stelle halten TB.patch/TB.hold */
+html, .act-panel, .pl-body, .ts-res, .bd-full { overflow-anchor: none; }
 body { font-family: 'Twemoji Country Flags', var(--font); font-size: var(--fs); background: var(--bg); color: var(--text); line-height: 1.45; letter-spacing: -.005em; padding: 0 20px 48px; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }

@@ -364,7 +364,7 @@
     function groupHtml(c, list, all) {
         const n = list.filter(i => i.packed).length, need = list.filter(i => !maybe(i)), g = need.reduce((s, i) => s + wt(i), 0), done = n === list.length;
         const shut = !SEL && !isFiltered() && folds().has(fk(c)), can = writable() && mayEdit() && !all, ck = SEL ? list.every(i => SEL.has(i.id)) : done, part = !ck && (SEL ? list.some(i => SEL.has(i.id)) : n > 0);
-        return `<section class="pk-g${shut ? ' shut' : ''}${done ? ' done' : ''}">
+        return `<section data-g="${esc(c)}" class="pk-g${shut ? ' shut' : ''}${done ? ' done' : ''}">
             <div class="pk-gh">${can || SEL ? `<label class="pk-ck"><input type="checkbox" class="pack-check${SEL ? ' sq' : ''}${part ? ' part' : ''}" data-pk="g-check" data-g="${esc(c)}"${ck ? ' checked' : ''} aria-label="${esc(c)}: alle ${SEL ? 'auswählen' : 'einpacken'}"></label>` : ''}
                 <button type="button" class="pk-gb" data-pk="fold" data-g="${esc(c)}" aria-expanded="${!shut}"><b>${esc(c)}</b><small>${n}/${list.length} · ${kg(g)}</small>${ic('chevronDown')}</button>
                 ${can && !SEL && F.grp !== 'loc' ? `<button type="button" class="ql-edit pk-gadd" data-pk="qa" data-g="${esc(c)}" aria-label="Gegenstand in ${esc(c)} hinzufügen" title="Hier hinzufügen">${ic('plus')}</button>` : ''}</div>
@@ -415,15 +415,16 @@
         if (cur === ALL) return { mine: items.filter(i => ps.some(p => p.key === i.person)), others: [], all: true };
         return { mine: items.filter(i => i.person === cur), others: items.filter(i => i.person !== cur && i.shared && ps.some(p => p.key === i.person)), all: false };
     }
+    /* Neu zeichnen, ohne dass die Seite springt (TB.patch/TB.hold) */
+    const put = (el, html) => { if (TB.patch) TB.patch(el, html); else el.innerHTML = html; };
+    const hold = fn => TB.hold ? TB.hold(fn) : fn();
     /* nur Filterzeile + Liste neu (beim Tippen), Suchfeld bleibt erhalten */
     function paintList() {
         const root = document.getElementById('pack'), fl = root && root.querySelector('.pk-filter'), li = root && root.querySelector('.pk-list');
         if (!fl || !li) return render();
         const c = ctx();
-        const back = keepFocus(root), tmp = document.createElement('div'); tmp.innerHTML = filterHtml(c.mine);
-        [...fl.children].forEach(x => { if (!x.classList.contains('pk-q')) x.remove(); });
-        [...tmp.children].forEach(x => { if (!x.classList.contains('pk-q')) fl.appendChild(x); });
-        li.innerHTML = listHtml(c.mine, c.others, c.all);
+        const back = keepFocus(root);
+        hold(() => { put(fl, filterHtml(c.mine)); put(li, listHtml(c.mine, c.others, c.all)); });
         back();
     }
     /* Neu zeichnen ersetzt das HTML: Fokus (Tastatur, Suchfeld, Schnelleingabe) danach wieder an dieselbe Stelle setzen */
@@ -504,14 +505,14 @@
                 ${buyList.length ? cats.map(ct => `<div class="pk-buy-cat">${esc(ct)}</div>` + buyList.filter(i => i.cat === ct).sort((a, b) => (prepOf(a) === 'bought') - (prepOf(b) === 'bought') || byName(a, b)).map(i => `<label class="pk-buy${prepOf(i) === 'bought' ? ' done' : ''}"><input type="checkbox" class="pack-check" data-pk="bought" data-id="${esc(i.id)}"${prepOf(i) === 'bought' ? ' checked' : ''}${can ? '' : ' disabled'}><span class="pk-buy-n">${esc(i.name)}${(+i.qty || 1) > 1 ? ` ×${+i.qty}` : ''}</span>${pDot(i.person)}</label>`).join('')).join('') : '<p class="note pk-none">Nichts zu besorgen.</p>'}</div>`;
         }
         root.style.setProperty('--pcr', 'var(--p1)'); root.classList.remove('pk-c');
-        root.innerHTML = `<div class="box pk-box">${tabsHtml(ps)}
+        put(root, `<div class="box pk-box">${tabsHtml(ps)}
                 <div class="mh"><h2 id="packlistTitle">${ic('backpack')}Packliste – Alle Personen</h2>
                     <span class="pk-head-acts">${menuHtml(false, list)}</span></div>
                 ${banners()}
                 <div class="pk-avbar">${seg}</div>
                 <div class="pack-summary">${stat(kg(s.plan), `Geplant gesamt (${ps.length} Personen)`)}${v2 ? stat(kg(s.shared), 'Gemeinsame Ausrüstung') : ''}${stat(`${s.n} / ${s.total}`, 'eingepackt')}${v3 ? stat(String(s.buy), 'noch besorgen', 'pk-s-buy') + stat(s.mayN ? `${s.mayN} · + ${kg(s.may)}` : '0', 'unsicher', 'pk-s-may') : ''}</div>
                 ${list.length ? '' : `<p class="note">${loaded ? 'Noch keine Gegenstände.' : 'Lade Packliste …'}</p>`}
-            </div>${list.length ? body : ''}`;
+            </div>${list.length ? body : ''}`);
     }
 
     /* Kopf der Person: Fortschritt, Gewicht jetzt und am Ende, dazu Schnellfilter (Besorgen, Unsicher …) */
@@ -530,7 +531,7 @@
         if (!root || !H) return;
         const back = keepFocus(root), hd = document.querySelector('.sticky-header');
         if (hd && hd.offsetHeight) document.documentElement.style.setProperty('--hdr-h', hd.offsetHeight + 'px');   /* Gruppenköpfe bleiben darunter stehen */
-        paint(root);
+        hold(() => paint(root));
         back();
     }
     function paint(root) {
@@ -549,7 +550,7 @@
         root.style.removeProperty('--pc'); root.style.setProperty('--pcr', pc || 'var(--p1)');
         root.classList.toggle('pk-c', !!pc);
         const can = writable() && mayEdit();
-        root.innerHTML = `<div class="box pk-box">
+        put(root, `<div class="box pk-box">
                 ${tabsHtml(ps)}
                 <div class="mh"><h2 id="packlistTitle">${ic('backpack')}Packliste${ps.length > 1 || ps[0].key !== 'gemeinsam' ? ` (${esc(pName(cur))})` : ''}</h2>
                     <span class="pk-head-acts">${mine.length ? `<button type="button" class="ql-edit pk-search-tg${F.open || needle() ? ' on' : ''}" data-pk="f-search" aria-label="Packliste durchsuchen" aria-expanded="${F.open || !!needle()}" title="Suchen">${ic('search')}</button>` : ''}${menuHtml(can, mine)}<button type="button" class="pk-add" data-pk="add"${can ? '' : ' disabled'}>${ic('plus')}<span>Gegenstand</span></button></span></div>
@@ -560,7 +561,7 @@
                 ${mine.length || others.length ? `<div class="pk-filter">${filterHtml(mine)}</div><div class="pk-list">${listHtml(mine, others, false)}</div>`
                     : `<div class="pk-empty"><p class="note">${loaded ? (!mayEdit() ? 'Diese Packliste ist noch leer.' : H.role === 'traveler' ? 'Deine Packliste ist noch leer. Lege den ersten Gegenstand an.' : 'Die Packliste ist noch leer. Lege Gegenstände an oder übernimm eine Liste aus einer früheren Reise.') : 'Lade Packliste …'}</p>${loaded && H.role !== 'traveler' ? `<button class="btn-action" type="button" data-pk="import"${can ? '' : ' disabled'}>${ic('download')}Aus anderer Reise importieren</button>` : ''}</div>`}
             </div>
-            ${catBox(mine, 'Gewicht je Kategorie', 'Nur eingepackte Gegenstände.', false)}`;
+            ${catBox(mine, 'Gewicht je Kategorie', 'Nur eingepackte Gegenstände.', false)}`);
     }
 
     /* ---------- Kategorie-Auswahl (Formular + Mehrfachänderung) ----------
