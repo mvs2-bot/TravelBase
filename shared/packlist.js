@@ -472,7 +472,7 @@
             <hr>${all || H.role === 'traveler' ? '' : it('import', 'download', 'Aus anderer Reise importieren', can)}
             ${!all && H.limitsOn ? it('limits', 'scale', 'Gepäcklimit', can) : ''}
             ${adm ? it('people', 'users', 'Wer hat eine Packliste?', true) : ''}
-            ${it('csv', 'table', 'CSV Export', mine.length > 0)}</div></details>`;
+            ${it('export', 'doc', 'Exportieren (PDF, Bild, CSV …)', items.length > 0)}</div></details>`;
     };
     const banners = () => (online || !loaded ? '' : `<div class="tb-banner">${ic('wifiOff')}<span>Offline – du siehst den letzten Stand.${OB() ? ' Änderungen werden gemerkt und mit Internet übertragen.' : ' Bearbeiten ist erst wieder mit Internet möglich.'}</span></div>`);
 
@@ -808,15 +808,16 @@
             }
         });
     }
-    function csv() {
-        const all = cur === ALL, list = ctx().mine, c = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        let out = (all ? 'Person;' : '') + 'Kategorie;Gegenstand;Anzahl;Gewicht / Stk. (g);Gesamtgewicht (g);' + (v3 ? 'Gewicht geschätzt;Vorbereitung;Unsicher;' : '') + 'Gewichtstyp;Packort;Gemeinsam;Gepackt\n';
-        list.forEach(i => { out += [...(all ? [c(pName(i.person))] : []), c(i.cat), c(i.name), +i.qty || 1, +i.weight || 0, wt(i),
-            ...(v3 ? [rough(i) ? 'Ja' : 'Nein', PREP[prepOf(i)], i.maybe ? 'Ja' : 'Nein'] : []), c(i.type), c(i.loc), i.shared ? 'Ja' : 'Nein', i.packed ? 'Ja' : 'Nein'].join(';') + '\n'; });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob(['﻿' + out], { type: 'text/csv;charset=utf-8' }));
-        a.download = `packliste_${all ? 'alle' : cur}_${H.slug}.csv`; a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    /* Export (PDF · Bild · CSV · Text mit Diagrammen): shared/pack-export.js, erst beim Antippen nachgeladen */
+    const exportData = () => ({ title: (H.title && H.title()) || H.slug, slug: H.slug, cur, people: people(), items: items.filter(i => people().some(p => p.key === i.person)), limits, v3,
+        fn: { prepOf, rough, maybe, worn, wt }, LOCS, PREP, hint: (t, i) => TB.hint && TB.hint(t, i) });
+    function openExport() {
+        if (window.TBPackExport) return TBPackExport.open(exportData());
+        const sc = document.createElement('script'), me = document.querySelector('script[src*="shared/packlist.js"]');
+        sc.src = new URL('pack-export.js', me ? me.src : location.href.replace(/reise\/.*$/, 'shared/')).href;
+        sc.onload = () => TBPackExport.open(exportData());
+        sc.onerror = () => { sc.remove(); if (TB.hint) TB.hint('Export konnte nicht geladen werden – offline?', 'alert'); };
+        document.head.appendChild(sc);
     }
     let swOpen = false;
     function onClick(e) {
@@ -875,7 +876,7 @@
         }
         else if (a === 'import') { if (H.role !== 'traveler' && editable()) importDialog({ tripId: H.tripId, person: cur, label: pName(cur), onDone: load }); }
         else if (a === 'limits') { if (editable()) limitsSheet({ tripId: H.tripId, person: cur, label: pName(cur), limits: limits[cur], onDone: l => { limits[cur] = l; TB.cacheSet('packlimits_' + H.tripId, limits); render(); } }); }
-        else if (a === 'csv') csv();
+        else if (a === 'export') openExport();
     }
     function onInput(e) {
         if (e.target.classList.contains('pk-qa-in')) { if (QA) QA.v = e.target.value; return; }

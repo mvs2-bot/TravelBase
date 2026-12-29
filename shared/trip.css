@@ -490,6 +490,13 @@ button.pc-pop-row:hover { background: var(--hover); }
 .te-sheet svg { cursor: zoom-in; }
 .te-sheet.zoom { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-s); }
 .te-sheet.zoom svg { width: max(760px, 160%); height: auto; max-width: none; cursor: zoom-out; border-radius: 0; box-shadow: none; }
+/* Packliste exportieren (shared/pack-export.js): mehrere Seiten untereinander, CSV/Text als Vorschau-Text */
+.te-sheet.pkx-prev { overflow-y: auto; overscroll-behavior: contain; }
+.te-sheet.pkx-prev svg { display: block; height: calc(100% - 14px); margin: 2px auto 12px; }
+.te-sheet.pkx-prev.zoom svg { height: auto; margin: 0 0 8px; }
+.te-sheet.pkx-text { text-align: left; background: var(--well); border-radius: var(--radius-s); padding: 10px 12px; box-sizing: border-box; }
+.te-info.pkx-n { color: var(--mute); }
+.pkx-txt { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-xs)/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); }
 .m-exp { margin-top: 14px; }
 @media (max-width: 767.98px) { .pl-form:has(.te-grid) .pl-cancel { display: none; } }
 .te-info { display: block; min-height: 1.4em; margin-top: 8px; font-size: var(--fs-xs); color: var(--warn); }

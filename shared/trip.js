@@ -1145,7 +1145,7 @@
     }
     document.addEventListener('click', e => { const b = e.target.closest('[data-export]'); if (b && DATA) openExport(b); });
     function initPack() {
-        if (window.TBPack && canSee() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, role: ROLE, person: RES.person || null, persons: () => DATA.persons || [],
+        if (window.TBPack && canSee() && RES) TBPack.mount({ tripId: TRIP_ID, slug: TRIP_SLUG, title: () => (DATA.meta || {}).title || (RES.trip || {}).title || '', role: ROLE, person: RES.person || null, persons: () => DATA.persons || [],
             /* Admins wählen, wer eine Packliste hat (packPeople, fehlt = alle Reisenden) */
             shown: () => RAW.packPeople, setShown: list => TBPlanner.saveKeys(['packPeople'], () => { RAW.packPeople = list; }) });
     }
