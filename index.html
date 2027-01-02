@@ -134,11 +134,12 @@
     .trip-st.now { color: var(--on-p1); background: var(--p1); border-radius: 999px; padding: 0 8px; }
     .trip-st.past, .trip-st.maybe { color: var(--mute); font-weight: 500; }
     .trip-st.maybe { font-style: italic; }
-    /* Hinweis „offline verfügbar“ (paintOffline), bewusst dezent: Kachel oben rechts neben „Mehr“, in Listen nur das Symbol am Ende des Titels */
-    .trip-off { position: absolute; top: 18px; right: 34px; height: 20px; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--mute); white-space: nowrap; }
+    /* Hinweis „offline verfügbar“ (paintOffline), bewusst sehr dezent: nur ein blasses Symbol (Text für Vorlese-Programme), Kachel oben rechts neben „Mehr“, in Listen am Ende des Titels */
+    .trip-off { position: absolute; top: 18px; right: 34px; height: 20px; display: inline-flex; align-items: center; color: var(--mute); opacity: .55; }
     .trip-card.has-more .trip-off { right: 50px; }
     .trip-off[hidden] { display: none; }
-    .trip-off .ic { width: 13px; height: 13px; }
+    .trip-off .ic { width: 12px; height: 12px; }
+    .trip-off span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .trip-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: auto; padding-top: 10px; font-size: var(--fs-s); color: var(--mute); }
     .trip-facts:empty { display: none; }
     .trip-more { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--mute); display: grid; place-items: center; padding: 0; cursor: pointer; }
@@ -378,7 +379,6 @@
         #tripList.as-list .trip-facts > span { white-space: nowrap; }
         #tripList.as-list .trip-card:has(.trip-off:not([hidden])) .trip-title { padding-right: 22px; }
         #tripList.as-list .trip-off { position: static; grid-area: title; justify-self: end; align-self: center; }
-        #tripList.as-list .trip-off span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         #tripList.as-list .trip-more { top: 50%; transform: translateY(-50%); width: 32px; height: 32px; }
         #tripList.as-list .trip-card::after { top: 50%; margin-top: -4px; }
     }
@@ -399,7 +399,6 @@
         #tripList .trip-section:is(.past, .archive) .trip-facts { display: none; }
         #tripList .trip-section:is(.past, .archive) .trip-card:has(.trip-off:not([hidden])) .trip-title { padding-right: 22px; }
         #tripList .trip-section:is(.past, .archive) .trip-off { position: static; grid-area: title; justify-self: end; align-self: center; }
-        #tripList .trip-section:is(.past, .archive) .trip-off span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         #tripList .trip-section:is(.past, .archive) .trip-more { top: 50%; right: 6px; transform: translateY(-50%); }
         #tripList .trip-section:is(.past, .archive) .trip-card::after { top: 50%; margin-top: -4px; }
         /* Handy-Kacheln: Countdown/Status in eigener Zeile statt Umbruch mitten im Zeitraum */
