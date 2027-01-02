@@ -170,9 +170,12 @@
         window.addEventListener('resize', () => { closeMenu(); fitButton(); });
         /* Anmelden/Abmelden ohne Neuladen (Übersicht). Supabase-Aufrufe nicht direkt im Callback starten. */
         TB.sb.auth.onAuthStateChange((ev, session) => {
+            /* ohne Netz meldet supabase-js bei abgelaufenem Token keine Anmeldung: die gespeicherte nehmen (TB.getSession) */
+            if (ev === 'INITIAL_SESSION' && !session) return;
             if (ev === 'INITIAL_SESSION' || ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') setTimeout(() => refresh(session), 0);
             else if (ev === 'USER_UPDATED' && session && user) user.email = session.user.email;
         });
+        TB.getSession().then(s => { if (!user) refresh(s); });
     }
 
     const css = document.createElement('style');

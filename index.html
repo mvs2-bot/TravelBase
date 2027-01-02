@@ -753,9 +753,17 @@
         let res;
         try { res = await TB.myTrips(); } catch (e) { if (!cList) $('#tripList').innerHTML = `<div class="box">${esc(TB.errorText(e))}</div>`; return; }
         const role = await roleP;
+        if (!res.offline) preloadSoon(res.list);
         if (cList && role === cRole && JSON.stringify(res.list) === JSON.stringify(cList)) { show($('#offlineHint'), res.offline); return; }
         setRole(role);
         renderTrips(res);
+    }
+    /* Kommende Reisen im Hintergrund für unterwegs speichern (feste vor „Vielleicht“, nächste zuerst), erst wenn die Übersicht steht */
+    function preloadSoon(list) {
+        if (!TB.preloadTrips) return;
+        const l = list.filter(t => !t.archived && !tripStatus(t).past)
+            .sort((a, b) => !!a.tentative - !!b.tentative || (a.start_date || '9').localeCompare(b.start_date || '9'));
+        setTimeout(() => TB.preloadTrips(l), 1200);
     }
     function renderTrips(res) {
         show($('#offlineHint'), res.offline);

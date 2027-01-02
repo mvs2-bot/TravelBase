@@ -11,18 +11,46 @@
        damit die Seiten unterwegs ohne Netz funktionieren. Wird beim Abmelden gelöscht. */
     const CACHE = 'tb_cache_v1_';
     const cacheGet = k => { try { return JSON.parse(localStorage.getItem(CACHE + k)); } catch (e) { return null; } };
-    const cacheSet = (k, v) => { try { localStorage.setItem(CACHE + k, JSON.stringify(v)); } catch (e) {} };
+    let signedOut = false;   /* nach dem Abmelden schreibt keine noch laufende Anfrage mehr etwas auf das Gerät */
+    const cacheSet = (k, v) => { if (signedOut) return; try { localStorage.setItem(CACHE + k, JSON.stringify(v)); } catch (e) {} };
     function clearCache() {
         try { Object.keys(localStorage).filter(k => k.startsWith(CACHE)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
     }
-    const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timeout/i.test(String(e && (e.message || e)));
+    /* „JWT expired“ = Anmeldung ließ sich gerade nicht erneuern (siehe sitzungOhneNetz), zählt wie fehlendes Netz */
+    const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timeout|jwt expired/i.test(String(e && (e.message || e)));
     const check = ({ data, error }) => { if (error) throw error; return data; };
     /* Hängende Anfragen (schwaches Netz, App aus dem Hintergrund) nach ms abbrechen; „timeout“ gilt als Netzfehler */
     const withTimeout = (p, ms) => Promise.race([Promise.resolve(p), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
+    /* Auf dem Gerät gespeicherte Anmeldung, auch wenn ihr Zugriffs-Token (1 Stunde gültig) abgelaufen ist */
+    function storedSession() {
+        try { const s = JSON.parse(localStorage.getItem(sb.auth.storageKey)); return s && s.access_token && s.refresh_token && s.user && s.user.id ? s : null; } catch (e) { return null; }
+    }
+    /* Anmeldung ohne Netz: supabase-js meldet bei abgelaufenem Token „nicht angemeldet“, wenn es ihn offline nicht erneuern kann
+       (und versucht es vorher bis zu 30 s lang). Deshalb gilt ohne Netz bzw. nach REFRESH ms ohne Antwort die gespeicherte Anmeldung;
+       auch jede Datenbank-Anfrage fragt hier nach und scheitert so sofort statt zu hängen. Lehnt der Server die Anmeldung ab oder
+       meldet man sich ab, löscht supabase-js sie vom Gerät → Anmeldeseite. Angezeigt wird nur der Speicher des Geräts, Daten gibt der Server nie ohne gültigen Token. */
+    const REFRESH = 4000;
+    (function sitzungOhneNetz() {
+        if (!sb) return;
+        const ask = sb.auth.getSession.bind(sb.auth);
+        let run = null, slow = false;
+        sb.auth.getSession = async () => {
+            const old = storedSession(), kept = { data: { session: old }, error: null };
+            if (!old) return ask();
+            if (!navigator.onLine) return kept;
+            if (old.expires_at * 1000 > Date.now() + 95000) return ask();   /* ab 90 s vor Ablauf erneuert supabase-js */
+            if (!run) { slow = false; run = ask().catch(e => ({ data: { session: null }, error: e })).finally(() => { run = null; }); }
+            if (slow) return kept;
+            const r = await Promise.race([run, new Promise(res => setTimeout(() => res(null), REFRESH))]);
+            if (!r) { slow = true; return kept; }
+            return r.data.session || !storedSession() ? r : kept;
+        };
+    })();
+
     async function getSession() {
         if (!sb) return null;
-        try { return (await withTimeout(sb.auth.getSession(), 6000)).data.session; } catch (e) { return null; }
+        try { return (await withTimeout(sb.auth.getSession(), 6000)).data.session; } catch (e) { return storedSession(); }
     }
 
     /* Anzeigename aus overall_profiles (display_name); ohne Eintrag oder offline → E-Mail */
@@ -138,6 +166,52 @@
         }
         const r = await net;
         return r.denied ? r : { ...r, offline: false };
+    }
+
+    /* ---------- Kommende Reisen vorab für unterwegs speichern ----------
+       Die Übersicht ruft das mit Internet im Hintergrund auf (trips = Reisen in der Reihenfolge ihrer Wichtigkeit): Reise, To-Dos, Ideen,
+       Packliste, Ausgaben und Namen liegen danach unter denselben Schlüsseln im Speicher, die trip.js und die Module offline lesen.
+       Eine nach der anderen, je Reise höchstens alle PRE_TTL ms; Schluss bei Netzfehler oder wenn der Speicher voll wird (localStorage fasst
+       rund 5 Mio. Zeichen, der Rest bleibt für Einträge ohne Netz und die anderen Apps frei). Gäste haben nur die Reise selbst. */
+    const PRE_TTL = 10 * 60000, PRE_MAX = 3.5e6;
+    const PRE_LISTS = [['travelbase_todos', s => `lists_${s}_todos`, ['sort_order', 'created_at']], ['travelbase_ideas', s => `lists_${s}_ideas`, ['sort_order', 'created_at']],
+        ['travelbase_packlist_items', s => `pack_${s}`, ['sort_order', 'name']], ['travelbase_expenses', s => `budget_${s}`, ['expense_date', 'created_at']]];
+    const storageUsed = () => { try { return Object.keys(localStorage).reduce((n, k) => n + k.length + localStorage.getItem(k).length, 0); } catch (e) { return Infinity; } };
+    let preBusy = false;
+    async function preloadTrips(trips) {
+        if (preBusy || !navigator.onLine) return 0;
+        preBusy = true;
+        let n = 0;
+        try {
+            const session = await getSession();
+            if (!session) return 0;
+            for (const t of trips) {
+                const mark = 'pre_' + t.slug, last = cacheGet(mark), have = cacheGet('trip_' + t.slug);
+                if (have && have.userId === session.user.id && last && Math.abs(Date.now() - last) < PRE_TTL) continue;
+                if (signedOut || storageUsed() > PRE_MAX) break;
+                const r = await freshTrip(t.slug, session);
+                if (r.denied) continue;
+                if (r.role !== 'guest') {
+                    const id = r.trip.id, from = (tb, cols) => sb.from(tb).select(cols).eq('trip_id', id);
+                    /* ein Fehler in einer Liste (z. B. Spalte oder Funktion fehlt noch) lässt nur diese aus, ohne Netz ist Schluss */
+                    await Promise.all([
+                        ...PRE_LISTS.map(async ([tb, key, order]) => {
+                            const rows = check(await withTimeout(order.reduce((q, c) => q.order(c, { nullsFirst: false }), from(tb, '*')), 15000));
+                            /* wartende Änderungen dieses Geräts (outbox.js) gehören zum Stand dazu */
+                            cacheSet(key(t.slug), window.TBOutbox ? TBOutbox.apply(tb, id, rows) : rows);
+                        }),
+                        withTimeout(from('travelbase_pack_limits', 'person, loc, limit_g'), 15000).then(check).then(rows => {
+                            const out = {}; rows.forEach(x => { (out[x.person] = out[x.person] || {})[x.loc] = x.limit_g; });
+                            cacheSet('packlimits_' + id, out);
+                        }),
+                        withTimeout(sb.rpc('travelbase_entry_authors', { p_trip: id }), 10000).then(check).then(l => cacheSet(`authors_${session.user.id}_${id}`, Object.fromEntries(l.map(x => [x.id, x.name]))))
+                    ].map(p => p.catch(e => { if (isNetErr(e)) throw e; console.warn('Reise vorab speichern', t.slug, e); })));
+                }
+                cacheSet(mark, Date.now()); n++;
+            }
+        } catch (e) { if (!isNetErr(e)) console.warn('Reisen vorab speichern', e); }
+        finally { preBusy = false; }
+        return n;
     }
 
     /* Hat der Server einen neueren Stand als die angezeigten Bereiche? (eigene Speicherungen ziehen updated_at in
@@ -581,13 +655,15 @@
         if (!sb) throw new Error('Supabase ist noch nicht eingerichtet (shared/config.js).');
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        signedOut = false;
     }
 
     async function signOut() {
+        signedOut = true;
         clearCache();
         if (!sb) return;
-        let error;
-        try { ({ error } = await withTimeout(sb.auth.signOut(), 8000)); } catch (e) { error = e; }
+        let error = !navigator.onLine;
+        if (!error) try { ({ error } = await withTimeout(sb.auth.signOut(), 8000)); } catch (e) { error = e; }
         /* Ohne Netz scheitert das Abmelden am Server: Sitzung auf diesem Gerät selbst entfernen */
         if (error) { try { localStorage.removeItem(sb.auth.storageKey); } catch (e) {} }
     }
@@ -756,7 +832,7 @@
         if (jump) window.scrollTo(0, tap.last); else tap.last = y;
     }, { passive: true });
 
-    window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
+    window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, preloadTrips, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
         hint, appRole, saveSection, saveOwn, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, todoDeadlines, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
         patch, hold, leaflet, mapSize, mapTiles, loadAuthors, byline, bylineFull, touched,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
