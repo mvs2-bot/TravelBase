@@ -134,6 +134,11 @@
     .trip-st.now { color: var(--on-p1); background: var(--p1); border-radius: 999px; padding: 0 8px; }
     .trip-st.past, .trip-st.maybe { color: var(--mute); font-weight: 500; }
     .trip-st.maybe { font-style: italic; }
+    /* Hinweis „offline verfügbar“ (paintOffline), bewusst dezent: Kachel oben rechts neben „Mehr“, in Listen nur das Symbol am Ende des Titels */
+    .trip-off { position: absolute; top: 18px; right: 34px; height: 20px; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--mute); white-space: nowrap; }
+    .trip-card.has-more .trip-off { right: 50px; }
+    .trip-off[hidden] { display: none; }
+    .trip-off .ic { width: 13px; height: 13px; }
     .trip-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: auto; padding-top: 10px; font-size: var(--fs-s); color: var(--mute); }
     .trip-facts:empty { display: none; }
     .trip-more { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--mute); display: grid; place-items: center; padding: 0; cursor: pointer; }
@@ -371,6 +376,9 @@
         #tripList.as-list .trip-sub, #tripList.as-list .trip-section.upcoming .trip-card:first-child .trip-sub { grid-area: sub; font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         #tripList.as-list .trip-facts { grid-area: facts; margin: 0; padding: 0; line-height: 1.35; }
         #tripList.as-list .trip-facts > span { white-space: nowrap; }
+        #tripList.as-list .trip-card:has(.trip-off:not([hidden])) .trip-title { padding-right: 22px; }
+        #tripList.as-list .trip-off { position: static; grid-area: title; justify-self: end; align-self: center; }
+        #tripList.as-list .trip-off span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         #tripList.as-list .trip-more { top: 50%; transform: translateY(-50%); width: 32px; height: 32px; }
         #tripList.as-list .trip-card::after { top: 50%; margin-top: -4px; }
     }
@@ -389,6 +397,9 @@
         #tripList .trip-section:is(.past, .archive) .trip-title { grid-area: title; font-size: var(--fs-m); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #tripList .trip-section:is(.past, .archive) .trip-sub { grid-area: sub; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #tripList .trip-section:is(.past, .archive) .trip-facts { display: none; }
+        #tripList .trip-section:is(.past, .archive) .trip-card:has(.trip-off:not([hidden])) .trip-title { padding-right: 22px; }
+        #tripList .trip-section:is(.past, .archive) .trip-off { position: static; grid-area: title; justify-self: end; align-self: center; }
+        #tripList .trip-section:is(.past, .archive) .trip-off span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         #tripList .trip-section:is(.past, .archive) .trip-more { top: 50%; right: 6px; transform: translateY(-50%); }
         #tripList .trip-section:is(.past, .archive) .trip-card::after { top: 50%; margin-top: -4px; }
         /* Handy-Kacheln: Countdown/Status in eigener Zeile statt Umbruch mitten im Zeitraum */
@@ -742,7 +753,7 @@
         const next = new URLSearchParams(location.search).get('next');
         if (next && /^[a-z0-9-]+\/?$/i.test(next)) { location.replace(tripUrl(next.replace(/\/$/, '').toLowerCase())); return; }
         /* Sofort den gespeicherten Stand zeigen, Rolle und Reisen parallel vom Server holen und nur bei Abweichung neu zeichnen */
-        const uid = session.user.id, cList = TB.cacheGet('trips_' + uid), cRole = TB.cacheGet('approle_' + uid);
+        const uid = UID = session.user.id, cList = TB.cacheGet('trips_' + uid), cRole = TB.cacheGet('approle_' + uid);
         const setRole = r => {
             APP_ADMIN = r === 'admin';
             $('#adminActions').hidden = !APP_ADMIN; $('#deskNew').hidden = !APP_ADMIN;
@@ -765,6 +776,13 @@
             .sort((a, b) => !!a.tentative - !!b.tentative || (a.start_date || '9').localeCompare(b.start_date || '9'));
         setTimeout(() => TB.preloadTrips(l), 1200);
     }
+    /* „offline verfügbar“ je Kachel: nach dem Zeichnen, nach jeder vorab gespeicherten Reise und sobald der Service Worker läuft */
+    let UID = null;
+    function paintOffline() {
+        document.querySelectorAll('[data-off]').forEach(el => { el.hidden = !(UID && TB.offlineReady && TB.offlineReady(el.dataset.off, UID)); });
+    }
+    document.addEventListener('tb:preload', paintOffline);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', paintOffline);
     function renderTrips(res) {
         show($('#offlineHint'), res.offline);
         show($('#backupBtn'), res.list.some(t => t.role === 'admin'));
@@ -782,6 +800,7 @@
                 <div class="trip-flags">${(t.flags || []).map(esc).join('')}</div>
                 ${more ? `<button type="button" class="trip-more" data-more="${esc(t.id)}" aria-label="Mehr zu ${esc(t.title)}" title="Mehr">${tbIcon('more')}</button>` : ''}
                 <div class="trip-title">${esc(t.title)}</div>
+                <span class="trip-off" data-off="${esc(t.slug)}" title="Auf diesem Gerät gespeichert, öffnet auch ohne Internet" hidden>${tbIcon('download')}<span>offline verfügbar</span></span>
                 <div class="trip-sub"><span class="trip-dates">${dates}</span>${st ? '<span class="trip-sep">&nbsp;· </span>' + st : ''}</div>
                 <div class="trip-facts" data-sum="${esc(t.id)}"></div>
             </a>`;
@@ -810,6 +829,7 @@
         const arch = $('#tripList .trip-section.archive');
         if (arch) arch.ontoggle = () => { ARCH_OPEN = arch.open; };
         if (list.length && TB.tripSummaries) renderSummaries(active);
+        paintOffline();
     }
 
     /* ---------- Ansicht Kacheln ↔ Liste (Desktop), je Gerät gemerkt ---------- */

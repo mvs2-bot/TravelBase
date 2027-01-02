@@ -208,10 +208,17 @@
                     ].map(p => p.catch(e => { if (isNetErr(e)) throw e; console.warn('Reise vorab speichern', t.slug, e); })));
                 }
                 cacheSet(mark, Date.now()); n++;
+                document.dispatchEvent(new CustomEvent('tb:preload', { detail: { slug: t.slug } }));
             }
         } catch (e) { if (!isNetErr(e)) console.warn('Reisen vorab speichern', e); }
         finally { preBusy = false; }
         return n;
+    }
+
+    /* Lässt sich die Reise auf diesem Gerät ohne Internet öffnen? Reise (und außer bei Gästen alle Listen) gespeichert, Seite über den Service Worker */
+    function offlineReady(slug, uid) {
+        const c = navigator.serviceWorker && navigator.serviceWorker.controller ? cacheGet('trip_' + slug) : null;
+        return !!c && !c.denied && c.userId === uid && (c.role === 'guest' || PRE_LISTS.every(([, key]) => localStorage.getItem(CACHE + key(slug)) !== null));
     }
 
     /* Hat der Server einen neueren Stand als die angezeigten Bereiche? (eigene Speicherungen ziehen updated_at in
@@ -832,7 +839,7 @@
         if (jump) window.scrollTo(0, tap.last); else tap.last = y;
     }, { passive: true });
 
-    window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, preloadTrips, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
+    window.TB = { sb, configured, withTimeout, cacheGet, cacheSet, isNetErr, getSession, displayName, myTrips, tripMembers, setTripStart, loadTrip, preloadTrips, offlineReady, signIn, signOut, resetPassword, updatePassword, clearCache, errorText, exportBackup,
         hint, appRole, saveSection, saveOwn, watchTrip, notifyUpdate, updateTripCache, createTrip, duplicateTrip, deleteTrip, setTripStatus, renameTrip, setTripFlags, tripUrl, inviteMember, tripSummaries, todoDeadlines, safeHtml, fmt, fmtInline, pref, setPref, listDragOn, listAreaOn, reorderIds, saveOrder, dragSort, safeColor, safeUrl, copyText,
         patch, hold, leaflet, mapSize, mapTiles, loadAuthors, byline, bylineFull, touched,
         onAuth: cb => sb && sb.auth.onAuthStateChange((ev, session) => cb(ev, session)) };
